@@ -38,6 +38,7 @@ const {
 } = require('./apiKeyStore');
 const oauth = require('./oauthServer');
 const { handleInternalRequest } = require('./internalRoutes');
+const { handlePhoneRequest } = require('./phoneRoutes'); // SadGirlComm, the phone company (PBXBot only)
 
 let publicServer = null;
 let internalServer = null;
@@ -439,6 +440,9 @@ async function handlePublicRequest(req, res) {
     if (!rl.ok) return sendError(res, 429, 'rate_limited', 'Too many requests', { retry_after_s: rl.retryAfter });
     try { trackRequest(app.id, method); } catch { /* */ }
   }
+
+  // SadGirlComm: /v1/phone/*, for the one app in SGC_PHONE_APP_ID. After the rate limit, before everything else.
+  if (await handlePhoneRequest(req, res, { pathname, method, auth, readJsonBody, sendJson, sendError })) return undefined;
 
   // Identity probe.
   if (pathname === '/v1/me' && method === 'GET') {

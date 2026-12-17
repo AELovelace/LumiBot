@@ -27,6 +27,7 @@ const { startApiServer, stopApiServer } = require('./server');
 const { startWebhookDispatcher, stopWebhookDispatcher } = require('./webhookDispatcher');
 const { ensureMigrations } = require('./apiKeyStore');
 const { ensureOAuthSchema } = require('./oauthServer');
+const { initSadGirlComm } = require('../../src/sadgirlComm');
 
 const dbFile = process.env.SGC_DB_FILE
   || path.resolve(__dirname, '..', '..', 'data', 'sadgirlcoin.sqlite3');
@@ -77,6 +78,9 @@ process.on('unhandledRejection', (reason) => {
   // first request does not pay the schema cost.
   try { ensureMigrations(); } catch (err) { logger.warn(`api_apps migration failed: ${err.message}`); }
   try { ensureOAuthSchema(); } catch (err) { logger.warn(`OAuth schema init failed: ${err.message}`); }
+
+  // SadGirlComm (the phone company): its account and its table. If this fails, only the phone doors answer 500.
+  try { initSadGirlComm(); } catch (err) { logger.warn(`SadGirlComm init failed: ${err.message}`); }
 
   // Diagnostic: dump every api_app and the oauth-identity flag SGCServer sees
   // RIGHT NOW, after migrations. If this disagrees with the raw sqlite3 query

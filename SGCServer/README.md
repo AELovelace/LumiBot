@@ -48,6 +48,8 @@ backend can run, scale, and deploy independently of the Discord bot.
   `POST /v1/links/oauth/start`, which returns an `/oauth/authorize` URL to
   hand to the player. The older `/v1/links/codes/redeem` flow remains
   available as a compatibility fallback.
+* `/v1/phone/*` (SadGirlComm, the phone company) opens only for the app named in
+  `SGC_PHONE_APP_ID`, and not for the internal app. See `docs/SADGIRLCOIN_API.md` §5.5.
 * The synthetic "internal" app authenticated by `SGC_INTERNAL_TOKEN`
   bypasses all rate limiting and has every scope. Treat the token as
   highly sensitive.

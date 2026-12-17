@@ -21,7 +21,7 @@ The **External API** lets a registered third-party application:
 
 - You can only operate on Discord users who have explicitly linked your app via a one-time code (see §4).
 - Once linked, users grant **blanket spending consent** until they revoke. Stay within reasonable per-action amounts and respect rate limits; the bot's bank owner can disable misbehaving apps in one click.
-- Standard SGC economy rules apply: every transfer pays a small fee to the Central Bank (1% normal, 50% on "lotto day"). You cannot bypass these.
+- Standard SGC economy rules apply: every transfer pays a small fee to the Central Bank (1% normal, 50% on "lotto day"). You cannot bypass these. (Only exception: SadGirlComm's phone minutes, §5.5.)
 - All API operations are recorded in the immutable `transactions` audit log with a `type` prefix of `api:` and a note containing your `app_id`.
 
 ---
@@ -479,6 +479,48 @@ Bridge configuration:
 - `SGC_BRIDGE_MODE` — `treasury` or `mint`; defaults to `treasury`.
 - `SGC_BRIDGE_TREASURY_USER_ID` — source account that funds company payouts in `treasury` mode.
 - `SGC_BRIDGE_MAX_PAYOUT_AMOUNT` — optional per-request cap; defaults to `250000`.
+
+---
+
+### 5.5 SadGirlComm, the phone company *(PBXBot's own app only)*
+
+For outside phone calls made through PBXBot. The rules: exactly **5 SGC a minute, no fee**, on lotto day too; no linking code;
+admins call for free. Code: `src/sadgirlComm.js` (coins), `SGCServer/src/phoneRoutes.js` (these two addresses).
+
+These are the only routes that work **without a link and without a fee**. That is why they open for one app only: the one whose id is in
+`SGC_PHONE_APP_ID` (SGCServer's `.env`), with its API key, never with an OAuth token. Everybody else gets `403 forbidden`. Give that app
+**no scopes**: it needs none, and its key then can't do anything else. To shut the doors: disable the app in the panel (works at once).
+
+#### `GET /v1/phone/people/{discord_id}`
+"May this person call, and for how long?" Changes nothing. `minutes: 0` = no call. Somebody without an account has balance 0.
+```json
+{ "ok": true, "price": 5, "balance": 23, "minutes": 4 }
+```
+
+#### `POST /v1/phone/minutes`
+"Take minute N of call X." Ask when the minute begins; minute 1 begins when somebody picks up.
+```json
+{ "person": "123456789012345678", "call_id": "0b6f5c1e-9a0e-4c55-8a51-2f0c6a1d7e11", "minute": 1 }
+```
+```json
+{ "ok": true, "charged": 5, "repeated": false, "price": 5, "balance": 18, "minutes": 3 }
+```
+- `person`: Discord id as **text**. `call_id`: 16 to 64 letters, digits, `-` or `_`, random and new for every call. `minute`: 1 to 1440.
+- The same `call_id` and `minute` again gives the same answer with `repeated: true` and takes nothing, for good (not only 24 hours). After a
+  lost or unclear answer always ask for the **same** pair again.
+- There is no amount: one in the request is ignored.
+- `"free": "admin"`: 0 coins, but the minute is saved. PBXBot decides who is an admin. The first request of a minute counts.
+
+| Answer | Meaning |
+|---|---|
+| `400` `bad_person`, `bad_call`, `bad_minute`, `bad_free`, `bad_request` | nonsense in the request |
+| `402` `not_enough_coins` (`need`, `balance`) | nothing taken, nothing saved; the same minute may be asked again |
+| `403` `day_limit` | 240 paid minutes in the last 24 hours |
+| `409` `key_mismatch` | this call belongs to another person |
+| `429`, `5xx`, no answer | unclear: ask for the same pair again |
+
+The coins go to the account `__SADGIRLCOMM__`. It is a company of its own: the Lumi-Town treasury doesn't sweep it, it pays the monthly tax like
+other companies, and no route pays anything out of it. Every minute is a row in `comm_charges`; paid ones are also `comm_call` in `transactions`.
 
 ---
 
