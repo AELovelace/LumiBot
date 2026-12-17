@@ -23,7 +23,7 @@ const ask = async (method, path, { key = phoneKey, body, raw } = {}) => {
   const r = await fetch(BASE + path, { method, headers: { ...(key ? { authorization: `Bearer ${key}` } : {}), "content-type": "application/json" }, body: raw ?? (body ? JSON.stringify(body) : undefined) });
   return { status: r.status, ...(await r.json()) };               // status and the answer in one
 };
-const minute = (body, opt = {}) => ask("POST", "/v1/phone/minutes", { body, ...opt });
+const take = (body, opt = {}) => ask("POST", "/v1/phone/steps", { body, ...opt });
 
 before(async () => {
   eco.initEconomyStore(":memory:"); comm.initSadGirlComm(); oauth.ensureOAuthSchema();
@@ -38,63 +38,63 @@ before(async () => {
 });
 after(() => { server.stopApiServer(); eco.closeEconomyStore(); });
 
-test("look, take a minute, ask again: 5 coins once", async () => {
+test("look, take a step, ask again: 1 coin once", async () => {
   const p = newPerson(23), call_id = newCall();
-  assert.deepEqual(await ask("GET", `/v1/phone/people/${p}`), { status: 200, ok: true, price: 5, balance: 23, minutes: 4 });
-  assert.deepEqual(await minute({ person: p, call_id, minute: 1 }), { status: 200, ok: true, charged: 5, repeated: false, price: 5, balance: 18, minutes: 3 });
-  assert.deepEqual(await minute({ person: p, call_id, minute: 1 }), { status: 200, ok: true, charged: 5, repeated: true, price: 5, balance: 18, minutes: 3 });
+  assert.deepEqual(await ask("GET", `/v1/phone/people/${p}`), { status: 200, ok: true, price: 1, every_s: 12, balance: 23, steps: 23, minutes: 4 });
+  assert.deepEqual(await take({ person: p, call_id, step: 1 }), { status: 200, ok: true, charged: 1, repeated: false, price: 1, every_s: 12, balance: 22, steps: 22, minutes: 4 });
+  assert.deepEqual(await take({ person: p, call_id, step: 1 }), { status: 200, ok: true, charged: 1, repeated: true, price: 1, every_s: 12, balance: 22, steps: 22, minutes: 4 });
 });
 
-test("thirty equal requests at once: 5 coins once", async () => {
+test("thirty equal requests at once: 1 coin once", async () => {
   const p = newPerson(100), call_id = newCall();
-  const all = await Promise.all(Array.from({ length: 30 }, () => minute({ person: p, call_id, minute: 1 })));
+  const all = await Promise.all(Array.from({ length: 30 }, () => take({ person: p, call_id, step: 1 })));
   assert.ok(all.every((r) => r.status === 200)); assert.equal(all.filter((r) => !r.repeated).length, 1);
-  assert.equal(eco.getBalance(p), 95);
+  assert.equal(eco.getBalance(p), 99);
 });
 
-test("an admin's minute is free; anything else in free is refused", async () => {
+test("an admin's step is free; anything else in free is refused", async () => {
   const p = newPerson(10), call_id = newCall();
-  assert.equal((await minute({ person: p, call_id, minute: 1, free: "admin" })).charged, 0);
+  assert.equal((await take({ person: p, call_id, step: 1, free: "admin" })).charged, 0);
   for (const free of ["", null, true, false, "Admin", ["admin"], 0]) {
-    const r = await minute({ person: p, call_id, minute: 2, free });
+    const r = await take({ person: p, call_id, step: 2, free });
     assert.equal(r.status, 400, JSON.stringify(free)); assert.equal(r.error.code, "bad_free");
   }
   assert.equal(eco.getBalance(p), 10);
 });
 
 test("each refusal has its own clear answer", async () => {
-  const poor = newPerson(4), a = newPerson(50), b = newPerson(50), call_id = newCall();
-  const no = await minute({ person: poor, call_id: newCall(), minute: 1 });
-  assert.equal(no.status, 402); assert.deepEqual([no.error.code, no.error.need, no.error.balance], ["not_enough_coins", 5, 4]);
-  await minute({ person: a, call_id, minute: 1 });
-  const taken = await minute({ person: b, call_id, minute: 1 });
+  const poor = newPerson(0), a = newPerson(50), b = newPerson(50), call_id = newCall();
+  const no = await take({ person: poor, call_id: newCall(), step: 1 });
+  assert.equal(no.status, 402); assert.deepEqual([no.error.code, no.error.need, no.error.balance], ["not_enough_coins", 1, 0]);
+  await take({ person: a, call_id, step: 1 });
+  const taken = await take({ person: b, call_id, step: 1 });
   assert.equal(taken.status, 409); assert.equal(taken.error.code, "key_mismatch");
   const rich = newPerson(5000), long = newCall();
-  for (let m = 1; m <= comm.DAY_LIMIT_MINUTES; m++) comm.chargeMinute({ person: rich, callId: long, minute: m });
-  const limit = await minute({ person: rich, call_id: long, minute: 241 });
+  for (let m = 1; m <= comm.DAY_LIMIT_STEPS; m++) comm.takeStep({ person: rich, callId: long, step: m });
+  const limit = await take({ person: rich, call_id: long, step: 1201 });
   assert.equal(limit.status, 403); assert.equal(limit.error.code, "day_limit");
 });
 
 test("nonsense is a 400 and takes nothing; an amount in the request is ignored", async () => {
   const p = newPerson(1000);
-  for (const body of [{}, { person: Number(p), call_id: newCall(), minute: 1 }, { person: p, call_id: 7, minute: 1 }, { person: p, call_id: newCall(), minute: "1" }, { person: p, call_id: newCall() }, { person: "__CENTRAL_BANK__", call_id: newCall(), minute: 1 }]) {
-    assert.equal((await minute(body)).status, 400, JSON.stringify(body));
+  for (const body of [{}, { person: Number(p), call_id: newCall(), step: 1 }, { person: p, call_id: 7, step: 1 }, { person: p, call_id: newCall(), step: "1" }, { person: p, call_id: newCall() }, { person: "__CENTRAL_BANK__", call_id: newCall(), step: 1 }]) {
+    assert.equal((await take(body)).status, 400, JSON.stringify(body));
   }
-  for (const raw of ["not json", "[]", "null", "5"]) assert.equal((await ask("POST", "/v1/phone/minutes", { raw })).status, 400, raw);
+  for (const raw of ["not json", "[]", "null", "5"]) assert.equal((await ask("POST", "/v1/phone/steps", { raw })).status, 400, raw);
   for (const id of ["", "abc", "123", "%E0%A4%A", "__SADGIRLCOMM__", `${p}%20`]) assert.equal((await ask("GET", `/v1/phone/people/${id}`)).status, 400, id);
   assert.equal(eco.getBalance(p), 1000);
-  for (const amount of [500, -500, 0]) assert.equal((await minute({ person: p, call_id: newCall(), minute: 1, amount, price: amount })).charged, 5);
-  assert.equal(eco.getBalance(p), 985);
+  for (const amount of [500, -500, 0]) assert.equal((await take({ person: p, call_id: newCall(), step: 1, amount, price: amount })).charged, 1);
+  assert.equal(eco.getBalance(p), 997);
 });
 
 test("only PBXBot's own key gets in, not even the internal one", async () => {
-  const p = newPerson(100), order = { person: p, call_id: newCall(), minute: 1 };
+  const p = newPerson(100), order = { person: p, call_id: newCall(), step: 1 };
   const internal = await fetch(`${BASE}/v1/phone/people/${p}`, { headers: { authorization: "Bearer sgc_internal_test_only" } });
   assert.ok([401, 403].includes(internal.status));
   for (const [key, status] of [[null, 401], ["sgc_live_wrong", 401], [otherKey, 403]]) {
     assert.equal((await ask("GET", `/v1/phone/people/${p}`, { key })).status, status);
-    assert.equal((await minute(order, { key })).status, status);
-    assert.equal((await minute({ ...order, free: "admin" }, { key })).status, status);
+    assert.equal((await take(order, { key })).status, status);
+    assert.equal((await take({ ...order, free: "admin" }, { key })).status, status);
   }
   assert.equal(eco.getBalance(p), 100);
 });
@@ -119,7 +119,7 @@ test("PBXBot's key can do nothing else with coins", async () => {
 });
 
 test("wrong addresses end here, and the other routes still work", async () => {
-  for (const [method, path] of [["GET", "/v1/phone/minutes"], ["DELETE", "/v1/phone/people/910000000000000001"], ["GET", "/v1/phone/"], ["POST", "/v1/phone/refund"]]) {
+  for (const [method, path] of [["GET", "/v1/phone/steps"], ["POST", "/v1/phone/minutes"], ["DELETE", "/v1/phone/people/910000000000000001"], ["GET", "/v1/phone/"], ["POST", "/v1/phone/refund"]]) {
     assert.equal((await ask(method, path)).status, 404, path);
   }
   assert.equal((await ask("GET", "/v1/me", { key: otherKey })).status, 200);
@@ -129,7 +129,7 @@ test("wrong addresses end here, and the other routes still work", async () => {
 test("switching the app off shuts the doors at once; a fault of ours is a 500 without details", async () => {
   const p = newPerson(100), real = eco.moveCoins;
   eco.moveCoins = () => { throw new Error("database is locked: /secret/path"); };
-  const r = await minute({ person: p, call_id: newCall(), minute: 1 });
+  const r = await take({ person: p, call_id: newCall(), step: 1 });
   eco.moveCoins = real;
   assert.equal(r.status, 500); assert.ok(!JSON.stringify(r).includes("secret"));
   keys.disableApp(phone.id);

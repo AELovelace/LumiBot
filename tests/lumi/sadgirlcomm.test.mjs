@@ -1,4 +1,4 @@
-// SadGirlComm (SLB-15): 5 SGC a minute, once per call and minute, no fee, its own account. Made-up people only.
+// SadGirlComm (SLB-15): 1 SGC for every 12 seconds, once per call and step, no fee, its own account. Made-up people only.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -21,101 +21,103 @@ const newPerson = (coins) => { const id = `9000000000000${String(++n).padStart(5
 const newCall = () => `testcall_${String(++n).padStart(12, "0")}`;
 const company = () => eco.getBalance(comm.COMM_USER_ID);           // what the company holds
 const total = () => DB.prepare("SELECT SUM(balance) AS s FROM accounts").get().s; // all coins that exist
-const rows = (callId) => DB.prepare("SELECT COUNT(*) AS n FROM comm_charges WHERE call_id = ?").get(callId).n;
+const rows = (callId) => DB.prepare("SELECT COUNT(*) AS n FROM comm_steps WHERE call_id = ?").get(callId).n;
 const refused = (code) => (e) => e instanceof comm.CommError && e.code === code; // the right refusal
 
-test("a minute costs exactly 5, with no fee, and no coin appears or vanishes", () => {
+test("a step costs exactly 1, a minute 5, with no fee, and no coin appears or vanishes", () => {
   const p = newPerson(100), before = company(), all = total();
-  const r = comm.chargeMinute({ person: p, callId: newCall(), minute: 1 });
-  assert.deepEqual(r, { charged: 5, repeated: false, price: 5, balance: 95, minutes: 19 });
-  assert.equal(company(), before + 5);                             // all 5 arrive
+  const r = comm.takeStep({ person: p, callId: newCall(), step: 1 });
+  assert.deepEqual(r, { charged: 1, repeated: false, price: 1, every_s: 12, balance: 99, steps: 99, minutes: 19 });
+  assert.equal(company(), before + 1);                             // it arrives whole
   assert.equal(total(), all);                                      // nothing minted or burned
   const tx = DB.prepare("SELECT * FROM transactions WHERE from_user_id = ?").get(p);
-  assert.equal(tx.type, "comm_call"); assert.equal(tx.fee, 0); assert.equal(tx.amount, 5);
+  assert.equal(tx.type, "comm_call"); assert.equal(tx.fee, 0); assert.equal(tx.amount, 1);
+  const callId = newCall(); for (let s = 1; s <= 60 / r.every_s; s++) comm.takeStep({ person: p, callId, step: s });
+  assert.equal(eco.getBalance(p), 94);                             // a whole minute is 5
 });
 
 test("lotto day (50% fee elsewhere) changes nothing", () => {
   eco.setLottoDay(new Date().toISOString().slice(0, 10));          // today is lotto day
   assert.equal(eco.getTransferFeeRate(), 0.5);                     // really on
   const p = newPerson(10);
-  assert.equal(comm.chargeMinute({ person: p, callId: newCall(), minute: 1 }).balance, 5);
+  assert.equal(comm.takeStep({ person: p, callId: newCall(), step: 1 }).balance, 9);
   eco.setLottoDay("2000-01-01");                                   // off again
 });
 
-test("the same call and minute is charged once, also days later", () => {
+test("the same call and step is charged once, also days later", () => {
   const p = newPerson(50), callId = newCall(), t0 = Date.now();
-  comm.chargeMinute({ person: p, callId, minute: 1 }, { now: t0 });
+  comm.takeStep({ person: p, callId, step: 1 }, { now: t0 });
   for (const later of [0, 60_000, 25 * 3600_000, 400 * 86400_000]) { // now, a minute, over a day, over a year
-    const r = comm.chargeMinute({ person: p, callId, minute: 1 }, { now: t0 + later });
-    assert.equal(r.charged, 5); assert.equal(r.repeated, true); assert.equal(r.balance, 45);
+    const r = comm.takeStep({ person: p, callId, step: 1 }, { now: t0 + later });
+    assert.equal(r.charged, 1); assert.equal(r.repeated, true); assert.equal(r.balance, 49);
   }
   assert.equal(rows(callId), 1);
 });
 
 test("a repeat still answers when the coins are gone or the limit is reached", () => {
-  const p = newPerson(5), callId = newCall();
-  comm.chargeMinute({ person: p, callId, minute: 1 });             // the last 5 coins
-  assert.equal(comm.chargeMinute({ person: p, callId, minute: 1 }).repeated, true); // not a 402
+  const p = newPerson(1), callId = newCall();
+  comm.takeStep({ person: p, callId, step: 1 });             // the last coin
+  assert.equal(comm.takeStep({ person: p, callId, step: 1 }).repeated, true); // not a 402
 });
 
 test("one call has one payer", () => {
   const a = newPerson(50), b = newPerson(50), callId = newCall();
-  comm.chargeMinute({ person: a, callId, minute: 1 });
-  assert.throws(() => comm.chargeMinute({ person: b, callId, minute: 1 }), refused("key_mismatch"));
-  assert.throws(() => comm.chargeMinute({ person: b, callId, minute: 2 }), refused("key_mismatch"));
+  comm.takeStep({ person: a, callId, step: 1 });
+  assert.throws(() => comm.takeStep({ person: b, callId, step: 1 }), refused("key_mismatch"));
+  assert.throws(() => comm.takeStep({ person: b, callId, step: 2 }), refused("key_mismatch"));
   assert.equal(eco.getBalance(b), 50);                             // b paid nothing
 });
 
 test("not enough coins: nothing is taken or saved, and it works after getting some", () => {
-  for (const coins of [0, 4]) {
+  for (const coins of [0, 0.5]) {
     const p = newPerson(coins), callId = newCall();
-    assert.equal(comm.quote(p).minutes, 0);                        // "no call"
-    assert.throws(() => comm.chargeMinute({ person: p, callId, minute: 1 }), refused("not_enough_coins"));
+    assert.equal(comm.quote(p).steps, 0);                          // "no call"
+    assert.throws(() => comm.takeStep({ person: p, callId, step: 1 }), refused("not_enough_coins"));
     assert.equal(eco.getBalance(p), coins); assert.equal(rows(callId), 0);
-    setBalance(eco, p, 5);
-    assert.equal(comm.chargeMinute({ person: p, callId, minute: 1 }).balance, 0); // exactly to zero, never below
+    setBalance(eco, p, 1);
+    assert.equal(comm.takeStep({ person: p, callId, step: 1 }).balance, 0); // exactly to zero, never below
   }
 });
 
 test("somebody without an account: no call, no error, and no account is made", () => {
   const p = "900000000000099999";
-  assert.deepEqual(comm.quote(p), { price: 5, balance: 0, minutes: 0 });
-  assert.throws(() => comm.chargeMinute({ person: p, callId: newCall(), minute: 1 }), refused("not_enough_coins"));
+  assert.deepEqual(comm.quote(p), { price: 1, every_s: 12, balance: 0, steps: 0, minutes: 0 });
+  assert.throws(() => comm.takeStep({ person: p, callId: newCall(), step: 1 }), refused("not_enough_coins"));
   assert.equal(eco.getAccountInfo(p), null);
 });
 
-test("admins: 0 coins, in the log, no limit, and the first request of a minute decides", () => {
+test("admins: 0 coins, in the log, no limit, and the first request of a step decides", () => {
   const p = newPerson(50), callId = newCall();
-  for (let m = 1; m <= 300; m++) assert.equal(comm.chargeMinute({ person: p, callId, minute: m, free: "admin" }).charged, 0); // over 240
-  assert.equal(eco.getBalance(p), 50); assert.equal(rows(callId), 300);
-  assert.equal(comm.quote(p).minutes, 10);                         // free minutes don't use up the paid limit
-  assert.equal(comm.chargeMinute({ person: p, callId, minute: 1 }).charged, 0); // repeated without free: stays free
+  for (let m = 1; m <= 1300; m++) assert.equal(comm.takeStep({ person: p, callId, step: m, free: "admin" }).charged, 0); // over 1200
+  assert.equal(eco.getBalance(p), 50); assert.equal(rows(callId), 1300);
+  assert.equal(comm.quote(p).steps, 50);                           // free steps don't use up the paid limit
+  assert.equal(comm.takeStep({ person: p, callId, step: 1 }).charged, 0); // repeated without free: stays free
   const paid = newCall();
-  comm.chargeMinute({ person: p, callId: paid, minute: 1 });
-  assert.equal(comm.chargeMinute({ person: p, callId: paid, minute: 1, free: "admin" }).charged, 5); // stays paid
-  assert.equal(comm.chargeMinute({ person: "900000000000088888", callId: newCall(), minute: 1, free: "admin" }).charged, 0); // an admin without an account
+  comm.takeStep({ person: p, callId: paid, step: 1 });
+  assert.equal(comm.takeStep({ person: p, callId: paid, step: 1, free: "admin" }).charged, 1); // stays paid
+  assert.equal(comm.takeStep({ person: "900000000000088888", callId: newCall(), step: 1, free: "admin" }).charged, 0); // an admin without an account
 });
 
-test("240 paid minutes in 24 hours, then day_limit, then free again", () => {
+test("1200 paid steps in 24 hours, then day_limit, then open again", () => {
   const p = newPerson(5000), callId = newCall(), t0 = Date.now();
-  for (let m = 1; m <= 240; m++) comm.chargeMinute({ person: p, callId, minute: m }, { now: t0 });
-  assert.equal(comm.quote(p, { now: t0 }).minutes, 0);
-  assert.throws(() => comm.chargeMinute({ person: p, callId, minute: 241 }, { now: t0 }), refused("day_limit"));
+  for (let m = 1; m <= 1200; m++) comm.takeStep({ person: p, callId, step: m }, { now: t0 });
+  assert.deepEqual([comm.quote(p, { now: t0 }).steps, comm.quote(p, { now: t0 }).minutes], [0, 0]);
+  assert.throws(() => comm.takeStep({ person: p, callId, step: 1201 }, { now: t0 }), refused("day_limit"));
   assert.equal(eco.getBalance(p), 5000 - 1200);
-  assert.equal(comm.chargeMinute({ person: p, callId, minute: 241 }, { now: t0 + 24 * 3600_000 }).charged, 5);
+  assert.equal(comm.takeStep({ person: p, callId, step: 1201 }, { now: t0 + 24 * 3600_000 }).charged, 1);
 });
 
 test("nonsense is refused and takes nothing", () => {
-  const p = newPerson(100), ok = { person: p, callId: newCall(), minute: 1 };
+  const p = newPerson(100), ok = { person: p, callId: newCall(), step: 1 };
   const bad = [
     [{ person: Number(p) }, "bad_person"], [{ person: "" }, "bad_person"], [{ person: undefined }, "bad_person"], // a JSON number is rounded!
     [{ person: "__CENTRAL_BANK__" }, "bad_person"], [{ person: `${p}\n` }, "bad_person"], [{ person: "12345" }, "bad_person"],
     [{ callId: "7" }, "bad_call"], [{ callId: "a b c d e f g h i" }, "bad_call"], [{ callId: "x".repeat(65) }, "bad_call"], [{ callId: 1234567890123456 }, "bad_call"],
-    [{ minute: 0 }, "bad_minute"], [{ minute: -1 }, "bad_minute"], [{ minute: 1.5 }, "bad_minute"], [{ minute: "1" }, "bad_minute"], [{ minute: NaN }, "bad_minute"], [{ minute: 1441 }, "bad_minute"],
+    [{ step: 0 }, "bad_step"], [{ step: -1 }, "bad_step"], [{ step: 1.5 }, "bad_step"], [{ step: "1" }, "bad_step"], [{ step: NaN }, "bad_step"], [{ step: 7201 }, "bad_step"],
     [{ free: "Admin" }, "bad_free"], [{ free: true }, "bad_free"], [{ free: "friend" }, "bad_free"], [{ free: null }, "bad_free"],
   ];
-  for (const [change, code] of bad) assert.throws(() => comm.chargeMinute({ ...ok, ...change }), refused(code), JSON.stringify(change));
-  assert.throws(() => comm.chargeMinute(), refused("bad_person"));
+  for (const [change, code] of bad) assert.throws(() => comm.takeStep({ ...ok, ...change }), refused(code), JSON.stringify(change));
+  assert.throws(() => comm.takeStep(), refused("bad_person"));
   assert.equal(eco.getBalance(p), 100); assert.equal(rows(ok.callId), 0);
 });
 
@@ -146,9 +148,16 @@ test("hidden from the leaderboard and the lottery, and taxed like other companie
   }
 });
 
+test("the table of the first version may stay: it is neither read nor written", () => {
+  DB.exec("CREATE TABLE IF NOT EXISTS comm_charges (call_id TEXT, minute INTEGER, user_id TEXT, amount INTEGER, free TEXT, at INTEGER)"); // as on doll-chan
+  comm.initSadGirlComm();
+  const p = newPerson(10); comm.takeStep({ person: p, callId: newCall(), step: 1 });
+  assert.equal(DB.prepare("SELECT COUNT(*) AS n FROM comm_charges").get().n, 0);
+});
+
 test("starting again keeps the balance and the rows", () => {
   const p = newPerson(50), callId = newCall();
-  comm.chargeMinute({ person: p, callId, minute: 1 });
+  comm.takeStep({ person: p, callId, step: 1 });
   const before = company();
   comm.initSadGirlComm(); comm.initSadGirlComm();
   assert.equal(company(), before); assert.equal(rows(callId), 1);
@@ -166,7 +175,7 @@ const look = (file, person, callId) => {
   const r = {
     person: d.prepare("SELECT balance FROM accounts WHERE user_id = ?").get(person).balance,
     company: d.prepare("SELECT balance FROM accounts WHERE user_id = ?").get(comm.COMM_USER_ID).balance,
-    rows: d.prepare("SELECT COUNT(*) AS n FROM comm_charges WHERE call_id = ?").get(callId).n,
+    rows: d.prepare("SELECT COUNT(*) AS n FROM comm_steps WHERE call_id = ?").get(callId).n,
     ledger: d.prepare("SELECT COUNT(*) AS n FROM transactions WHERE type = 'comm_call'").get().n,
   };
   d.close(); return r;
@@ -174,20 +183,20 @@ const look = (file, person, callId) => {
 // A fresh database file with one made-up person in it.
 const makeFile = async (person, coins) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "comm-")), file = path.join(dir, "eco.sqlite3");
-  const first = await run(file, "race", person, "setup_call_00000", "0"); // 0 minutes: only creates everything
+  const first = await run(file, "race", person, "setup_call_00000", "0"); // 0 steps: only creates everything
   assert.equal(first.code, 0, first.err);
   const d = new (require("better-sqlite3"))(file);
   d.prepare("INSERT INTO accounts (user_id, username, balance) VALUES (?, 'made up', ?)").run(person, coins); d.close();
   return { dir, file };
 };
 
-test("six programs charge the same 40 minutes at once: each minute is paid once", async () => {
+test("six programs take the same 40 steps at once: each step is paid once", async () => {
   const person = "900000000000077777", callId = "race_call_000000001";
   const { dir, file } = await makeFile(person, 1000);
   const all = await Promise.all(Array.from({ length: 6 }, () => run(file, "race", person, callId, "40")));
   for (const r of all) assert.equal(r.code, 0, r.err);             // nobody fell over the lock
   assert.equal(all.reduce((s, r) => s + Number(r.out), 0), 40);    // 40 real charges together
-  assert.deepEqual(look(file, person, callId), { person: 800, company: 200, rows: 40, ledger: 40 });
+  assert.deepEqual(look(file, person, callId), { person: 960, company: 40, rows: 40, ledger: 40 });
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -199,6 +208,6 @@ test("killed right after the coins moved: nothing happened, and the repeat charg
   assert.deepEqual(look(file, person, callId), { person: 100, company: 0, rows: 0, ledger: 0 }); // all undone
   assert.equal((await run(file, "race", person, callId)).out, "1"); // PBXBot asks again
   assert.equal((await run(file, "race", person, callId)).out, "0"); // and once more
-  assert.deepEqual(look(file, person, callId), { person: 95, company: 5, rows: 1, ledger: 1 });
+  assert.deepEqual(look(file, person, callId), { person: 99, company: 1, rows: 1, ledger: 1 });
   fs.rmSync(dir, { recursive: true, force: true });
 });
