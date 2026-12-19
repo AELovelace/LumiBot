@@ -126,6 +126,19 @@ test("wrong addresses end here, and the other routes still work", async () => {
   assert.equal((await ask("GET", "/v1/phones", { key: otherKey })).status, 404);
 });
 
+test("the fax door: 10 once, also for thirty at once; clear refusals; nobody else's key", async () => {
+  const fax = (body, opt = {}) => ask("POST", "/v1/phone/faxes", { body, ...opt }), p = newPerson(100), fax_id = newCall();
+  const all = await Promise.all(Array.from({ length: 30 }, () => fax({ person: p, fax_id, amount: 500, price: 0 })));
+  assert.ok(all.every((r) => r.status === 200 && r.charged === 10)); assert.equal(all.filter((r) => !r.repeated).length, 1); assert.equal(eco.getBalance(p), 90);
+  assert.equal((await fax({ person: p, fax_id: newCall(), free: "admin" })).charged, 0);
+  for (const free of ["", null, true, "Admin"]) assert.equal((await fax({ person: p, fax_id: newCall(), free })).error.code, "bad_free");
+  const no = await fax({ person: newPerson(3), fax_id: newCall() }); assert.deepEqual([no.status, no.error.code, no.error.need, no.error.balance], [402, "not_enough_coins", 10, 3]);
+  assert.equal((await fax({ person: newPerson(50), fax_id })).status, 409);
+  for (const body of [{}, { person: p }, { person: p, fax_id: 7 }, { person: Number(p), fax_id: newCall() }]) assert.equal((await fax(body)).status, 400, JSON.stringify(body));
+  for (const [key, status] of [[null, 401], [otherKey, 403]]) assert.equal((await fax({ person: p, fax_id: newCall() }, { key })).status, status);
+  assert.equal((await ask("GET", "/v1/phone/faxes")).status, 404); assert.equal(eco.getBalance(p), 90);
+});
+
 test("switching the app off shuts the doors at once; a fault of ours is a 500 without details", async () => {
   const p = newPerson(100), real = eco.moveCoins;
   eco.moveCoins = () => { throw new Error("database is locked: /secret/path"); };

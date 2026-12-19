@@ -211,3 +211,49 @@ test("killed right after the coins moved: nothing happened, and the repeat charg
   assert.deepEqual(look(file, person, callId), { person: 99, company: 1, rows: 1, ledger: 1 });
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// ---- faxes: 10 SGC for every printed photo (2026-12-18)
+const newFax = () => `testfax_${String(++n).padStart(12, "0")}`;
+const faxRows = (id) => DB.prepare("SELECT COUNT(*) AS n FROM comm_faxes WHERE fax_id = ?").get(id).n;
+
+test("a fax costs exactly 10, once, with no fee, on lotto day too, and no coin appears or vanishes", () => {
+  eco.setLottoDay(new Date().toISOString().slice(0, 10)); assert.equal(eco.getTransferFeeRate(), 0.5);
+  const p = newPerson(25), faxId = newFax(), before = company(), all = total(), t0 = Date.now();
+  assert.deepEqual(comm.takeFax({ person: p, faxId }, { now: t0 }), { charged: 10, repeated: false, price: 10, balance: 15 });
+  assert.deepEqual(comm.takeFax({ person: p, faxId }, { now: t0 + 400 * 86400_000 }), { charged: 10, repeated: true, price: 10, balance: 15 }); // a year later
+  eco.setLottoDay("2000-01-01");
+  assert.equal(company(), before + 10); assert.equal(total(), all); assert.equal(faxRows(faxId), 1);
+  const tx = DB.prepare("SELECT * FROM transactions WHERE from_user_id = ?").all(p);
+  assert.deepEqual(tx.map((t) => [t.type, t.amount, t.fee]), [["comm_fax", 10, 0]]);
+});
+
+test("a fax with 9 coins is refused, with exactly 10 it works, and a repeat still answers at 0", () => {
+  const p = newPerson(9), faxId = newFax();
+  assert.throws(() => comm.takeFax({ person: p, faxId }), (e) => refused("not_enough_coins")(e) && e.need === 10 && e.balance === 9);
+  assert.equal(eco.getBalance(p), 9); assert.equal(faxRows(faxId), 0);
+  setBalance(eco, p, 10);
+  assert.equal(comm.takeFax({ person: p, faxId }).balance, 0); assert.equal(comm.takeFax({ person: p, faxId }).repeated, true);
+  assert.throws(() => comm.takeFax({ person: "900000000000077777", faxId: newFax() }), refused("not_enough_coins")); // no account
+});
+
+test("faxes: one payer, free for admins, 100 paid in 24 hours, and calls are counted apart", () => {
+  const a = newPerson(5000), b = newPerson(50), faxId = newFax(), t0 = Date.now();
+  comm.takeFax({ person: a, faxId }, { now: t0 });
+  assert.throws(() => comm.takeFax({ person: b, faxId }), refused("key_mismatch")); assert.equal(eco.getBalance(b), 50);
+  for (let i = 0; i < 150; i++) assert.equal(comm.takeFax({ person: b, faxId: newFax(), free: "admin" }).charged, 0);
+  assert.equal(eco.getBalance(b), 50);
+  for (let i = 1; i < 100; i++) comm.takeFax({ person: a, faxId: newFax() }, { now: t0 });
+  assert.throws(() => comm.takeFax({ person: a, faxId: newFax() }, { now: t0 }), refused("day_limit")); assert.equal(eco.getBalance(a), 4000);
+  assert.equal(comm.quote(a, { now: t0 }).steps, 1200);            // phoning is still fully open
+  assert.equal(comm.takeFax({ person: a, faxId: newFax() }, { now: t0 + 24 * 3600_000 }).charged, 10);
+});
+
+test("a nonsense fax is refused; a crash between coins and key takes nothing", () => {
+  const p = newPerson(100), ok = { person: p, faxId: newFax() };
+  for (const [change, code] of [[{ person: Number(p) }, "bad_person"], [{ faxId: "7" }, "bad_fax"], [{ faxId: undefined }, "bad_fax"], [{ faxId: "x".repeat(65) }, "bad_fax"], [{ free: true }, "bad_free"], [{ free: null }, "bad_free"]])
+    assert.throws(() => comm.takeFax({ ...ok, ...change }), refused(code), JSON.stringify(change));
+  const real = eco.moveCoins; eco.moveCoins = (...a) => { real(...a); throw new Error("lights out"); };
+  try { assert.throws(() => comm.takeFax(ok), /lights out/); } finally { eco.moveCoins = real; }
+  assert.equal(eco.getBalance(p), 100); assert.equal(faxRows(ok.faxId), 0); // the coins went back with the failed transaction
+  assert.equal(comm.takeFax(ok).charged, 10);
+});

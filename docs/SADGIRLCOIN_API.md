@@ -21,7 +21,7 @@ The **External API** lets a registered third-party application:
 
 - You can only operate on Discord users who have explicitly linked your app via a one-time code (see §4).
 - Once linked, users grant **blanket spending consent** until they revoke. Stay within reasonable per-action amounts and respect rate limits; the bot's bank owner can disable misbehaving apps in one click.
-- Standard SGC economy rules apply: every transfer pays a small fee to the Central Bank (1% normal, 50% on "lotto day"). You cannot bypass these. (Only exception: SadGirlComm's phone calls, §5.5.)
+- Standard SGC economy rules apply: every transfer pays a small fee to the Central Bank (1% normal, 50% on "lotto day"). You cannot bypass these. (Only exception: SadGirlComm's phone calls and faxes, §5.5.)
 - All API operations are recorded in the immutable `transactions` audit log with a `type` prefix of `api:` and a note containing your `app_id`.
 
 ---
@@ -485,7 +485,7 @@ Bridge configuration:
 ### 5.5 SadGirlComm, the phone company *(PBXBot's own app only)*
 
 For outside phone calls made through PBXBot. The rules: **1 SGC for every 12 seconds (5 a minute), no fee**, on lotto day too; no linking code;
-admins call for free. Code: `src/sadgirlComm.js` (coins), `SGCServer/src/phoneRoutes.js` (these two addresses).
+admins call for free. Code: `src/sadgirlComm.js` (coins), `SGCServer/src/phoneRoutes.js` (these addresses).
 
 These are the only routes that work **without a link and without a fee**. That is why they open for one app only: the one whose id is in
 `SGC_PHONE_APP_ID` (SGCServer's `.env`), with its API key, never with an OAuth token. Everybody else gets `403 forbidden`. Give that app
@@ -519,6 +519,17 @@ These are the only routes that work **without a link and without a fee**. That i
 | `403` `day_limit` | 1200 paid steps (4 hours) in the last 24 hours |
 | `409` `key_mismatch` | this call belongs to another person |
 | `429`, `5xx`, no answer | unclear: ask for the same pair again |
+
+#### `POST /v1/phone/faxes`
+"Take the coins for this one printed photo": **10 SGC, no fee**. Code: `takeFax` in `src/sadgirlComm.js`. One `fax_id` per photo, random and new each time.
+```json
+{ "person": "123456789012345678", "fax_id": "5d0e4b52-5b5e-4a43-9d56-0c8f1f0f6a11" }
+```
+```json
+{ "ok": true, "charged": 10, "repeated": false, "price": 10, "balance": 12 }
+```
+The same rules as for steps: the same `fax_id` again takes nothing, an amount is ignored, `"free": "admin"` takes 0. `400 bad_fax`, `402 not_enough_coins`,
+`403 day_limit` (100 paid faxes in 24 hours), `409 key_mismatch`. Each is a row in `comm_faxes`; paid ones are also `comm_fax` in `transactions`.
 
 The coins go to the account `__SADGIRLCOMM__`. It is a company of its own: the Lumi-Town treasury doesn't sweep it, it pays the monthly tax like
 other companies, and no route pays anything out of it. Every step is a row in `comm_steps`; paid ones are also `comm_call` in `transactions`.

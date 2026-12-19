@@ -7,7 +7,9 @@
  * own, separate from Lumi Holdings. So its account is deliberately NOT in LUMI_ACCOUNTS and never gets a row in
  * lumi_accounts: that is what keeps the Lumi-Town treasury from sweeping it into the bank.
  *
- * Only two things can be asked: quote() "may this person call, and for how long?" and takeStep() "take step N
+ * Since 2026-12-18 also faxes: 10 SGC for every photo PBXBot prints (takeFax), by the same rules.
+ *
+ * For calls only two things can be asked: quote() "may this person call, and for how long?" and takeStep() "take step N
  * of call X" (step 1 begins when somebody picks up, step 2 after 12 seconds, ...). The caller never names an amount. There is no way to pay out, create coins or read a history here.
  *
  * Why a table of our own instead of the API's idempotency cache: that cache is written after the charge (a crash in
@@ -23,6 +25,9 @@ const STEP_SECONDS = 12;                         // so a minute costs exactly 5
 const DAY_LIMIT_STEPS = 1200;                    // paid steps per person in 24 hours (4 hours of talking), a brake for a leaked key
 const DAY_MS = 24 * 60 * 60 * 1000;              // the 24 hours above, in milliseconds
 const MAX_STEP = 7200;                           // no call is longer than a day, so a bigger number is a mistake
+const PRICE_PER_FAX = 10;                        // SGC for one printed photo; callers can't change it either
+const DAY_LIMIT_FAXES = 100;                     // paid faxes per person in 24 hours, the same kind of brake
+const FAX_LEDGER_TYPE = 'comm_fax';              // faxes have their own label in the ledger
 const LEDGER_TYPE = 'comm_call';                 // not lumi_...: the Lumi-Town news would count it as its own money
 
 const PERSON = /^\d{17,20}$/u;                   // a Discord id, as text
@@ -34,7 +39,7 @@ class CommError extends Error {
   constructor(code, message, extra = {}) {
     super(message);                              // human-readable reason
     this.name = 'CommError';                     // shows up in logs
-    this.code = code;                            // bad_person | bad_call | bad_step | bad_free | key_mismatch | day_limit | not_enough_coins
+    this.code = code;                            // bad_person | bad_call | bad_step | bad_fax | bad_free | key_mismatch | day_limit | not_enough_coins
     Object.assign(this, extra);                  // e.g. { need, balance }
   }
 }
@@ -60,7 +65,15 @@ function initSadGirlComm() {
       PRIMARY KEY (call_id, step)
     );
     CREATE INDEX IF NOT EXISTS idx_comm_steps_user ON comm_steps (user_id, at);
-  `);                                            // one row per call and step, kept for good. (The first version made comm_charges; nothing was ever written to it)
+    CREATE TABLE IF NOT EXISTS comm_faxes (
+      fax_id  TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      amount  INTEGER NOT NULL,
+      free    TEXT NOT NULL DEFAULT '',
+      at      INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_comm_faxes_user ON comm_faxes (user_id, at);
+  `);                                            // one row per call and step, and one per printed photo, kept for good. (The first version made comm_charges; nothing was ever written to it)
   db.prepare('INSERT OR IGNORE INTO accounts (user_id, username) VALUES (?, ?)').run(COMM_USER_ID, COMM_NAME); // 0 coins at first, never overwritten
 }
 
@@ -126,7 +139,37 @@ function takeStep({ person, callId, step, free = '' } = {}, { now = Date.now() }
   }).immediate();
 }
 
+/**
+ * Take the coins for ONE printed photo, exactly once. The same fax id again gives the same answer and takes nothing.
+ * @param {{ person: string, faxId: string, free?: string }} order  faxId: random and new for every photo
+ * @returns {{ charged: number, repeated: boolean, price: number, balance: number }}
+ * @throws CommError when refused (nothing charged, nothing saved)
+ */
+function takeFax({ person, faxId, free = '' } = {}, { now = Date.now() } = {}) {
+  checkPerson(person);                           // text Discord id only
+  if (typeof faxId !== 'string' || !CALL_ID.test(faxId)) throw new CommError('bad_fax', 'fax_id must be 16 to 64 letters, digits, - or _.');
+  if (!FREE_REASONS.includes(free)) throw new CommError('bad_free', 'free may only be "admin".');
+  const db = getDb();                            // the live economy DB
+  return db.transaction(() => {                  // .immediate() below: the write lock comes first, as in takeStep
+    const row = db.prepare('SELECT user_id, amount FROM comm_faxes WHERE fax_id = ?').get(faxId); // charged before?
+    if (row && row.user_id !== person) throw new CommError('key_mismatch', 'This fax belongs to another person.');
+    if (row) return { charged: row.amount, repeated: true, price: PRICE_PER_FAX, balance: eco.getBalance(person) }; // same answer, nothing taken
+    const amount = free ? 0 : PRICE_PER_FAX;     // admins: saved with 0 coins
+    if (amount > 0) {
+      const today = db.prepare('SELECT COUNT(*) AS n FROM comm_faxes WHERE user_id = ? AND amount > 0 AND at > ?').get(person, now - DAY_MS).n;
+      if (today >= DAY_LIMIT_FAXES) throw new CommError('day_limit', `No more than ${DAY_LIMIT_FAXES} paid faxes in 24 hours.`);
+      const balance = eco.getBalance(person);    // read under the lock
+      if (balance < amount) throw new CommError('not_enough_coins', `A fax costs ${amount} SGC.`, { need: amount, balance });
+      eco.moveCoins(person, COMM_USER_ID, amount, FAX_LEDGER_TYPE, `Fax ${faxId.slice(0, 8)}`); // fee-free, checks the balance itself too
+    }
+    db.prepare('INSERT INTO comm_faxes (fax_id, user_id, amount, free, at) VALUES (?, ?, ?, ?, ?)').run(faxId, person, amount, free, now); // the key, with the coins
+    return { charged: amount, repeated: false, price: PRICE_PER_FAX, balance: eco.getBalance(person) };
+  }).immediate();
+}
+
 module.exports = {
+  PRICE_PER_FAX, DAY_LIMIT_FAXES,                // the fax's facts
+  takeFax,                                       // "take the coins for this one printed photo"
   COMM_USER_ID, COMM_NAME, PRICE_PER_STEP, STEP_SECONDS, DAY_LIMIT_STEPS, // facts the API and the tests need
   CommError,                                     // refusals with a code
   initSadGirlComm,                               // account + table

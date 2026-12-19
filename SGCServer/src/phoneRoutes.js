@@ -1,10 +1,11 @@
 'use strict';
 
 /**
- * The two doors for SadGirlComm, the phone company (SLB-15). The rules and the coins live in src/sadgirlComm.js.
+ * The three doors for SadGirlComm, the phone company (SLB-15). The rules and the coins live in src/sadgirlComm.js.
  *
  *   GET  /v1/phone/people/<discord id>   "may this person call, and for how long?"
  *   POST /v1/phone/steps                 "take step N of call X"    { person, call_id, step, free? }   a step = 12 seconds
+ *   POST /v1/phone/faxes                 "take the coins for this printed photo"   { person, fax_id, free? }
  *
  * Callers don't link their account for this, unlike with the other apps. So the key carries all the trust, and the
  * doors open for ONE app only: the one named in SGC_PHONE_APP_ID. That app needs no scopes, so its key can do nothing
@@ -18,10 +19,10 @@ const PREFIX = '/v1/phone/';                     // everything here starts with 
 
 // How each refusal looks over HTTP. Anything that is not in this list is a fault of ours: 500, "ask again".
 const STATUS = Object.freeze({
-  bad_person: 400, bad_call: 400, bad_step: 400, bad_free: 400, // nonsense in the request
+  bad_person: 400, bad_call: 400, bad_step: 400, bad_fax: 400, bad_free: 400, // nonsense in the request
   not_enough_coins: 402,                         // nothing taken, nothing saved: may be tried again
-  day_limit: 403,                                // too many paid steps in 24 hours
-  key_mismatch: 409,                             // this call belongs to somebody else
+  day_limit: 403,                                // too many paid steps (or faxes) in 24 hours
+  key_mismatch: 409,                             // this call (or fax) belongs to somebody else
 });
 
 /** Is this PBXBot's own key? An OAuth token is never enough: those belong to a person, not to the phone company. */
@@ -55,12 +56,13 @@ async function handlePhoneRequest(req, res, { pathname, method, auth, readJsonBo
     return true;
   }
 
-  if (pathname === '/v1/phone/steps' && method === 'POST') {
+  const fax = pathname === '/v1/phone/faxes';    // a printed photo instead of a step of a call
+  if ((fax || pathname === '/v1/phone/steps') && method === 'POST') {
     let body;                                    // the order
     try { body = await readJsonBody(req); } catch (err) { sendError(res, err.statusCode || 400, 'bad_request', err.message); return true; }
     try {
       if ('free' in body && body.free !== 'admin') throw new comm.CommError('bad_free', 'free may only be "admin", or left out.');
-      const r = comm.takeStep({ person: body.person, callId: body.call_id, step: body.step, free: body.free }); // an amount in the body is ignored
+      const r = fax ? comm.takeFax({ person: body.person, faxId: body.fax_id, free: body.free }) : comm.takeStep({ person: body.person, callId: body.call_id, step: body.step, free: body.free }); // an amount in the body is ignored
       sendJson(res, 200, { ok: true, ...r });
     } catch (err) { sendRefusal(res, err, sendError); }
     return true;
