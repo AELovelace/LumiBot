@@ -40,9 +40,9 @@ after(() => { server.stopApiServer(); eco.closeEconomyStore(); });
 
 test("look, take a step, ask again: 1 coin once", async () => {
   const p = newPerson(23), call_id = newCall();
-  assert.deepEqual(await ask("GET", `/v1/phone/people/${p}`), { status: 200, ok: true, price: 1, every_s: 12, balance: 23, steps: 23, minutes: 4 });
-  assert.deepEqual(await take({ person: p, call_id, step: 1 }), { status: 200, ok: true, charged: 1, repeated: false, price: 1, every_s: 12, balance: 22, steps: 22, minutes: 4 });
-  assert.deepEqual(await take({ person: p, call_id, step: 1 }), { status: 200, ok: true, charged: 1, repeated: true, price: 1, every_s: 12, balance: 22, steps: 22, minutes: 4 });
+  assert.deepEqual(await ask("GET", `/v1/phone/people/${p}`), { status: 200, ok: true, price: 1, every_s: 12, balance: 23, plan_steps: 0, steps: 23, minutes: 4 });
+  assert.deepEqual(await take({ person: p, call_id, step: 1 }), { status: 200, ok: true, charged: 1, plan: false, repeated: false, price: 1, every_s: 12, balance: 22, plan_steps: 0, steps: 22, minutes: 4 });
+  assert.deepEqual(await take({ person: p, call_id, step: 1 }), { status: 200, ok: true, charged: 1, plan: false, repeated: true, price: 1, every_s: 12, balance: 22, plan_steps: 0, steps: 22, minutes: 4 });
 });
 
 test("thirty equal requests at once: 1 coin once", async () => {
@@ -137,6 +137,23 @@ test("the fax door: 10 once, also for thirty at once; clear refusals; nobody els
   for (const body of [{}, { person: p }, { person: p, fax_id: 7 }, { person: Number(p), fax_id: newCall() }]) assert.equal((await fax(body)).status, 400, JSON.stringify(body));
   for (const [key, status] of [[null, 401], [otherKey, 403]]) assert.equal((await fax({ person: p, fax_id: newCall() }, { key })).status, status);
   assert.equal((await ask("GET", "/v1/phone/faxes")).status, 404); assert.equal(eco.getBalance(p), 90);
+});
+
+test("the plan doors: look, buy once also for thirty clicks at once, then call on it; clear refusals; nobody else's key", async () => {
+  const buy = (body, opt = {}) => ask("POST", "/v1/phone/plans", { body, ...opt }), p = newPerson(400), order_id = newCall();
+  const menu = await ask("GET", `/v1/phone/plans/${p}`); assert.deepEqual([menu.status, menu.ok, menu.plan_steps, menu.every_s, menu.balance, menu.packs[0]], [200, true, 0, 12, 400, { minutes: 10, price: 50 }]);
+  const all = await Promise.all(Array.from({ length: 30 }, () => buy({ person: p, order_id, minutes: 30, amount: 1 }))); // an amount is ignored
+  assert.ok(all.every((r) => r.status === 200 && r.charged === 150 && r.plan_steps === 150)); assert.equal(all.filter((r) => !r.repeated).length, 1); assert.equal(eco.getBalance(p), 250);
+  const step = await take({ person: p, call_id: newCall(), step: 1 }); assert.deepEqual([step.charged, step.plan, step.plan_steps, step.balance], [0, true, 149, 250]);
+  const no = await buy({ person: newPerson(49), order_id: newCall(), minutes: 10 }); assert.deepEqual([no.status, no.error.code, no.error.need, no.error.balance], [402, "not_enough_coins", 50, 49]);
+  assert.equal((await buy({ person: p, order_id, minutes: 10 })).status, 409); assert.equal((await buy({ person: newPerson(500), order_id, minutes: 30 })).status, 409);
+  for (const body of [{}, { person: p, order_id: newCall() }, { person: p, order_id: newCall(), minutes: 7 }, { person: p, order_id: newCall(), minutes: "10" }, { person: p, order_id: 7, minutes: 10 }, { person: Number(p), order_id: newCall(), minutes: 10 }]) assert.equal((await buy(body)).status, 400, JSON.stringify(body));
+  assert.equal((await take({ person: p, call_id: newCall(), step: 1, free: "plan" })).status, 400);
+  for (const [key, status] of [[null, 401], [otherKey, 403]]) { assert.equal((await buy({ person: p, order_id: newCall(), minutes: 10 }, { key })).status, status); assert.equal((await ask("GET", `/v1/phone/plans/${p}`, { key })).status, status); }
+  assert.equal((await ask("GET", "/v1/phone/plans/abc")).status, 400); assert.equal(eco.getBalance(p), 250);
+  for (const price of [49, 51, "50", null]) { const r = await buy({ person: p, order_id: newCall(), minutes: 10, price }); assert.deepEqual([r.status, r.error?.code], [409, "price_changed"]); } // an old menu: another price is never charged
+  assert.equal(eco.getBalance(p), 250); const shown = { person: p, order_id: newCall(), minutes: 10, price: 50 }; assert.equal((await buy(shown)).charged, 50); // the right price
+  assert.equal((await buy({ ...shown, price: 49 })).repeated, true); assert.equal(eco.getBalance(p), 200); // paid already: still the same answer
 });
 
 test("switching the app off shuts the doors at once; a fault of ours is a 500 without details", async () => {

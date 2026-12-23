@@ -27,7 +27,7 @@ const refused = (code) => (e) => e instanceof comm.CommError && e.code === code;
 test("a step costs exactly 1, a minute 5, with no fee, and no coin appears or vanishes", () => {
   const p = newPerson(100), before = company(), all = total();
   const r = comm.takeStep({ person: p, callId: newCall(), step: 1 });
-  assert.deepEqual(r, { charged: 1, repeated: false, price: 1, every_s: 12, balance: 99, steps: 99, minutes: 19 });
+  assert.deepEqual(r, { charged: 1, plan: false, repeated: false, price: 1, every_s: 12, balance: 99, plan_steps: 0, steps: 99, minutes: 19 });
   assert.equal(company(), before + 1);                             // it arrives whole
   assert.equal(total(), all);                                      // nothing minted or burned
   const tx = DB.prepare("SELECT * FROM transactions WHERE from_user_id = ?").get(p);
@@ -81,7 +81,7 @@ test("not enough coins: nothing is taken or saved, and it works after getting so
 
 test("somebody without an account: no call, no error, and no account is made", () => {
   const p = "900000000000099999";
-  assert.deepEqual(comm.quote(p), { price: 1, every_s: 12, balance: 0, steps: 0, minutes: 0 });
+  assert.deepEqual(comm.quote(p), { price: 1, every_s: 12, balance: 0, plan_steps: 0, steps: 0, minutes: 0 });
   assert.throws(() => comm.takeStep({ person: p, callId: newCall(), step: 1 }), refused("not_enough_coins"));
   assert.equal(eco.getAccountInfo(p), null);
 });
@@ -256,4 +256,114 @@ test("a nonsense fax is refused; a crash between coins and key takes nothing", (
   try { assert.throws(() => comm.takeFax(ok), /lights out/); } finally { eco.moveCoins = real; }
   assert.equal(eco.getBalance(p), 100); assert.equal(faxRows(ok.faxId), 0); // the coins went back with the failed transaction
   assert.equal(comm.takeFax(ok).charged, 10);
+});
+
+// ---- plan minutes: bought ahead, used before any coin (SRE-31, 2026-12-23)
+const newOrder = () => `testorder_${String(++n).padStart(12, "0")}`;
+const buy = (person, minutes, more = {}, opt) => comm.buyPlan({ person, orderId: newOrder(), minutes, ...more }, opt);
+const left = (p) => comm.planMenu(p).plan_steps;
+
+test("every pack costs 5 a minute, with no fee, on lotto day too, and no coin appears or vanishes", () => {
+  eco.setLottoDay(new Date().toISOString().slice(0, 10)); assert.equal(eco.getTransferFeeRate(), 0.5); // lotto day is really on
+  assert.deepEqual(comm.planMenu(newPerson(0)).packs, [{ minutes: 10, price: 50 }, { minutes: 30, price: 150 }, { minutes: 60, price: 300 }, { minutes: 120, price: 600 }]);
+  for (const { minutes, price } of comm.planMenu(newPerson(0)).packs) {
+    const p = newPerson(1000), before = company(), all = total();
+    const r = buy(p, minutes);
+    assert.deepEqual([r.charged, r.minutes, r.repeated, r.plan_steps, r.balance], [price, minutes, false, minutes * 5, 1000 - price]);
+    assert.equal(company(), before + price); assert.equal(total(), all); // it arrives whole
+    const tx = DB.prepare("SELECT * FROM transactions WHERE from_user_id = ?").all(p);
+    assert.deepEqual(tx.map((t) => [t.type, t.amount, t.fee]), [["comm_plan", price, 0]]);
+  }
+  eco.setLottoDay("2000-01-01");                                   // off again
+});
+
+test("a call uses the plan first, then coins, and changes over in the middle of the call", () => {
+  const p = newPerson(53), callId = newCall(); buy(p, 10);         // 50 steps of plan and 3 coins
+  assert.deepEqual([comm.quote(p).steps, comm.quote(p).plan_steps, comm.quote(p).minutes], [53, 50, 10]);
+  const before = company();
+  for (let s = 1; s <= 50; s++) { const r = comm.takeStep({ person: p, callId, step: s }); assert.deepEqual([r.charged, r.plan, r.balance, r.plan_steps], [0, true, 3, 50 - s]); }
+  assert.equal(company(), before);                                 // those were paid for when they were bought
+  for (let s = 51; s <= 53; s++) { const r = comm.takeStep({ person: p, callId, step: s }); assert.deepEqual([r.charged, r.plan], [1, false]); }
+  assert.throws(() => comm.takeStep({ person: p, callId, step: 54 }), refused("not_enough_coins"));
+  assert.deepEqual([eco.getBalance(p), left(p), rows(callId)], [0, 0, 53]);
+});
+
+test("with a plan and no coins at all, calling works", () => {
+  const p = newPerson(50); buy(p, 10);
+  assert.deepEqual([eco.getBalance(p), comm.quote(p).steps], [0, 50]);
+  assert.equal(comm.takeStep({ person: p, callId: newCall(), step: 1 }).plan, true);
+});
+
+test("a repeated step gives the same answer and uses up no second plan step", () => {
+  const p = newPerson(60), callId = newCall(); buy(p, 10);
+  comm.takeStep({ person: p, callId, step: 1 });
+  for (let i = 0; i < 3; i++) { const r = comm.takeStep({ person: p, callId, step: 1 }); assert.deepEqual([r.repeated, r.plan, r.charged, r.plan_steps], [true, true, 0, 49]); }
+  const q = newPerson(60), other = newCall(); comm.takeStep({ person: q, callId: other, step: 1 }); buy(q, 10); // paid by coin, plan bought afterwards
+  const r = comm.takeStep({ person: q, callId: other, step: 1 }); assert.deepEqual([r.charged, r.plan, r.plan_steps], [1, false, 50]);
+});
+
+test("the same order again (a double click, a lost answer) buys once, also a year later", () => {
+  const p = newPerson(500), orderId = newOrder(), t0 = Date.now();
+  buy(p, 30, { orderId }, { now: t0 });
+  for (const later of [0, 1000, 400 * 86400_000]) assert.deepEqual([buy(p, 30, { orderId }, { now: t0 + later }).repeated, eco.getBalance(p), left(p)], [true, 350, 150]);
+  assert.throws(() => buy(p, 10, { orderId }), refused("key_mismatch")); // the same order for another pack
+  assert.throws(() => buy(newPerson(500), 30, { orderId }), refused("key_mismatch")); // or by somebody else
+  assert.deepEqual([eco.getBalance(p), left(p)], [350, 150]);
+  buy(p, 30); assert.deepEqual([eco.getBalance(p), left(p)], [200, 300]); // a new order adds on top
+});
+
+test("too few coins: nothing is taken, added or saved, and the same order works later", () => {
+  const p = newPerson(49), orderId = newOrder();
+  assert.throws(() => buy(p, 10, { orderId }), (e) => refused("not_enough_coins")(e) && e.need === 50 && e.balance === 49);
+  assert.deepEqual([eco.getBalance(p), left(p)], [49, 0]);
+  setBalance(eco, p, 50); assert.equal(buy(p, 10, { orderId }).balance, 0); // exactly to zero, never below
+  assert.throws(() => buy("900000000000055555", 10), refused("not_enough_coins")); assert.equal(eco.getAccountInfo("900000000000055555"), null); // no account is made
+});
+
+test("admins call for free and keep their plan minutes; nobody can send 'plan' as a reason", () => {
+  const p = newPerson(50); buy(p, 10);
+  const r = comm.takeStep({ person: p, callId: newCall(), step: 1, free: "admin" }); assert.deepEqual([r.charged, r.plan, r.plan_steps], [0, false, 50]);
+  assert.throws(() => comm.takeStep({ person: p, callId: newCall(), step: 1, free: "plan" }), refused("bad_free"));
+});
+
+test("the limits: 600 bought minutes in 24 hours, and plan steps count toward the 4 hours of calling", () => {
+  const p = newPerson(9000), t0 = Date.now();
+  for (let i = 0; i < 5; i++) buy(p, 120, {}, { now: t0 });
+  assert.throws(() => buy(p, 10, {}, { now: t0 }), refused("day_limit")); assert.deepEqual([eco.getBalance(p), left(p)], [6000, 3000]);
+  assert.equal(buy(p, 10, {}, { now: t0 + 24 * 3600_000 }).charged, 50); // open again
+  const callId = newCall(); for (let s = 1; s <= 1200; s++) comm.takeStep({ person: p, callId, step: s }, { now: t0 });
+  assert.equal(comm.quote(p, { now: t0 }).steps, 0); assert.throws(() => comm.takeStep({ person: p, callId, step: 1201 }, { now: t0 }), refused("day_limit"));
+  assert.equal(left(p), 3050 - 1200);                              // the rest is still there tomorrow
+});
+
+test("a nonsense order is refused; a fault between coins and minutes takes nothing", () => {
+  const p = newPerson(1000), ok = { person: p, orderId: newOrder(), minutes: 10 };
+  for (const [change, code] of [[{ person: Number(p) }, "bad_person"], [{ orderId: "7" }, "bad_order"], [{ orderId: undefined }, "bad_order"], [{ minutes: 11 }, "bad_pack"], [{ minutes: -10 }, "bad_pack"], [{ minutes: "10" }, "bad_pack"], [{ minutes: 0 }, "bad_pack"], [{ minutes: undefined }, "bad_pack"], [{ minutes: [10] }, "bad_pack"]])
+    assert.throws(() => comm.buyPlan({ ...ok, ...change }), refused(code), JSON.stringify(change));
+  assert.throws(() => comm.buyPlan(), refused("bad_person")); assert.throws(() => comm.planMenu(Number(p)), refused("bad_person"));
+  const real = eco.moveCoins; eco.moveCoins = (...a) => { real(...a); throw new Error("lights out"); };
+  try { assert.throws(() => comm.buyPlan(ok), /lights out/); } finally { eco.moveCoins = real; }
+  assert.deepEqual([eco.getBalance(p), left(p)], [1000, 0]); assert.equal(comm.buyPlan(ok).repeated, false);
+});
+
+test("six programs at once: one order is bought once, and one step uses up one plan step", async () => {
+  const person = "900000000000044444", callId = "plan_race_call_0001";
+  const { dir, file } = await makeFile(person, 1000);
+  const orders = await Promise.all(Array.from({ length: 6 }, () => run(file, "buy", person, "plan_race_order_001", "10")));
+  for (const r of orders) assert.equal(r.code, 0, r.err); assert.equal(orders.reduce((s, r) => s + Number(r.out), 0), 1);
+  const calls = await Promise.all(Array.from({ length: 6 }, () => run(file, "race", person, callId, "60"))); // 50 by plan, 10 by coin
+  for (const r of calls) assert.equal(r.code, 0, r.err); assert.equal(calls.reduce((s, r) => s + Number(r.out), 0), 60);
+  assert.deepEqual(look(file, person, callId), { person: 940, company: 60, rows: 60, ledger: 10 });
+  const d = new (require("better-sqlite3"))(file); assert.equal(d.prepare("SELECT steps FROM comm_plans WHERE user_id = ?").get(person).steps, 0); d.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("killed right after the coins for a pack moved: nothing happened, and the repeat buys once", async () => {
+  const person = "900000000000033333", order = "plan_crash_order_01";
+  const { dir, file } = await makeFile(person, 100);
+  const dead = await run(file, "crashbuy", person, order, "10"); assert.notEqual(dead.code, 0); assert.equal(dead.out, "");
+  assert.equal(look(file, person, "none").person, 100);            // all undone
+  assert.equal((await run(file, "buy", person, order, "10")).out, "1"); assert.equal((await run(file, "buy", person, order, "10")).out, "0");
+  assert.equal(look(file, person, "none").person, 50);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

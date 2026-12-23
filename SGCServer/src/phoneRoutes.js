@@ -1,10 +1,12 @@
 'use strict';
 
 /**
- * The three doors for SadGirlComm, the phone company (SLB-15). The rules and the coins live in src/sadgirlComm.js.
+ * The doors for SadGirlComm, the phone company (SLB-15). The rules and the coins live in src/sadgirlComm.js.
  *
  *   GET  /v1/phone/people/<discord id>   "may this person call, and for how long?"
  *   POST /v1/phone/steps                 "take step N of call X"    { person, call_id, step, free? }   a step = 12 seconds
+ *   GET  /v1/phone/plans/<discord id>    "how many plan minutes are left, and what do more cost?"
+ *   POST /v1/phone/plans                 "sell one pack of minutes"   { person, order_id, minutes, price? }
  *   POST /v1/phone/faxes                 "take the coins for this printed photo"   { person, fax_id, free? }
  *
  * Callers don't link their account for this, unlike with the other apps. So the key carries all the trust, and the
@@ -19,10 +21,11 @@ const PREFIX = '/v1/phone/';                     // everything here starts with 
 
 // How each refusal looks over HTTP. Anything that is not in this list is a fault of ours: 500, "ask again".
 const STATUS = Object.freeze({
-  bad_person: 400, bad_call: 400, bad_step: 400, bad_fax: 400, bad_free: 400, // nonsense in the request
+  bad_person: 400, bad_call: 400, bad_step: 400, bad_fax: 400, bad_order: 400, bad_pack: 400, bad_free: 400, // nonsense in the request
   not_enough_coins: 402,                         // nothing taken, nothing saved: may be tried again
-  day_limit: 403,                                // too many paid steps (or faxes) in 24 hours
-  key_mismatch: 409,                             // this call (or fax) belongs to somebody else
+  day_limit: 403,                                // too many paid steps (or faxes, or plan minutes) in 24 hours
+  price_changed: 409,                            // the price on the button isn't today's: nothing taken
+  key_mismatch: 409,                             // this call (or fax, or order) belongs to somebody else
 });
 
 /** Is this PBXBot's own key? An OAuth token is never enough: those belong to a person, not to the phone company. */
@@ -50,19 +53,22 @@ async function handlePhoneRequest(req, res, { pathname, method, auth, readJsonBo
   if (!pathname.startsWith(PREFIX)) return false; // somebody else's route
   if (!mayUsePhone(auth)) { sendError(res, 403, 'forbidden', 'This key may not use the phone company.'); return true; }
 
-  const who = pathname.match(/^\/v1\/phone\/people\/([^/]*)$/u); // the id stays text, it is never made a number
+  const who = pathname.match(/^\/v1\/phone\/(people|plans)\/([^/]*)$/u); // the id stays text, it is never made a number
   if (who && method === 'GET') {
-    try { sendJson(res, 200, { ok: true, ...comm.quote(who[1]) }); } catch (err) { sendRefusal(res, err, sendError); }
+    try { sendJson(res, 200, { ok: true, ...(who[1] === 'plans' ? comm.planMenu(who[2]) : comm.quote(who[2])) }); } catch (err) { sendRefusal(res, err, sendError); }
     return true;
   }
 
   const fax = pathname === '/v1/phone/faxes';    // a printed photo instead of a step of a call
-  if ((fax || pathname === '/v1/phone/steps') && method === 'POST') {
+  const plan = pathname === '/v1/phone/plans';   // a pack of minutes
+  if ((fax || plan || pathname === '/v1/phone/steps') && method === 'POST') {
     let body;                                    // the order
     try { body = await readJsonBody(req); } catch (err) { sendError(res, err.statusCode || 400, 'bad_request', err.message); return true; }
     try {
       if ('free' in body && body.free !== 'admin') throw new comm.CommError('bad_free', 'free may only be "admin", or left out.');
-      const r = fax ? comm.takeFax({ person: body.person, faxId: body.fax_id, free: body.free }) : comm.takeStep({ person: body.person, callId: body.call_id, step: body.step, free: body.free }); // an amount in the body is ignored
+      const r = fax ? comm.takeFax({ person: body.person, faxId: body.fax_id, free: body.free })
+        : plan ? comm.buyPlan({ person: body.person, orderId: body.order_id, minutes: body.minutes, price: body.price })
+        : comm.takeStep({ person: body.person, callId: body.call_id, step: body.step, free: body.free }); // an amount in the body is ignored
       sendJson(res, 200, { ok: true, ...r });
     } catch (err) { sendRefusal(res, err, sendError); }
     return true;

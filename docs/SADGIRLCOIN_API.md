@@ -21,7 +21,7 @@ The **External API** lets a registered third-party application:
 
 - You can only operate on Discord users who have explicitly linked your app via a one-time code (see §4).
 - Once linked, users grant **blanket spending consent** until they revoke. Stay within reasonable per-action amounts and respect rate limits; the bot's bank owner can disable misbehaving apps in one click.
-- Standard SGC economy rules apply: every transfer pays a small fee to the Central Bank (1% normal, 50% on "lotto day"). You cannot bypass these. (Only exception: SadGirlComm's phone calls and faxes, §5.5.)
+- Standard SGC economy rules apply: every transfer pays a small fee to the Central Bank (1% normal, 50% on "lotto day"). You cannot bypass these. (Only exception: SadGirlComm's phone calls, plan minutes and faxes, §5.5.)
 - All API operations are recorded in the immutable `transactions` audit log with a `type` prefix of `api:` and a note containing your `app_id`.
 
 ---
@@ -493,9 +493,9 @@ These are the only routes that work **without a link and without a fee**. That i
 
 #### `GET /v1/phone/people/{discord_id}`
 "May this person call, and for how long?" Changes nothing. `steps: 0` = no call. A step is 12 seconds (`every_s`), so the time left is
-`steps` x `every_s`; `minutes` is the same in whole minutes. Somebody without an account has balance 0.
+`steps` x `every_s`; `minutes` is the same in whole minutes. `plan_steps` are the steps left from bought plan minutes; `steps` counts them and the coins together. Somebody without an account has balance 0.
 ```json
-{ "ok": true, "price": 1, "every_s": 12, "balance": 23, "steps": 23, "minutes": 4 }
+{ "ok": true, "price": 1, "every_s": 12, "balance": 23, "plan_steps": 0, "steps": 23, "minutes": 4 }
 ```
 
 #### `POST /v1/phone/steps`
@@ -504,11 +504,12 @@ These are the only routes that work **without a link and without a fee**. That i
 { "person": "123456789012345678", "call_id": "0b6f5c1e-9a0e-4c55-8a51-2f0c6a1d7e11", "step": 1 }
 ```
 ```json
-{ "ok": true, "charged": 1, "repeated": false, "price": 1, "every_s": 12, "balance": 22, "steps": 22, "minutes": 4 }
+{ "ok": true, "charged": 1, "plan": false, "repeated": false, "price": 1, "every_s": 12, "balance": 22, "plan_steps": 0, "steps": 22, "minutes": 4 }
 ```
 - `person`: Discord id as **text**. `call_id`: 16 to 64 letters, digits, `-` or `_`, random and new for every call. `step`: 1 to 7200.
 - The same `call_id` and `step` again gives the same answer with `repeated: true` and takes nothing, for good (not only 24 hours). After a
   lost or unclear answer always ask for the **same** pair again.
+- **Plan minutes go first:** while the person has any, a step uses one of those, takes 0 coins and answers `"plan": true`.
 - There is no amount: one in the request is ignored.
 - `"free": "admin"`: 0 coins, but the step is saved. PBXBot decides who is an admin. The first request of a step counts.
 
@@ -516,9 +517,25 @@ These are the only routes that work **without a link and without a fee**. That i
 |---|---|
 | `400` `bad_person`, `bad_call`, `bad_step`, `bad_free`, `bad_request` | nonsense in the request |
 | `402` `not_enough_coins` (`need`, `balance`) | nothing taken, nothing saved; the same step may be asked again |
-| `403` `day_limit` | 1200 paid steps (4 hours) in the last 24 hours |
+| `403` `day_limit` | 1200 paid steps (4 hours, by coin or by plan) in the last 24 hours |
 | `409` `key_mismatch` | this call belongs to another person |
 | `429`, `5xx`, no answer | unclear: ask for the same pair again |
+
+#### `GET /v1/phone/plans/{discord_id}`
+What the plan menu shows. Changes nothing. Time left = `plan_steps` x `every_s`.
+```json
+{ "ok": true, "plan_steps": 50, "every_s": 12, "balance": 400, "packs": [{ "minutes": 10, "price": 50 }, { "minutes": 30, "price": 150 }, { "minutes": 60, "price": 300 }, { "minutes": 120, "price": 600 }] }
+```
+
+#### `POST /v1/phone/plans`
+"Sell this person one pack of minutes": **5 SGC a minute, no fee**, added to what is left. Plan minutes don't expire. One random `order_id` per purchase.
+```json
+{ "person": "123456789012345678", "order_id": "7c1f0b7e-2f4b-4c0a-9a55-1d2e3f4a5b6c", "minutes": 30, "price": 150 }
+```
+The answer is the menu above with `charged`, `minutes` and `repeated`. The same `order_id` again takes and adds nothing. `400 bad_pack` (not one of the packs),
+`400 bad_order`, `402 not_enough_coins`, `403 day_limit` (600 bought minutes in 24 hours), `409 key_mismatch` (another person's order, or another pack), `409 price_changed` (`price` isn't today's price). `price` is what the person was shown; it can be left out, and never changes what is charged.
+Packs and price: `PLAN_PACKS` and `PRICE_PER_PLAN_MINUTE` in `src/sadgirlComm.js`. Each purchase is a row in `comm_plan_orders` and `comm_plan` in `transactions`;
+what is left is in `comm_plans`; a step paid by plan is a row in `comm_steps` with amount 0 and `free` = `plan`.
 
 #### `POST /v1/phone/faxes`
 "Take the coins for this one printed photo": **10 SGC, no fee**. Code: `takeFax` in `src/sadgirlComm.js`. One `fax_id` per photo, random and new each time.
