@@ -13,6 +13,8 @@
  * Return value -> JSON 200 (undefined -> {ok:true}); or answer yourself with ctx.json/html/redirect or events.sse().
  * Throw a LumiError for a "no" (status + JSON {error, detail, code, ...extra}); anything else is a logged 500.
  * Options: auth (default true), money (default false), body (parse JSON on POST, default true),
+ *          rateKey (fn(req) -> whose rate limit this request counts for, or null = the player's or the IP's own; the BBS
+ *          dungeon uses it, because all its callers come from one address),
  *          maxBody (bytes the JSON body may have, default 16 KB; e.g. a finished run's long log),
  *          raw (handler writes res itself, e.g. OAuth; default false).
  */
@@ -228,7 +230,8 @@ function createRouter({ base, auth, trustedOriginsEnv = 'LUMI_TRUSTED_ORIGINS' }
     let lockedUid = null;                                                                  // set while holding the money lock
     try {
       const sessionId = isApi && typeof auth.sessionUserId === 'function' ? auth.sessionUserId(req) : null; // logged in? (light read)
-      if (isApi && !takeToken(sessionId ? `user:${sessionId}` : ip)) throw new LumiError(429, 'slow_down', 'Slow down a little, please.'); // token bucket per player (per IP when logged out): Discord Activity players share the proxy's IPs
+      const rateKey = isApi && typeof r.opts.rateKey === 'function' ? r.opts.rateKey(req) : null; // a limit of the route's own choosing?
+      if (isApi && !takeToken(rateKey || (sessionId ? `user:${sessionId}` : ip))) throw new LumiError(429, 'slow_down', 'Slow down a little, please.'); // token bucket per player (per IP when logged out): Discord Activity players share the proxy's IPs
       if (method !== 'GET' && method !== 'HEAD') {
         const origin = validateSameOrigin(req, getTrustedHosts(trustedOriginsEnv));        // CSRF guard on every write
         if (!origin.ok) throw new LumiError(403, 'cross_site', `Cross-site request blocked: ${origin.reason}`); // refuse

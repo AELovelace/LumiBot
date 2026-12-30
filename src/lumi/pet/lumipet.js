@@ -62,6 +62,7 @@ const SIBLINGS = {                                                              
   tales: '../dungeon/lumitales',                                                    // the dungeon's words
   garden: '../garden/lumigarden',                                                   // the Stardust Garden
   party: '../party/lumiparty',                                                      // co-op parties
+  mud: '../mud/trips',                                                              // trips in the BBS dungeon (src/lumi/mud)
 };
 const missingLogged = new Set();                                                    // log each missing module once
 
@@ -78,6 +79,13 @@ function sibling(name) {
     }
     return null;                                                                    // the pet carries on without it
   }
+}
+
+/** Is she out exploring somewhere other than her own run: with a party, or in the BBS dungeon? */
+function outWithOthers(uid) {
+  const party = sibling('party');                                                   // parties
+  const mud = sibling('mud');                                                       // the BBS dungeon
+  return Boolean((party && party.onTrip(uid)) || (mud && mud.onTrip(uid)));          // either
 }
 
 /** Call fn(mod) if the sibling has it, else return `fallback`. */
@@ -574,7 +582,7 @@ function act(uid, action, opts = {}) {
     const dungeon = sibling('dungeon');                                             // her trip
     const party = sibling('party');                                                 // her party
     const run = action === 'drink' && dungeon ? dungeon.current(uid) : null;        // out exploring?
-    if ((run && !run.over) || (action === 'drink' && party && party.onTrip(uid))) throw new PetError('Lumi is out exploring. She can drink it there, in Lumi Dungeons.'); // not at home
+    if ((run && !run.over) || (action === 'drink' && outWithOthers(uid))) throw new PetError('Lumi is out exploring. She can drink it there, in Lumi Dungeons.'); // not at home
     const battle = sibling('battle');                                               // skills, mods, potions
     if (!battle) throw new PetError("Lumi Dungeons isn't open yet.");               // module not in yet
     try {
@@ -625,7 +633,7 @@ function fightStart(uid, tier, now = nowMs(), rng = null, opts = {}) {
   const dungeon = sibling('dungeon');                                               // trips
   const party = sibling('party');                                                   // parties
   const run = dungeon ? dungeon.current(uid) : null;                                // her trip
-  if ((run && !run.over) || (party && party.onTrip(uid))) throw new PetError('Lumi is out exploring. Her fights are in the dungeon until she comes home.'); // out
+  if ((run && !run.over) || outWithOthers(uid)) throw new PetError('Lumi is out exploring. Her fights are in the dungeon until she comes home.'); // out
   let fight;                                                                        // the new fight
   try {
     fight = battle.start(uid, pet, tier, now, rng, opts);                           // lumibattle.start
@@ -691,6 +699,7 @@ function dungeonStart(uid, env, now = nowMs(), rng = null, opts = {}) {
   if (!dungeon) throw new PetError("Lumi Dungeons isn't open yet.");                // not in yet
   const party = sibling('party');                                                   // parties
   if (party && party.codeOf(uid)) throw new PetError('Lumi is in a party. Leave it to explore on her own.'); // in a party
+  if (outWithOthers(uid)) throw new PetError('Lumi is out in the BBS dungeon. Bring her home there first.'); // out on the BBS
   try {
     dungeon.start(uid, pet, env, now, rng, opts);                                   // lumidungeon.start
   } catch (error) {
@@ -736,7 +745,7 @@ function gardenAct(uid, action, opts = {}) {
   const dungeon = sibling('dungeon');                                               // trips
   const party = sibling('party');                                                   // parties
   const run = dungeon ? dungeon.current(uid) : null;                                // her trip
-  if ((run && !run.over) || (party && party.onTrip(uid))) throw new PetError('Lumi is out exploring. The garden grows without her until she is home.'); // out
+  if ((run && !run.over) || outWithOthers(uid)) throw new PetError('Lumi is out exploring. The garden grows without her until she is home.'); // out
   const state = _garden(uid, pet, now);                                             // caught up
   const pantry = CATALOG.snacks.filter((snack) => snack.price).map((snack) => snack.id); // what a snack gift may be
   let said;                                                                         // what happened

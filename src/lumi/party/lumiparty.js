@@ -182,6 +182,7 @@ function _canGo(userId, pet, now, code = null) {
   const run = D().current(String(userId));                                                 // a solo dungeon run?
   if (run && !run.over) throw new PartyError('Your Lumi is out exploring on her own. Bring her home first.'); // out alone
   if (B().current(String(userId))) throw new PartyError('Your Lumi is in the middle of a fight. Finish it first.'); // fighting
+  if (require('../mud/trips').onTrip(userId)) throw new PartyError('Your Lumi is out in the BBS dungeon. Bring her home there first.'); // out on the BBS
   if ((pet.faint_until || 0) > now) throw new PartyError('Your Lumi is still napping off her last fight.'); // fainted
 }
 

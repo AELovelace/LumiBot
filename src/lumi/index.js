@@ -104,6 +104,7 @@ function stopLumiGames() {
   initialized = false;                                                              // refuse new requests
   treasury.stop();                                                                  // no more sweeps
   events.stopAll();                                                                 // end SSE streams
+  require('./routes/mud').stop();                                                   // the BBS dungeon's clock
 }
 
 /**

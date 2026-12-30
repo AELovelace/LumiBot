@@ -124,6 +124,7 @@ All created at start with `CREATE TABLE IF NOT EXISTS` in the economy DB. Use th
 | `lumi_battles` | `id PK AUTOINCREMENT, user_id TEXT, state, turn, status, created_at INT ms`; unique active per user | battle |
 | `lumi_parties` | `code TEXT PK, state TEXT, updated_at REAL` | party |
 | `lumi_party_members` | `user_id TEXT PK, code -> lumi_parties ON DELETE CASCADE` | party |
+| `lumi_mud_trips` | one row per Lumi out in the BBS dungeon (made in `mud/trips.js`) | mud |
 | `lumi_arcade_rooms` | `code PK, game, state, updated_at REAL` (was arcade_rooms) | arcade/showdown |
 | `lumi_arcade_runs` | `id PK, user_id TEXT, game, seed, room, started_at REAL, finished` (was arcade_runs) | arcade |
 | `lumi_prism_runs` | `user_id TEXT PK, drops, score, updated_at` (was prism_runs) | prism |
@@ -212,6 +213,7 @@ sgc.inGame(fn)                                                              // =
 | battle win | `battle, win` | `lumi-battle:{battle id}` |
 | dungeon satchel | `dungeon, win` | `lumi-run:{uid}:{run}` |
 | party satchel | `party, win` | `lumi-party:{code}:{run}:{uid}` |
+| BBS dungeon satchel | `dungeon, win` | `lumi-run:{uid}:mud-{start ms}` |
 | garden press | `garden, press` | `lumi-garden:{uid}:{press coins ever made}` (see the press carry below) |
 | garden token gift | `garden, token` | `lumi-garden-token:{uid}:{now}` |
 | Prism Drop | `prism, win` | `lumi-prism:{run}` |
@@ -382,6 +384,7 @@ module.exports = { register };
   (never `req.destroy()`), so the client really receives the 413. Never hand-roll a body reader: use `maxBody`.
 * Every non-GET is checked same-origin (own host + `LUMI_TRUSTED_ORIGINS`) -> 403 `cross_site`.
 * `/api/*` has a per-IP token bucket (`LUMI_API_RATE_PER_SEC`, `LUMI_API_RATE_BURST`) -> 429 `slow_down`.
+  Route option `rateKey(req)` picks another bucket: the BBS dungeon counts per ticket, as all its callers share one IP.
 * Core routes already exist (`routes/core.js`): `GET /api/coins` -> `{coins}`, `GET /api/me`,
   `GET /api/lumi-look` -> `look(uid)`, `GET /api/tuning`.
 

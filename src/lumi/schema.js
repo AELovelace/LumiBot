@@ -249,6 +249,7 @@ const DEFAULT_CATEGORIES = Object.freeze([
 /** Create every lumi_* table (safe to run on every start) and seed the category rows that are missing. */
 function createLumiSchema(db) {
   db.exec(SCHEMA_SQL);                                                          // all tables + indexes
+  require('./mud/trips').createTable(db);                                       // trips in the BBS dungeon
   const seed = db.prepare(`
     INSERT OR IGNORE INTO lumi_accounts (category, account_id, display_name, games_json) VALUES (?, ?, ?, ?)
   `);                                                                           // never overwrites an admin's edits
@@ -261,7 +262,7 @@ const LUMI_TABLES = Object.freeze([
   'lumi_arcade_rooms', 'lumi_arcade_runs', 'lumi_prism_runs', 'lumi_soft_progress', 'lumi_soft_bests', 'lumi_soft_runs',
   'lumi_launch_runs', 'lumi_launch_bests', 'lumi_city_towns', 'lumi_plots',
   'lumi_coin_refs', 'lumi_daily', 'lumi_owed', 'lumi_accounts', 'lumi_admin_log', 'lumi_users',
-  'lumi_discord_prefs', 'lumi_remind_events',
+  'lumi_discord_prefs', 'lumi_remind_events', 'lumi_mud_trips',
 ]);
 
 module.exports = {

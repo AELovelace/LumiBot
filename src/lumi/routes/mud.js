@@ -1,0 +1,109 @@
+'use strict';
+
+/**
+ * The door between the SadGirlComm BBS (vm-chan) and the Lumi-Dungeons MUD (src/lumi/mud). Only the BBS comes in: it
+ * shows its key, BBS_DOOR_KEY (32 characters or more; the BBS casino uses the same one). Without it there is no door (404).
+ * The BBS has checked who the caller is (its own sign-in) and which Discord account is theirs, and says so here.
+ *
+ *   POST /api/mud/door          { line, name, id?, guest?, silent? }   Authorization: Bearer <key>   -> { ticket }
+ *   GET  /api/mud/live/stream   X-Mud-Ticket: <ticket>                 the game's lines and status (SSE, "event: mud")
+ *   POST /api/mud/send          { line, pick? }   X-Mud-Ticket         what the caller typed; pick = the words of the numbered choice they saw
+ *
+ * `line` in the door is the caller's own mark on the BBS (their subscriber number, or the node of a guest).
+ * A ticket is random, opens one stream, and dies with it. The path ends in /stream because nginx passes those unbuffered.
+ */
+
+const crypto = require('node:crypto');                                             // tickets, comparing keys
+const { LumiError } = require('../errors');                                        // "no" answers
+const { logger } = require('../../logger');                                        // breadcrumbs
+const events = require('../events');                                               // the SSE writer
+const users = require('../users');                                                 // remembers a player's name for their SGC account
+const { nowMs } = require('../db');                                                // the clock
+const trips = require('../mud/trips');                                             // saved trips
+const { createWorld } = require('../mud/world');                                   // the game
+
+const MAX_PLAYERS = 40;                                                            // more than the BBS has lines
+const TICKET_MS = 60_000;                                                          // a ticket that opens no stream dies
+const tickets = new Map();                                                         // ticket -> { who, at, p, send }
+let world = null;                                                                  // made when the first caller comes
+let timer = null;                                                                  // the world's second hand
+
+/** Is this request from our BBS? Compared in constant time; no key set = no door. */
+function fromBbs(ctx) {
+  const key = String(process.env.BBS_DOOR_KEY || '').trim();                                      // our key
+  if (key.length < 32) throw new LumiError(404, 'not_found', 'Not found.');        // switched off
+  const said = String(ctx.req.headers.authorization || '').replace(/^Bearer /u, ''); // theirs
+  const hash = (t) => crypto.createHash('sha256').update(t).digest();              // the same length for both
+  if (!crypto.timingSafeEqual(hash(said), hash(key))) throw new LumiError(404, 'not_found', 'Not found.'); // strangers don't even learn that there is a door
+}
+
+/** The game, started on first use. */
+function theWorld() {
+  if (world) return world;                                                         // running
+  trips.allAway();                                                                 // after a restart nobody is connected
+  world = createWorld();                                                           // an empty world
+  timer = setInterval(() => { try { world.tick(); } catch (error) { logger.error(`Lumi MUD tick: ${error.stack || error.message}`); } }, 1000); // turns, respawns, dropped lines
+  timer.unref();                                                                   // never keeps the process alive
+  return world;
+}
+
+/** Stop the clock and close the world (tests, shutdown). Trips are saved already. */
+function stop() {
+  if (timer) clearInterval(timer);
+  timer = null; world = null; tickets.clear();                                     // a new start next time
+}
+
+/** Members of the club only, like the website and /lumi-pet. Without the bot (tests) the BBS's word counts. */
+async function member(id) {
+  const discord = require('../discord');                                           // late: the bot starts after the routes
+  const client = typeof discord.getClient === 'function' ? discord.getClient() : null; // the bot
+  return !client || require('../discord/member').isClubMember(client, id);         // asks Discord, remembers for a while
+}
+
+function ticketOf(ctx) {
+  const t = tickets.get(String(ctx.req.headers['x-mud-ticket'] || ''));            // theirs
+  if (!t) throw new LumiError(403, 'no_ticket', 'That ticket is not valid any more.'); // unknown or used up
+  return t;
+}
+
+/** All callers come from the BBS's one address, so each valid ticket has its own rate limit. A made-up one gets none. */
+function rateKey(req) {
+  const id = String(req.headers['x-mud-ticket'] || '');                            // theirs
+  return tickets.has(id) ? `mud:${id}` : null;                                     // null: counted for the address
+}
+
+function register(router) {
+  router.post('/api/mud/door', async (ctx) => {
+    fromBbs(ctx);                                                                  // only the BBS
+    const { line, name, id = null, guest = false, silent = false } = ctx.body;     // who
+    if (typeof line !== 'string' || !/^[a-z0-9-]{1,40}$/u.test(line) || typeof name !== 'string' || !name.trim() || name.length > 40) throw new LumiError(422, 'invalid', 'Who is calling?'); // nonsense
+    if (id !== null && !(typeof id === 'string' && /^\d{17,20}$/u.test(id))) throw new LumiError(422, 'invalid', 'That is not a Discord id.'); // nonsense
+    for (const [k, t] of tickets) if (!t.p && nowMs() - t.at > TICKET_MS) tickets.delete(k); // old tickets
+    if (tickets.size >= MAX_PLAYERS) throw new LumiError(503, 'full', 'The dungeon is full right now.'); // enough
+    const uid = id && !guest && await member(id) ? id : null;                      // a member's own Lumi, or a trial one
+    if (uid && users.displayName(uid) === 'Someone') users.remember(uid, name);    // first time in Lumi-Town: a name for their account
+    const ticket = crypto.randomBytes(24).toString('hex');                         // nobody guesses that
+    tickets.set(ticket, { who: { key: uid ? `u${uid}` : `t-${line}`, uid, name, guest: Boolean(guest), silent: Boolean(guest || silent) }, at: nowMs(), p: null, send: null }); // waits for its stream
+    return { ticket };
+  }, { auth: false });
+
+  router.get('/api/mud/live/stream', (ctx) => {
+    const t = ticketOf(ctx);                                                       // theirs
+    if (t.p) throw new LumiError(409, 'used', 'That ticket is in use.');           // one stream each
+    const id = String(ctx.req.headers['x-mud-ticket']);
+    events.sse(ctx, null, {                                                        // our own stream
+      heartbeatMs: 15_000,                                                         // the BBS notices a dead line by the missing ones
+      onOpen: (stream) => { t.send = (event) => stream.send('mud', event); t.p = theWorld().connect(t.who, t.send); }, // in they come
+      onClose: () => { tickets.delete(id); if (world && t.p) world.disconnect(t.p, t.send); }, // the line dropped, or they left
+    });
+  }, { auth: false, rateKey });
+
+  router.post('/api/mud/send', (ctx) => {
+    const t = ticketOf(ctx);                                                       // theirs
+    if (!t.p) throw new LumiError(409, 'no_stream', 'Open the stream first.');     // nobody would see the answer
+    if (typeof ctx.body.line !== 'string' || ctx.body.line.length > 300) throw new LumiError(422, 'invalid', 'That line is too long.');
+    theWorld().input(t.p, ctx.body.line, typeof ctx.body.pick === 'string' ? ctx.body.pick : null);                                          // the answer comes through the stream
+  }, { auth: false, maxBody: 2048, rateKey });
+}
+
+module.exports = { register, stop, theWorld };
