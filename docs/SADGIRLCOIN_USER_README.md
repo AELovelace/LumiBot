@@ -516,6 +516,7 @@ Horse Racing is a multiplayer betting lobby. Start or join the lobby, then use b
 - If the underdog wins and you were the only one betting, the pool is doubled before payout. With several players there is no bonus.
 - Underdog status is based on saved horse win stats, not just one race.
 - If nobody picked the winner, the house keeps the pool.
+- All four horses are equally good. If several cross the line together, chance decides the photo finish.
 
 ### Examples
 

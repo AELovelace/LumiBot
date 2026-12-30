@@ -19,7 +19,6 @@
 
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder } = require('discord.js');
 const { logger } = require('./logger');
-const { randomInt } = require('./workers/engines/secureRandom'); // crypto-backed randomness for money outcomes (audit #36)
 const {
   ensureAccount,
   getBalance,
@@ -29,7 +28,7 @@ const {
   setSystemState,
 } = require('./sadgirlEconomyStore');
 const { getSetting } = require('./panelSettings');
-const { settle, underdogNote: noteAbout } = require('./workers/engines/horseracing/engine'); // the same paying rules as at the shared races
+const { tickPositions, settle, underdogNote: noteAbout } = require('./workers/engines/horseracing/engine'); // the same paying rules as at the shared races
 
 // ---------------------------------------------------------------------------
 // Constants (configurable via panel settings)
@@ -310,18 +309,7 @@ async function runRace(lobby) {
 function animateRace(positions, raceMsg, lobby, betsLine) {
   return new Promise((resolve) => {
     const interval = setInterval(async () => {
-      let finished = false;
-      let winner = null;
-
-      for (let i = 0; i < 4; i++) {
-        // Random advance: 0-4 spaces per tick
-        positions[i] += randomInt(5); // crypto roll: 0-4 spaces, all equally likely
-        if (positions[i] >= TRACK_WIDTH) {
-          positions[i] = TRACK_WIDTH;
-          if (!winner) winner = HORSES[i]; // first horse past the line wins
-          finished = true;
-        }
-      }
+      const { finished, winner } = tickPositions(positions, TRACK_WIDTH); // 0-4 spaces each; chance decides a photo finish
 
       try {
         await raceMsg.edit(

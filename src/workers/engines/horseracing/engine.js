@@ -54,17 +54,15 @@ function renderTrack(positions, trackWidth) {
 }
 
 function tickPositions(positions, trackWidth) {
-  let finished = false;
-  let winner = null;
+  const over = [];                                           // everybody who crosses the line in this very moment
   for (let i = 0; i < HORSES.length; i++) {
     positions[i] += randomInt(5); // crypto roll: each horse moves 0-4 spaces, all equally likely
     if (positions[i] >= trackWidth) {
       positions[i] = trackWidth;
-      if (!winner) winner = HORSES[i];
-      finished = true;
+      over.push(HORSES[i]);
     }
   }
-  return { finished, winner };
+  return { finished: over.length > 0, winner: over.length ? over[randomInt(over.length)] : null }; // a photo finish is decided by chance, so all horses are equally good
 }
 
 /**

@@ -143,6 +143,12 @@ test("horses: winners share by their bets, and nobody gains by covering all hors
   }
 });
 
+test("horses: every horse wins as often as the others, photo finishes too", () => {
+  const E = require("../../src/workers/engines/horseracing/engine.js"), n = { A: 0, B: 0, C: 0, D: 0 }, N = 24000;
+  for (let i = 0; i < N; i++) { const p = [0, 0, 0, 0]; let r; do { r = E.tickPositions(p, 50); assert.equal(r.finished, r.winner !== null); } while (!r.finished); assert.equal(p["ABCD".indexOf(r.winner)], 50); n[r.winner]++; }
+  for (const h of "ABCD") assert.ok(Math.abs(n[h] / N - 0.25) < 0.015, JSON.stringify(n));
+});
+
 test("pachinko: everybody has a ball in the air at once; a ball's way isn't told ahead", async () => {
   const ps = [person(400, "Suika"), person(400, "Yuugi"), person(400, "Kasen")]; for (const p of ps) await ok(p, "pachinko", "sit");
   const top = 2; let most = 0;
