@@ -20,6 +20,12 @@ const TRY = {
     if (q.lock) { let i = 1; let l; do { l = D._lock(1, { random: Math.random, randrange: (n) => Math.floor(Math.random() * n) }); i += 1; } while (l.kind !== q.lock && i < 999); rooms[k].lock = l; }
     const way = rooms[k].exits[0]; p.at = D._step(k, way); p.floor.mine.get(p.key).seen.add(p.at); mud.theWorld().stand(p, tiles.middle(p.at)); p.facing = null; p.menu = null; return { way: { n: "north", e: "east", s: "south", w: "west" }[D.BACK[way]], lock: rooms[k].lock || null };
   },
+  route: (q) => { // the arrows from where they stand to the thing of the nearest room of this kind
+    const p = find(q.name); const { rooms, map } = p.floor; const ends = new Set(Object.keys(rooms).filter((x) => rooms[x].kind === q.kind).map((x) => map.spot[x].join())); if (q.kind === "fight") for (const r of Object.values(rooms)) if (r.fight) ends.add(r.mob.join()); const came = new Map([[`${p.x},${p.y}`, ""]]); const queue = [[p.x, p.y]];
+    for (const [x, y] of queue) { if (ends.has(`${x},${y}`)) return { walk: came.get(`${x},${y}`) }; for (const [way, [dx, dy]] of Object.entries(tiles.STEP)) { const k = `${x + dx},${y + dy}`; const room = rooms[tiles.cellOf(x + dx, y + dy)]; if (!came.has(k) && (ends.has(k) || !Object.values(map.spot).some((s) => s.join() === k)) && tiles.walkable(map, x + dx, y + dy) && !(room.lock && !room.open)) { came.set(k, came.get(`${x},${y}`) + way); queue.push([x + dx, y + dy]); } } }
+    return { walk: "" };
+  },
+  calm: (q) => { for (const r of Object.values(find(q.name).floor.rooms)) if (r.kind === "enemy") { r.done = true; r.again = Infinity; } return {}; }, // no creatures on this floor
   tough: (q) => { const { fight } = find(q.name).floor.rooms[find(q.name).at]; for (const f of fight.foes) f.hp = f.hpMax = Number(q.hp); return {}; }, // creatures with so much health
   start: (q) => { const p = find(q.name); p.at = p.floor.start; p.facing = null; mud.theWorld().stand(p, p.floor.map.spot[p.at]); return {}; },                 // at the way home
   drop: () => { server.closeAllConnections(); return {}; },                                                 // every line drops

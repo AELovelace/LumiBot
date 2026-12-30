@@ -239,7 +239,10 @@ test("walking: a new room appears, treasure is picked up, stairs and the way hom
   const before = a.view.rows.join("").replace(/ /g, "").length; a.do(`walk ${route(a, tiles.middle(D._step(a.p.at, rooms[a.p.at].exits.find((w) => rooms[D._step(a.p.at, w)].kind !== "vault"))))}`); assert.ok(a.view.rows.join("").replace(/ /g, "").length > before + 20, "more to see");
   const go = (kind) => { const k = Object.keys(rooms).find((x) => rooms[x].kind === kind); const way = route(a, map.spot[k]); for (let i = 0; i < way.length; i += 50) a.do(`walk ${way.slice(i, i + 50)}`); assert.equal(a.p.at, k); return k; };
   if (Object.values(rooms).some((r) => r.kind === "treasure")) { const k = go("treasure"); assert.ok(a.p.trip.satchel.coins > 0); assert.ok(floor.mine.get(a.p.key).taken.has(k)); }
-  go("start"); assert.ok(a.state.choices.includes("Go home")); go("stairs"); assert.ok(a.state.choices.includes("Go down")); assert.equal(a.p.trip.depth, 1); a.do(""); assert.equal(a.p.trip.depth, 2); a.p.trip.satchel.coins = 50; const purse = coins(uid); a.do("use"); assert.ok(coins(uid) > purse, "she arrives on the way home, Enter takes it"); assert.equal(a.view.land, "tavern");
+  go("start"); assert.ok(a.state.choices.includes("Go home"));
+  const [sx, sy] = map.spot[floor.start]; const [way, dx] = [["e", 1], ["w", -1]].find(([, d]) => [sx - d, sx + d].every((x) => tiles.walkable(map, x, sy) && tiles.cellOf(x, sy) === floor.start)) || [null, 0]; // floor on both sides?
+  if (way) { world.stand(a.p, [sx - dx, sy]); a.do(`walk ${way}${way}`); assert.equal(a.p.x, sx + dx, "running over the way home doesn't stop her"); }
+  go("stairs"); assert.ok(a.state.choices.includes("Go down")); assert.equal(a.p.trip.depth, 1); a.do(""); assert.equal(a.p.trip.depth, 2); a.p.trip.satchel.coins = 50; const purse = coins(uid); a.do("use"); assert.ok(coins(uid) > purse, "she arrives on the way home, Enter takes it"); assert.equal(a.view.land, "tavern");
 });
 
 test("creatures: no fight at the door, it comes nearer, running into it fights too, friends join", () => {

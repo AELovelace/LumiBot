@@ -151,8 +151,8 @@ document, so check them first; the Casino's `/games/` tables don't open inside t
 
 ## Lumi-Dungeons on the BBS (the MUD)
 
-Callers of the SadGirlComm Subscriber Forums (Synchronet, on vm-chan) play Lumi-Dungeons together, in words: Games >
-Lumi-Dungeons. The game runs here in the bot; the BBS only shows it (`mods/load/sgc_dungeon.js` in nec-re `fleet/bbs`).
+Callers of the SadGirlComm Subscriber Forums (Synchronet, on vm-chan) play Lumi-Dungeons together, seen from above
+in plain characters: Games > Lumi-Dungeons. The game runs here in the bot; the BBS only shows it (`mods/load/sgc_dungeon.js` in nec-re `fleet/bbs`).
 
 * **Who:** a subscriber whose Discord account is linked on the BBS (You > Discord) and is in the club plays with their
   own Lumi: same level, skills, mods and SGC as on the website. Everybody else, guests too, gets a trial Lumi that is
@@ -160,6 +160,14 @@ Lumi-Dungeons. The game runs here in the bot; the BBS only shows it (`mods/load/
 * **One world:** everybody meets in the tavern. Everybody at the same place and depth walks the same floor. Creatures
   and opened vaults are shared; chests, keys, little games and satchels are each Lumi's own. Up to 4 Lumis fight together.
   A beaten creature comes back after 5 minutes. A floor nobody stands on is made anew.
+* **The map** (`src/lumi/mud/tiles.js`): the arrows walk step by step. A room shows once she has been in it.
+  `@` Lumis (you are pink), a capital letter = a creature, `$` finds, `%` a key, `?` a little game, `+` a locked door,
+  `>` stairs down, `<` the way home, `#` walls. Finds are picked up by walking on them; Enter uses stairs, the way home,
+  keys and lamps. A creature comes nearer (about three steps in four seconds) and the fight starts when it touches her,
+  or when she walks into it. Friends join by walking into it too. Crates and lamps are solved with the arrows on the
+  map's place. In the tavern the signs do things: SHOP, SKILLS, DOOR. Typing `north` still goes a whole room.
+* **In words:** a terminal that can't move the cursor, or is smaller than 44 x 22, gets no map. It plays the same world
+  room by room, and there a creature attacks at the door.
 * **Turns:** 30 seconds to choose, then she defends.
 * **Money and EXP:** the same rules, prices and prizes as on the website, on the same accounts. Coins count once she is
   home (`dungeon, win`, ref `lumi-run:{uid}:mud-{time}`). Who does nothing in a fight gets nothing, and a creature counts as

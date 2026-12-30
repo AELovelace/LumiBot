@@ -465,7 +465,8 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
    * the fight starts, against a locked door she looks at the lock. In front of a crate or lamp puzzle the steps work that.
    */
   function steps(p, ways) {
-    for (const way of ways.slice(0, 60)) {
+    const path = [...ways.slice(0, 60)];
+    for (const [i, way] of path.entries()) {
       if (!p.view || (p.floor && inFight(p))) return;                              // keys that came too late
       if (p.facing) {
         const own = mine(p); const { lock } = p.floor.rooms[p.facing];             // the lock
@@ -491,7 +492,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
       }
       if (room.kind === 'enemy' && !room.done && room.mob[0] === x && room.mob[1] === y) { meet(p, room); return; } // a creature
       stand(p, [x, y]);
-      if (onSpot(p)) { if (reach(p, room)) return; }                               // on something
+      if (onSpot(p) && reach(p, room, i === path.length - 1)) return;                               // on something
     }
   }
   /** She runs into the creature (or it into her). */
@@ -500,11 +501,11 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     if (B._standing(room.fight.lumis).length >= FIGHTERS) no(`${FIGHTERS} Lumis are fighting already. Wait a moment.`); // full
     join(p, room);
   }
-  /** She steps on the room's thing. true = something happened. */
-  function reach(p, room) {
+  /** She steps on the room's thing. last = she stops here. true = something happened, no further steps. */
+  function reach(p, room, last) {
     if (['treasure', 'key', 'vault'].includes(room.kind) && left(p, p.at)) { take(p); return true; } // picked up at once
     if (room.kind === 'game' && left(p, p.at)) { const g = game(p); if (g.kind === 'match') cards(p, g); else tell(p, 'help', 'Three cups, one prize. Which one?'); touch(p); return true; } // choices appear
-    if (room.kind === 'stairs' || room.kind === 'start') { tell(p, 'help', room.kind === 'stairs' ? 'Stairs lead down. Enter: go deeper.' : 'The way home. Enter: walk out with the satchel.'); touch(p); return true; }
+    if (last && (room.kind === 'stairs' || room.kind === 'start')) { tell(p, 'help', room.kind === 'stairs' ? 'Stairs lead down. Enter: go deeper.' : 'The way home. Enter: walk out with the satchel.'); touch(p); return true; }
     return false;
   }
   /** Enter alone: whatever makes sense here. */
@@ -540,12 +541,12 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
       const room = rooms[k]; const [x, y] = map.spot[k];
       const sign = room.kind === 'stairs' ? '>' : room.kind === 'start' ? '<' : room.kind === 'enemy' || !left(p, k) ? '' : room.kind === 'key' ? '%' : room.kind === 'game' ? '?' : '$'; // its thing
       if (sign) things[`${x},${y}`] = sign;
-      for (const way of room.exits) { const next = rooms[D._step(k, way)]; if (next.lock && !next.open) things[tiles.doorstep(k, way).join(',')] = '+'; } // a locked door
+      for (const way of room.exits) { const next = rooms[D._step(k, way)]; if (next.lock && !next.open) { const [dx, dy] = tiles.doorstep(k, way); things[`${dx + tiles.STEP[way][0]},${dy + tiles.STEP[way][1]}`] = '+'; } } // a locked door: the first tile behind it
     }
     const here = roomOf(p);
     if (here.kind === 'enemy' && !here.done) things[here.mob.join(',')] = (here.fight ? here.fight.foes[0].name : foeName(here)).charAt(0).toUpperCase(); // the creature in this room
     for (const o of crowd(p.floor)) if (own.seen.has(o.at)) things[`${o.x},${o.y}`] = '@'; // Lumis
-    const v = tiles.frame((x, y) => (y < 0 || x < 0 || !own.seen.has(tiles.cellOf(x, y)) ? ' ' : things[`${x},${y}`] || (map.grid[y] && map.grid[y][x])), map.w, map.h, size, [p.x, p.y], p.cam);
+    const v = tiles.frame((x, y) => (things[`${x},${y}`] || (y < 0 || x < 0 || !own.seen.has(tiles.cellOf(x, y)) ? ' ' : map.grid[y] && map.grid[y][x])), map.w, map.h, size, [p.x, p.y], p.cam);
     p.cam = v.cam; return { t: 'view', land: p.floor.env, rows: v.rows, me: v.me };
   }
 
