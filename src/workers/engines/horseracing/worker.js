@@ -104,7 +104,7 @@ function clearRaceTimer(channelId) {
 function buildBettingContent(lobby, balances) {
   const stats = winStats || E.emptyWinStats();
   const underdog = E.getUnderdog(stats);
-  const underdogNote = underdog ? `\n🔥 **Horse ${underdog}** is the underdog — 2× payout if it wins!` : '';
+  const underdogNote = E.underdogNote(underdog);
   const playerList = [...lobby.players.values()].map((p) => {
     const balance = balances[p.userId] ?? 0;
     const affordNote = balance < p.bet ? ` | Can't afford current bet (${balance} SGC)` : '';
@@ -258,26 +258,24 @@ async function runRace(channelId) {
     await persistWinStats();
     lobby.raceNumber += 1;
 
-    const isUnderdog = underdog === winner;
-    const multiplier = isUnderdog ? 2 : 1;
+    const { bonus, won } = E.settle(racers, winner, underdog); // by how much each of them bet; the bonus only for somebody alone
     const winners = racers.filter((r) => r.horse === winner);
     const losers = racers.filter((r) => r.horse !== winner);
 
     lobby.result = {                                         // for `state`: shown while people bet on the next race
-      race: lobby.raceNumber - 1, winner, underdog: isUnderdog, pool: totalPool,
-      racers: racers.map((r) => ({ userId: r.userId, name: r.username, horse: r.horse, bet: r.bet, won: r.horse === winner ? Math.floor((totalPool * multiplier) / winners.length) : 0 })),
+      race: lobby.raceNumber - 1, winner, underdog: bonus, pool: totalPool,
+      racers: racers.map((r, i) => ({ userId: r.userId, name: r.username, horse: r.horse, bet: r.bet, won: won[i] })),
     };
 
     const lines = [
-      `🏆 **Horse ${winner} wins!** ${isUnderdog ? '*(2× underdog bonus!)*' : ''}`,
-      `Prize pool: **${totalPool} SGC**${isUnderdog ? ' × 2' : ''}`,
+      `🏆 **Horse ${winner} wins!** ${bonus ? '*(2× underdog bonus!)*' : ''}`,
+      `Prize pool: **${totalPool} SGC**${bonus ? ' × 2' : ''}`,
       '',
     ];
 
     if (winners.length > 0) {
-      const effectivePool = totalPool * multiplier;
-      const share = Math.floor(effectivePool / winners.length);
       for (const w of winners) {
+        const share = won[racers.indexOf(w)];
         try {
           await dbCall('payCasinoPayout', { userId: w.userId, amount: share, gameType: 'horserace' });
         } catch (err) {

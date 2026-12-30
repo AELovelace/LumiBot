@@ -67,6 +67,25 @@ function tickPositions(positions, trackWidth) {
   return { finished, winner };
 }
 
+/**
+ * Who gets what after a race. racers: [{ horse, bet, ... }], only bets that were really paid.
+ * The winners share the pool by how much each of them bet; what rounding leaves over stays with the house.
+ * The underdog's double pool counts only when one person bets alone: with several, friends could cover all
+ * four horses and gain on average, as the second half of a double pool is nobody's bet but the casino's own coins.
+ */
+function settle(racers, winner, underdog) {
+  const pool = racers.reduce((sum, r) => sum + r.bet, 0);
+  const bonus = racers.length === 1 && underdog === winner;
+  const prize = bonus ? pool * 2 : pool;
+  const onWinner = racers.reduce((sum, r) => sum + (r.horse === winner ? r.bet : 0), 0);
+  return { pool, bonus, won: racers.map((r) => (r.horse === winner ? Math.floor((prize * r.bet) / onWinner) : 0)) };
+}
+
+/** The line about the underdog while people bet; '' when there is none. */
+function underdogNote(underdog) {
+  return underdog ? `\n🔥 **Horse ${underdog}** is the underdog — 2× payout if it wins and you bet alone!` : '';
+}
+
 function createPlayer(userId, username, defaultBet) {
   return { userId, username, horse: null, bet: defaultBet };
 }
@@ -90,6 +109,8 @@ module.exports = {
   getUnderdog,
   renderTrack,
   tickPositions,
+  settle,
+  underdogNote,
   createPlayer,
   makeLobby,
 };

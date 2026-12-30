@@ -10,7 +10,7 @@
  *   ❌ — Leave the lobby
  *
  * After a betting window, an ASCII race animates the horses across the
- * screen. Prize pool is split among players who bet on the winner.
+ * screen. Prize pool is split among players who bet on the winner, by how much they bet.
  * 2× multiplier if the horse with the fewest historical wins takes it.
  *
  * The lobby stays open and runs races continuously with 30-second
@@ -29,6 +29,7 @@ const {
   setSystemState,
 } = require('./sadgirlEconomyStore');
 const { getSetting } = require('./panelSettings');
+const { settle, underdogNote: noteAbout } = require('./workers/engines/horseracing/engine'); // the same paying rules as at the shared races
 
 // ---------------------------------------------------------------------------
 // Constants (configurable via panel settings)
@@ -253,22 +254,20 @@ async function runRace(lobby) {
   lobby.raceNumber += 1;
 
   // Determine winners
-  const isUnderdog = underdog === winner;
-  const multiplier = isUnderdog ? 2 : 1;
+  const { bonus, won } = settle(racers, winner, underdog); // by how much each of them bet; the bonus only for somebody alone
   const winners = racers.filter((r) => r.horse === winner);
   const losers = racers.filter((r) => r.horse !== winner);
 
   // Build results
   const resultLines = [
-    `🏆 **Horse ${winner} wins!** ${isUnderdog ? '*(2× underdog bonus!)*' : ''}`,
-    `Prize pool: **${totalPool} SGC**${isUnderdog ? ' × 2' : ''}`,
+    `🏆 **Horse ${winner} wins!** ${bonus ? '*(2× underdog bonus!)*' : ''}`,
+    `Prize pool: **${totalPool} SGC**${bonus ? ' × 2' : ''}`,
     '',
   ];
 
   if (winners.length > 0) {
-    const effectivePool = totalPool * multiplier;
-    const share = Math.floor(effectivePool / winners.length);
     for (const w of winners) {
+      const share = won[racers.indexOf(w)];
       payCasinoPayout(w.userId, share, 'horserace');
       const newBal = getBalance(w.userId);
       resultLines.push(`✅ ${w.username} (Horse ${w.horse}) — won **${share.toLocaleString()} SGC** (bet ${w.bet}) → Balance: **${newBal.toLocaleString()} SGC**`);
@@ -344,7 +343,7 @@ function animateRace(positions, raceMsg, lobby, betsLine) {
 
 function buildBettingContent(lobby) {
   const underdog = getUnderdog();
-  const underdogNote = underdog ? `\n🔥 **Horse ${underdog}** is the underdog — 2× payout if it wins!` : '';
+  const underdogNote = noteAbout(underdog);
   const playerList = [...lobby.players.values()]
     .map((p) => {
       const balance = getBalance(p.userId);

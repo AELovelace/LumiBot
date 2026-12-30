@@ -512,8 +512,8 @@ Horse Racing is a multiplayer betting lobby. Start or join the lobby, then use b
 
 ### Payout rules
 
-- The prize pool is split evenly among everyone who picked the winner.
-- If the underdog wins, the effective pool is doubled before payout.
+- The prize pool is split among everyone who picked the winner, by how much each of them bet. Bet twice as much as another winner, get twice as much.
+- If the underdog wins and you were the only one betting, the pool is doubled before payout. With several players there is no bonus.
 - Underdog status is based on saved horse win stats, not just one race.
 - If nobody picked the winner, the house keeps the pool.
 

@@ -132,6 +132,17 @@ test("horses: bets, a race everybody sees, the pool is paid", async () => {
   assert.ok(seen.has("racing")); await ok(a, "horseracing", "leave"); await ok(b, "horseracing", "leave"); assert.equal(sum(), total);
 });
 
+test("horses: winners share by their bets, and nobody gains by covering all horses", () => {
+  const E = require("../../src/workers/engines/horseracing/engine.js"), r = (horse, bet) => ({ horse, bet });
+  assert.deepEqual(E.settle([r("A", 10), r("A", 30), r("B", 20)], "A", "A"), { pool: 60, bonus: false, won: [15, 45, 0] });       // by the bet, no bonus for several
+  assert.deepEqual(E.settle([r("A", 10)], "A", "A"), { pool: 10, bonus: true, won: [20] }); assert.deepEqual(E.settle([r("A", 10)], "A", "B").won, [10]); assert.deepEqual(E.settle([r("A", 10)], "B", "A").won, [0]);
+  assert.deepEqual(E.settle([r("A", 1), r("A", 1), r("A", 1), r("B", 1)], "A", null).won, [1, 1, 1, 0]);                              // rounding never goes against the house
+  for (let i = 0; i < 3000; i++) {
+    const racers = Array.from({ length: 2 + Math.floor(Math.random() * 6) }, () => r("ABCD"[Math.floor(Math.random() * 4)], 1 + Math.floor(Math.random() * 1000))), pool = racers.reduce((s, x) => s + x.bet, 0);
+    for (const w of "ABCD") for (const dog of ["A", "D", null]) { const { won } = E.settle(racers, w, dog); assert.ok(won.reduce((a, b) => a + b, 0) <= pool); won.forEach((x, k) => { if (racers[k].horse === w) assert.ok(x >= racers[k].bet); }); }
+  }
+});
+
 test("pachinko: everybody has a ball in the air at once; a ball's way isn't told ahead", async () => {
   const ps = [person(400, "Suika"), person(400, "Yuugi"), person(400, "Kasen")]; for (const p of ps) await ok(p, "pachinko", "sit");
   const top = 2; let most = 0;
