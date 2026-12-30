@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { env, player, setPet, petOf, coins, Seeded, solveSokoban, B, D, P, save, tx, T0 } from "./dungeon_helpers.mjs";
 
+import { setBalance } from "./lumi_env.mjs";
+
 const require = createRequire(import.meta.url);
 const W = require("../../src/lumi/mud/world.js");                              // the game
 const trips = require("../../src/lumi/mud/trips.js");                          // saved trips
@@ -192,7 +194,7 @@ test("play by machine: 40 random players, 6000 steps, no bug, no lost or invente
   try {
     const many = Array.from({ length: 40 }, (_, i) => { const uid = i % 4 ? player() : null; if (uid && i % 3) setPet(uid, { level: 1 + (i % 45) }); return visitor(`P${i}`, { uid, view: i % 3 ? { w: 42 + 36 * (i % 2), h: 9, book: i % 4 ? 14 + (i % 5) : 0 } : null }); });      // two of three on the map
     const money = () => env.db.getDb().prepare("SELECT ROUND(SUM(balance), 2) AS n FROM accounts").get().n; const all = money();   // every purse, shop and bank together
-    const words = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "north", "east", "south", "west", "take", "down", "home", "map", "look", "go 1", "go 3", "go 5", "hit 1", "hit 2 b", "defend", "run", "potion", "aim", "unlock", "cup 2", "turn 3", "turn 6", "press 1 2", "runes 1 2 3 4", "push ud", "back", "say hi", "give up", "me", "drink", "buy potion", "xattack", "", "", "walk nnnnnn", "walk eeeeeeee", "walk ssssss", "walk wwwwwwww", "walk nwse", "walk eeennn", "use", "rune sun", "rune star", "close", "skills", "shop", "go", "book", "stats", "skills mage", "moves", "mods", "book next", "book tree", "book yes", "book place", "book respec", "book reset", "use"];
+    const words = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "north", "east", "south", "west", "take", "down", "home", "map", "look", "go 1", "go 3", "go 5", "hit 1", "hit 2 b", "defend", "run", "potion", "aim", "unlock", "cup 2", "turn 3", "turn 6", "press 1 2", "runes 1 2 3 4", "push ud", "back", "say hi", "give up", "me", "drink", "buy potion", "xattack", "", "", "walk nnnnnn", "walk eeeeeeee", "walk ssssss", "walk wwwwwwww", "walk nwse", "walk eeennn", "use", "rune sun", "rune star", "close", "skills", "shop", "go", "book", "stats", "skills mage", "moves", "mods", "book next", "book tree", "book place", "book reset", "use", "use", "use", "use", "esc", "esc", "walk s", "walk n", "walk e", "walk w", "walk ss", "item 2", "item 6", "item 40", "who", "help"];
     for (let i = 0; i < 6000; i += 1) {
       const v = many[rng.randrange(many.length)]; clock += rng.randrange(900);
       if (rng.randrange(150) === 0) { world.disconnect(v.p, v.send); v.open(); } else v.do(words[rng.randrange(words.length)]);
@@ -200,6 +202,7 @@ test("play by machine: 40 random players, 6000 steps, no bug, no lost or invente
       assert.ok(!/undefined|NaN|\[object/.test(v.lines.join("\n") + JSON.stringify(v.state) + JSON.stringify(v.view || {})), v.lines.join("\n"));
       if (v.view) { assert.ok(v.view.rows.length === (v.view.land === "book" ? v.p.view.book : v.p.view.h) && v.view.rows.every((l) => l.length <= v.p.view.w)); if (v.view.me[0] >= 0) assert.equal(v.view.rows[v.view.me[1]][v.view.me[0]], "@", v.view.rows.join("\n")); }
       if (v.uid) assert.equal(trips.onTrip(v.uid, clock), Boolean(v.p.trip), "saved and played trip agree");
+      if (v.state.keys) assert.ok(v.state.keys.length <= v.p.view.w, v.state.keys);
       for (const f of [...world.floors.values()]) for (const r of Object.values(f.rooms)) if (r.fight) assert.ok(r.fight.lumis.some((l) => l.hp > 0 && !l.gone) && !r.fight.outcome, "no dead fight stays behind");
     }
     assert.equal(money(), all, "coins only moved between accounts");
@@ -272,7 +275,7 @@ test("skills by numbers, and a standing player isn't sent the same picture twice
 // ---------------------------------------------------------------- the Lumi book (book.js)
 
 const Book = require("../../src/lumi/mud/book.js");
-const BOOK = { w: 78, h: 12, book: 16 }; const PHONE = { w: 42, h: 9, book: 16 };
+const BOOK = { w: 78, h: 12, book: 16 }; const PHONE = { w: 42, h: 12, book: 16 };
 const page = (v) => v.view.rows.join("\n"); const inked = (v, k) => v.view.rows.map((l, y) => [...l].filter((_, x) => v.view.ink[y][x] === k).join("")).join("\n").trim();
 
 test("the book: every skill of every tree is drawn whole, on big and small screens, and the arrows reach all of them", () => {
@@ -282,7 +285,7 @@ test("the book: every skill of every tree is drawn whole, on big and small scree
       a.do(`skills ${t.id}`); const start = a.p.book.at; const drawn = page(a);
       for (const n of t.nodes) assert.ok(drawn.includes(`${n.needs.length ? "." : "o"} ${n.name}`), `${n.name} at ${view.w} x ${view.book}\n${drawn}`);
       const seen = new Set([start]); const queue = [start];                        // every way of moving, from every skill
-      for (const at of queue) for (const way of "nesw") { a.p.book.tree = t.id; a.p.book.at = at; a.do(`walk ${way}`); if (a.p.book.tree === t.id && !seen.has(a.p.book.at)) { seen.add(a.p.book.at); queue.push(a.p.book.at); } }
+      for (const at of queue) for (const way of "nesw") { a.p.book.tree = t.id; a.p.book.at = at; a.p.book.top = false; a.do(`walk ${way}`); if (a.p.book.tree === t.id && !seen.has(a.p.book.at)) { seen.add(a.p.book.at); queue.push(a.p.book.at); } }
       assert.equal(seen.size, t.nodes.length, `${t.name}: ${[...seen]}`);
       assert.ok(a.view.rows.length <= view.book && a.view.rows.every((l, y) => l.length <= view.w && l.length <= a.view.ink[y].length && a.view.ink[y].length <= view.w), "rows and ink fit each other");
     }
@@ -297,34 +300,104 @@ test("the book on a phone: what she can do is never cut off", () => {
     for (const t of Book.TREES) for (const n of t.nodes) {
       Object.assign(a.p.book, { tree: t.id, at: n.id }); a.do("walk"); const gap = n.needs.filter((id) => !known.includes(id));
       assert.match(page(a), known.includes(n.id) ? /Learned/ : gap.length ? new RegExp(`First: .*${B._NODES[gap.at(-1)].name}`) : /Enter: learn it \(\d points?\)|she has \d+/, n.name);
-      if (!known.includes(n.id) && !gap.length && a.state.choices.includes("Learn")) { a.do("use"); assert.match(page(a), /Enter: yes/, n.name); }
+      if (!known.includes(n.id) && !gap.length && B.points(petOf(uid)) >= 2) { a.do("use"); assert.match(page(a), new RegExp(`Learn ${n.name}\\?`), n.name); assert.match(page(a), />Learn +Not yet/); a.do("esc"); assert.equal(a.p.win.length, 0); assert.ok(a.p.book); }
     }
   }
 });
 
 test("the book: learning asks first, needs the skill above and the points", () => {
   const uid = player(); strong(uid); const a = visitor("Anna", { uid, view: BOOK }); a.do("skills fighter"); const left = B.points(petOf(uid));
-  a.do("use"); assert.match(page(a), /Learn it for 1 point\?/); assert.deepEqual(a.state.choices, ["Yes", "No"]); a.do("2"); assert.equal(petOf(uid).skills.length, 0); a.do("use"); a.do("walk s"); assert.doesNotMatch(page(a), /Learn it for/, "moving on means no"); assert.match(a.do("use"), /needs Heavy Paw first/);
-  a.do("walk n"); a.do("use"); assert.match(a.do("use"), /learned Heavy Paw/); assert.deepEqual(petOf(uid).skills, ["heavy-paw"]); assert.equal(B.points(petOf(uid)), left - 1); assert.equal(a.view.land, "book", "the book stays open"); assert.match(page(a), /\* Heavy Paw/); assert.match(a.do("use"), /knows Heavy Paw already/);
-  setPet(uid, { level: 2 }); a.do("walk s"); assert.match(a.do("use"), /costs 1 skill points?, she has 0|costs 1/); assert.equal(petOf(uid).skills.length, 1);
+  a.do("use"); assert.match(page(a), /Learn Heavy Paw\?/); assert.deepEqual(a.state.choices, ["Learn", "Not yet"]); a.do("walk e"); a.do("use"); assert.equal(petOf(uid).skills.length, 0); assert.equal(a.p.win.length, 0, "\"Not yet\" closes the question"); a.do("walk s"); assert.match(a.do("use"), /needs Heavy Paw first/);
+  a.do("walk n"); a.do("use"); assert.match(a.do("use"), /learned Heavy Paw/); assert.deepEqual(petOf(uid).skills, ["heavy-paw"]); assert.equal(B.points(petOf(uid)), left - 1); assert.equal(a.view.land, "book", "the book stays open"); assert.match(page(a), /\* Heavy Paw/);
+  const purse = coins(uid); a.do("use"); assert.deepEqual(a.state.choices, ["Close", "Hand all skills back"]); a.do("walk s"); a.do("use"); assert.match(page(a), />No/, "the cursor starts at no"); a.do("walk w"); assert.match(a.do("use"), /Every skill point is back/); assert.equal(petOf(uid).skills.length, 0); assert.ok(coins(uid) < purse); assert.equal(a.view.land, "book");
+  setPet(uid, { level: 2, skills: ["heavy-paw"] }); a.do("walk s"); assert.match(a.do("use"), /costs 1 skill points?, she has 0|costs 1/); assert.equal(petOf(uid).skills.length, 1);
 });
 
-test("the book: stat points are tried out, kept with Enter, forgotten otherwise, never too many", () => {
+test("the book: stat points are tried out, kept with Enter, forgotten otherwise, never too many; its buttons", () => {
   const uid = player(); setPet(uid, { level: 3, stat_points: Object.fromEntries(B.STAT_KEYS.map((k) => [k, 0])) }); const a = visitor("Anna", { uid, view: BOOK }); a.do("stats"); const free = B.statPointsLeft(petOf(uid)); const cap = B.statCap(petOf(uid)); assert.ok(free > cap);
   a.do(`walk s${"e".repeat(50)}`); const n = Math.min(free, cap); assert.equal(a.p.book.add.attack, n); assert.equal(petOf(uid).stat_points?.attack || 0, 0, "only tried out"); assert.match(page(a), /Attack +\d+ .*->/); a.do("walk w"); assert.equal(a.p.book.add.attack, n - 1);
   a.do("close"); a.do("stats"); assert.equal(petOf(uid).stat_points?.attack || 0, 0); assert.deepEqual(a.p.book.add, {}); a.do("walk see"); a.do("use"); assert.equal(petOf(uid).stat_points.attack, 2); assert.equal(B.statPointsLeft(petOf(uid)), free - 2); a.do("walk wwww"); assert.equal(petOf(uid).stat_points.attack, 2, "what is placed stays");
-  a.do(String(a.state.choices.indexOf("Place for me") + 1)); assert.equal(B.statPointsLeft(petOf(uid)), 0); assert.ok(!petOf(uid).auto_stats, "once, not from now on"); const purse = coins(uid); a.do(String(a.state.choices.indexOf("Take all back") + 1)); assert.match(page(a), /Take back every point/); a.do("2"); assert.equal(B.statPointsLeft(petOf(uid)), 0); assert.equal(coins(uid), purse);
-  a.do(String(a.state.choices.indexOf("Take all back") + 1)); a.do("1"); assert.equal(B.statPointsLeft(petOf(uid)), free);
+  a.do(`walk ${"s".repeat(9)}`); assert.match(page(a), /> Place for me/); a.do("use"); assert.equal(B.statPointsLeft(petOf(uid)), 0); assert.ok(!petOf(uid).auto_stats, "once, not from now on"); a.do("walk www"); a.do("use"); assert.ok(petOf(uid).auto_stats); assert.match(page(a), /> Auto: on/); a.do("use"); assert.ok(!petOf(uid).auto_stats);
+  const purse = coins(uid); a.do("walk eee"); a.do("use"); assert.match(page(a), /Take back every point\?/); a.do("use"); assert.equal(B.statPointsLeft(petOf(uid)), 0, "Enter twice is no"); assert.equal(coins(uid), purse); a.do("use"); a.do("walk w"); a.do("use"); assert.equal(B.statPointsLeft(petOf(uid)), free);
+});
+
+test("the book: up from the first line are the names of the pages, left and right turn them", () => {
+  const a = visitor("Anna", { uid: player(), view: PHONE }); a.do("skills"); a.do("walk nnnn"); assert.ok(a.p.book.top); const seen = []; for (let i = 0; i < 4; i += 1) { a.do("walk e"); seen.push(a.p.book.page); } assert.deepEqual(seen, ["stats", "moves", "mods", "skills"]); a.do("walk www"); assert.equal(a.p.book.page, "stats"); a.do("use"); assert.ok(!a.p.book.top); a.do("walk e"); assert.equal(a.p.book.page, "stats");
 });
 
 test("the book: moves and mods", () => {
   const uid = player(); strong(uid); setPet(uid, { mods_owned: ["aether-coil"], mods: [null, null, null, null, null] }); const a = visitor("Anna", { uid, view: PHONE }); a.do("moves"); assert.match(page(a), /\[x\] Pounce/); a.do("use"); assert.match(page(a), /\[ \] Pounce/); a.do("use"); assert.match(page(a), /\[x\] Pounce/);
-  a.do("book next"); assert.match(page(a), /1 cybertek/); assert.match(a.do("use"), /Empty/); a.do("walk sssssss"); a.do("use"); assert.ok(petOf(uid).mods.includes("aether-coil")); a.do("walk nnnnnnn"); a.do(`walk ${"s".repeat(petOf(uid).mods.indexOf("aether-coil"))}`); a.do("use"); assert.ok(!petOf(uid).mods.includes("aether-coil"));
+  a.do("book next"); assert.match(page(a), /1 cybertek/); assert.match(a.do("use"), /Empty/); a.do("walk sssssss"); a.do("use"); assert.ok(petOf(uid).mods.includes("aether-coil")); a.do("walk nnnnnnn"); a.do(`walk s${"s".repeat(petOf(uid).mods.indexOf("aether-coil"))}`); a.do("use"); assert.ok(!petOf(uid).mods.includes("aether-coil"));
 });
 
 test("the book: not in a fight, creatures wait outside, typing something else closes it, talking doesn't", () => {
-  const uid = player(); strong(uid); const a = visitor("Anna", { uid, view: BOOK }); a.do("book"); assert.equal(a.view.land, "book"); a.do("say hello"); assert.equal(a.view.land, "book"); a.do("who"); assert.equal(a.view.land, "tavern"); a.do("go 1"); assert.equal(a.p.book, null);
-  const k = den(a); a.do(nextTo(a, k)); assert.equal(a.p.at, k); const room = a.p.floor.rooms[k]; a.do("book"); assert.equal(a.view.land, "book"); for (let i = 0; i < 60; i += 1) { clock += 1000; world.tick(); } assert.equal(room.fight, null, "it leaves a reader alone"); assert.ok(!a.state.choices.some((c) => /back/.test(c)), "handing back only at home");
+  const uid = player(); strong(uid); const a = visitor("Anna", { uid, view: BOOK }); a.do("book"); assert.equal(a.view.land, "book"); a.do("say hello"); assert.equal(a.view.land, "book"); a.do("who"); assert.equal(a.view.land, "tavern"); a.do("book"); a.do("go 1"); assert.equal(a.p.book, null);
+  const k = den(a); a.do(nextTo(a, k)); assert.equal(a.p.at, k); const room = a.p.floor.rooms[k]; a.do("book"); assert.equal(a.view.land, "book"); for (let i = 0; i < 60; i += 1) { clock += 1000; world.tick(); } assert.equal(room.fight, null, "it leaves a reader alone");
   a.do("close"); for (let i = 0; i < 60 && !room.fight; i += 1) { clock += 1000; world.tick(); } assert.ok(room.fight); assert.match(a.do("book"), /middle of a fight/); assert.equal(a.view.land, PLACE); a.do("skills"); assert.equal(a.view.land, PLACE);
   const b = visitor("Bea", { view: VIEW }); assert.match(b.do("skills"), /Fighter 0\/8/, "without room for the book: in words"); assert.equal(b.view.land, "tavern");
+});
+
+// ---------------------------------------------------------------- windows, worked with the arrows alone (menu.js)
+
+const Menu = require("../../src/lumi/mud/menu.js"); const SMALL = { w: 42, h: 8, book: 14 }; const SIZES = [BOOK, PHONE, SMALL, { w: 78, h: 8, book: 14 }, { w: 100, h: 24, book: 30 }];
+const shot = (v) => { const y = v.view.ink.findIndex((l) => l.includes("s")); const x = v.view.ink[y].indexOf("s"); return v.view.rows[y].slice(x, v.view.ink[y].lastIndexOf("s") + 1).trim(); }; // the marked line
+/** Moves the cursor of a list to this thing, by the arrows. */
+const to = (v, label) => { for (let i = 0; i < 40; i += 1) { if (shot(v).startsWith(`>${label}`)) return; v.do("walk s"); } throw new Error(`${label} isn't there:\n${page(v)}`); };
+const choose = (v, ...labels) => { for (const l of labels) { to(v, l); v.lines.length = 0; v.do("use"); } return v.lines.join("\n"); };
+/** The window is whole, inside the screen, and what can be clicked is what is written there. */
+function whole(v, why) {
+  const { rows, ink, spots } = v.view; const size = v.p.view; const text = `${why}\n${rows.join("\n")}`; assert.ok(rows.length === (v.p.book ? size.book : size.h) && rows.every((l) => l.length <= size.w), text); assert.ok(ink.every((l, y) => [...l].every((k, x) => k === " " || x < size.w && y < rows.length)));
+  const top = ink.findIndex((l, y) => l.includes("t") && /7- .* -+9/.test(rows[y])); assert.ok(top >= 0, `a title\n${text}`); assert.ok(rows.some((l, y) => y > top && /1-+3/.test(l)), `closed below\n${text}`); assert.match(shot(v), /^>/, text);
+  assert.ok(spots.length > 0); for (const [x, y, n, i] of spots) { const words = rows[y].padEnd(size.w).slice(x + 1, x + n).trim(); const label = v.state.choices[i - 1]; assert.ok(words.startsWith(label) || label.startsWith(words.split("  ")[0].trim()) && words.length > 3, `${label} at ${x},${y}: ${words}\n${text}`); }
+  assert.ok(v.state.keys.length <= size.w, v.state.keys);
+}
+
+test("every window fits every screen, and the arrows reach everything in it", () => {
+  for (const view of SIZES) {
+    const uid = player(); strong(uid, { potions: 3, kit: { ether: 1 } }); const a = visitor("Anna", { uid, view }); const b = visitor("Bea", { view }); a.do("go 1"); const { rooms } = a.p.floor; const ids = [["main"], ["who"], ["person", b.p.key], ["talk"], ["emotes"], ["help"], ["ask", { title: "Give up?", about: "Everything she found on this trip stays behind.", run: "look" }]];
+    const all = (list) => { for (const [id, arg] of list) { Menu.open(world, a.p, id, arg); a.do("walk"); whole(a, `${id} at ${view.w} x ${view.h}`); sweepWindow(a, id); } };
+    all(ids); const at = (kind) => { const k = Object.keys(rooms).find((x) => rooms[x].kind === kind); a.p.at = k; a.p.floor.mine.get(a.p.key).seen.add(k); world.stand(a.p, a.p.floor.map.spot[k]); a.p.win = []; return rooms[k]; };
+    const g = at("start"); g.kind = "game"; for (const game of [{ kind: "cups" }, { kind: "match", deck: ["sun", "sun", "moon", "moon", "star", "star", "leaf", "leaf"] }]) { g.game = game; delete a.p.floor.mine.get(a.p.key).games[a.p.at]; all([["game"]]); } g.kind = "start"; a.p.win = [];
+    const k = Object.keys(rooms).find((x) => rooms[x].kind === "vault"); a.p.at = D._step(k, rooms[k].exits[0]); a.p.floor.mine.get(a.p.key).seen.add(a.p.at); world.stand(a.p, tiles.middle(a.p.at)); a.p.facing = k; for (const lock of [{ kind: "key" }, { kind: "runes", code: ["sun", "sun", "sun", "sun"], tries: [] }]) { rooms[k].lock = lock; a.do("walk"); whole(a, `${lock.kind} at ${view.w} x ${view.h}`); sweepWindow(a, lock.kind); } a.do("esc"); assert.equal(a.p.facing, null, "Esc steps back");
+    const e = at("enemy"); e.done = false; e.mob = [a.p.x + 1, a.p.y]; if (!tiles.walkable(a.p.floor.map, ...e.mob)) { a.p.x += 1; e.mob = [a.p.x - 1, a.p.y]; } a.do(`walk ${e.mob[0] > a.p.x ? "e" : "w"}`); assert.ok(e.fight); whole(a, `fight at ${view.w} x ${view.h}`); sweepWindow(a, "fight"); assert.equal(a.view.rows[a.view.me[1]][a.view.me[0]], "@", "she stays in sight"); e.fight.foes.push({ ...e.fight.foes[0], name: `${e.fight.foes[0].name} B` });
+    for (const id of ["items", "target"]) { a.p.win = [{ id: "fight", arg: null, row: 0, many: 1 }, { id, arg: id === "target" ? 0 : null, row: null, many: 1 }]; a.do("walk"); whole(a, `${id} at ${view.w} x ${view.h}`); sweepWindow(a, id); }
+    a.p.sure = Infinity; const c = visitor("Cleo", { uid: player(), view }); for (const id of ["main", "places", "shop", "mods"]) { Menu.open(world, c.p, id); c.do("walk"); whole(c, `${id} at ${view.w} x ${view.h}`); sweepWindow(c, id); }
+    for (const v of [a, b, c]) { world.disconnect(v.p, v.send); world.players.delete(v.p.key); }
+    world.floors.clear();                                                      // the next size gets a floor of its own
+  }
+});
+/** Tries every arrow from every place of the open window. */
+function sweepWindow(v, id) {
+  const [win, shows] = Menu.top(world, v.p); const seen = new Set([win.row]); const queue = [win.row]; const cells = shows.items.filter(Boolean).length;
+  for (const at of queue) for (const way of "nesw") { win.row = at; v.do(`walk ${way}`); assert.ok(shows.items[win.row], "never on an empty cell"); assert.match(shot(v), /^>/); if (!seen.has(win.row)) { seen.add(win.row); queue.push(win.row); } }
+  assert.equal(seen.size, cells, id);
+}
+
+test("arrows and Enter alone: shopping, three at once, a mod with a question, no coins for a no", () => {
+  const uid = player(); strong(uid, { potions: 0, kit: {}, mods_owned: [], mods: [null, null, null, null, null] }); setBalance(env.eco, uid, 5000); const a = visitor("Anna", { uid, view: PHONE }); a.do("esc"); assert.equal(shot(a), ">Explore"); choose(a, "Shop"); to(a, "Potion"); const purse = coins(uid); a.do("walk ee"); assert.match(page(a), /< 3 >/); assert.equal(coins(uid), purse); a.do("use"); assert.equal(petOf(uid).potions, 3); const paid = purse - coins(uid); a.do("use"); assert.equal(petOf(uid).potions, 4, "one again afterwards"); assert.ok(Math.abs(coins(uid) - (purse - paid - paid / 3)) < 0.01);
+  a.do(`walk ${"e".repeat(30)}`); a.do("use"); assert.equal(petOf(uid).potions, 10, "never more than she can carry"); assert.match(a.do("use"), /can't carry more/); const now = coins(uid); choose(a, "Mods", "Aether Coil"); assert.deepEqual(a.state.choices, ["Buy", "No"]); a.do("walk e"); a.do("use"); assert.equal(coins(uid), now); choose(a, "Aether Coil"); a.do("use"); assert.ok(petOf(uid).mods.includes("aether-coil")); assert.ok(coins(uid) < now); assert.match(page(a), /Mods/); assert.match(a.do("use"), /yours already/);
+  for (let i = 0; i < 3; i += 1) a.do("esc"); assert.equal(a.p.win.length, 0); const t = visitor("Tom", { view: PHONE }); t.do("shop"); assert.match(t.do("use"), /no purse/);
+});
+
+test("arrows and Enter alone: off to a place, a fight with a target, giving up asks and starts at no, leaving", () => {
+  const uid = player(); setPet(uid, { level: 5 }); const a = visitor("Anna", { uid, view: BOOK }); a.do("esc"); a.do("use"); assert.match(page(a), /Where to\?/); to(a, "Sunken Temple"); assert.match(a.do("use"), /opens at level 9/); choose(a, "Crystal Cavern"); assert.equal(a.p.trip.env, "crystal-cavern"); assert.equal(a.p.win.length, 0); assert.match(a.state.keys, /Enter: go home/);
+  strong(uid); const room = a.p.floor.rooms[den(a)]; const k = den(a); a.p.at = k; a.p.floor.mine.get(a.p.key).seen.add(k); world.stand(a.p, tiles.middle(k)); room.mob = [a.p.x + 1, a.p.y]; a.do("walk e"); assert.equal(a.p.win[0].id, "fight"); room.fight.foes.push({ ...room.fight.foes[0], name: "Second", hp: 500, hpMax: 500 }); room.fight.foes[0].hp = 500; for (const l of room.fight.lumis) l.hp = l.hpMax = 1e6;
+  a.do("esc"); assert.equal(a.p.win.length, 1, "Esc doesn't end a fight"); a.do("use"); assert.match(page(a), /at whom\?/); a.do("walk s"); a.do("use"); assert.equal(a.p.aim, 1); assert.equal(room.fight.foes[0].hp, 500); assert.equal(a.p.win.length, 1); a.do("use"); assert.match(shot(a), /^>Second/, "the same one again"); a.do("esc"); a.do("walk e"); assert.equal(shot(a), ">Defend"); a.do("walk s"); a.do("use"); assert.match(page(a), /Items/); assert.match(choose(a, "X-Speed"), /has no X-Speed/); a.do("esc");
+  for (const f of room.fight.foes) f.hp = 1; for (let i = 0; i < 60 && room.fight; i += 1) { clock += 1000; if (a.state.turn) { a.do("walk w"); a.do("walk n"); a.do("use"); if (a.p.win.length > 1) a.do("use"); } } assert.equal(room.fight, null); assert.equal(a.p.win.length, 0, "the window goes with the fight");
+  a.do("esc"); choose(a, "Give up"); assert.match(shot(a), /^>Keep going/); a.do("use"); assert.ok(a.p.trip); a.p.win = []; a.do("esc"); choose(a, "Give up"); a.do("walk w"); a.do("use"); assert.equal(a.p.trip, null); assert.equal(a.view.land, "tavern"); a.do("esc"); choose(a, "Leave"); assert.ok(!a.ended); a.do("walk e"); a.do("use"); assert.ok(!a.ended); a.p.win = []; a.do("esc"); choose(a, "Leave"); a.do("use"); assert.ok(a.ended);
+});
+
+test("windows: talking, guests, numbers and clicks, a late key, no window for the others", () => {
+  const a = visitor("Anna", { uid: player(), view: BOOK }); const b = visitor("Bea", { view: PHONE }); const typed = []; const { send } = a; a.p.send = (e) => { if (e.t === "type") typed.push(e.x); else send(e); };
+  a.do("esc"); choose(a, "Who is here", "Bea", "Tell something"); assert.deepEqual(typed, ["tell Bea "]); assert.equal(a.p.win.length, 0); a.do("esc"); choose(a, "Talk", "Do something"); a.do("use"); assert.match(b.lines.at(-1), /\* Anna waves/); a.do("who"); a.do("use"); choose(a, "Ignore"); assert.ok(a.p.ignore.has(b.p.key)); choose(a, "Listen again"); assert.ok(!a.p.ignore.has(b.p.key));
+  a.do("esc"); a.do("esc"); a.do("esc"); const g = visitor("Guest", { guest: true, silent: true, view: PHONE }); g.do("esc"); assert.match(choose(g, "Talk"), /Guests can listen/); assert.equal(g.p.win.length, 1);
+  b.do("esc"); b.do(String(b.state.choices.indexOf("Shop") + 1)); assert.match(page(b), /Outfitters/); world.input(b.p, "1", "Explore"); assert.match(b.lines.at(-1), /Too late/); assert.match(b.do("item 77"), /isn't a choice/); b.do("say hey"); assert.match(page(b), /Outfitters/, "talking leaves it open"); b.do("look"); assert.equal(b.p.win.length, 0);
+  const w = visitor("Will"); assert.ok(!w.state.keys); w.do("esc"); assert.equal(w.p.win.length, 0); assert.match(w.do("item 1"), /isn't a choice/); assert.ok(w.state.choices.includes("Skills")); const v = visitor("Vera", { view: VIEW }); assert.match(v.do("go"), /Where to/); assert.ok(!v.state.keys); assert.ok(!v.view.ink);
+});
+
+test("windows: creatures leave a reader of the menu alone; cards and runes by arrows", () => {
+  const uid = player(); strong(uid); const a = visitor("Anna", { uid, view: BOOK }); a.do("go 1"); const k = den(a); a.do(nextTo(a, k)); const room = a.p.floor.rooms[k]; a.do("esc"); for (let i = 0; i < 40; i += 1) { clock += 1000; world.tick(); } assert.equal(room.fight, null); room.done = true;
+  const s = a.p.floor.rooms[a.p.at]; Object.assign(s, { kind: "game", game: { kind: "match", deck: ["sun", "sun", "moon", "moon", "star", "star", "leaf", "leaf"] } }); world.stand(a.p, a.p.floor.map.spot[a.p.at]); a.do("esc"); assert.match(a.state.keys, /Enter: play/); a.do("use"); const g = a.p.floor.mine.get(a.p.key).games[a.p.at]; assert.ok(a.p.win.length === 1 && g.deck.length === 8); assert.doesNotMatch(page(a), /sun|moon|star|leaf/, "face down");
+  for (const c of new Set(g.deck)) for (const i of g.deck.map((x, n) => (x === c ? n : -1)).filter((n) => n >= 0)) { a.do("walk nwww"); a.do(`walk ${"s".repeat(Math.floor(i / 4))}${"e".repeat(i % 4)}`); assert.equal(a.p.win[0].row, i); a.do("use"); } assert.equal(a.p.win.length, 0, "won: the window closes"); assert.ok(a.p.trip.satchel.coins > 0);
+  const v = Object.keys(a.p.floor.rooms).find((x) => a.p.floor.rooms[x].kind === "vault"); a.p.floor.rooms[v].lock = { kind: "runes", code: ["wave", "sun", "leaf", "sun"], tries: [] }; a.p.at = D._step(v, a.p.floor.rooms[v].exits[0]); a.p.floor.mine.get(a.p.key).seen.add(a.p.at); world.stand(a.p, tiles.middle(a.p.at)); a.p.facing = v; a.do("walk"); a.do("use"); assert.equal(a.p.floor.mine.get(a.p.key).runes.length, 1); a.do("esc"); assert.equal(a.p.facing, null); assert.equal(a.p.floor.mine.get(a.p.key).runes.length, 0, "half a guess is forgotten"); a.p.facing = v; a.do("walk"); for (const r of ["wave", "sun", "leaf", "sun"]) { const i = D.RUNES.indexOf(r); a.do("walk nww"); a.do(`walk ${"s".repeat(Math.floor(i / 3))}${"e".repeat(i % 3)}`); a.do("use"); } assert.equal(a.p.at, v, a.lines.join("\n")); assert.equal(a.p.win.length, 0);
 });

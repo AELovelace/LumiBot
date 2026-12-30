@@ -5,7 +5,9 @@
  * the others keep the lists in words (desk.js). The arrows move, Enter chooses, "book next" turns the page.
  * It only draws and points: whatever changes the Lumi goes through the commands of desk.js, with the same rules and prices.
  *
- * p.book = { page, tree, at (skill id), row (line of the other pages), add (stat points being tried out), sure (a question) }
+ * p.book = { page, top (the cursor is on the names of the pages), tree, at (skill id), row (line of the other pages; under the
+ *            stats a line of buttons), col (which button), add (stat points being tried out) }
+ * Questions, and what else a skill offers, are windows over the page (menu.js).
  * A drawing has two layers: rows (characters) and ink (one letter for each character, the BBS picks the colours):
  *   n text  d quiet  t headline  s the line she's on  g learned/ready  y can be learned  k locked  r warning
  *   l lines, L lines of a learned skill: | and -, and corners as on a number pad (7 8 9 / 4 5 6 / 1 2 3)
@@ -37,7 +39,7 @@ const firstIn = (tree, pet) => (tree.nodes.find((n) => !pet.skills.includes(n.id
 function open(world, p, page, tree = null) {
   const pet = world.peek(p); const old = p.book;
   const t = tree || (old && treeOf(p)) || TREES.reduce((best, x) => (x.nodes.filter((n) => pet.skills.includes(n.id)).length > best.nodes.filter((n) => pet.skills.includes(n.id)).length ? x : best)); // the one she knows best
-  p.book = { page, tree: t.id, at: old && old.tree === t.id ? old.at : firstIn(t, pet), row: 0, add: old ? old.add : {}, sure: null };
+  p.book = { page, tree: t.id, at: old && old.tree === t.id ? old.at : firstIn(t, pet), row: 0, col: 0, top: false, add: old ? old.add : {} };
 }
 /** Closes it. Points that were only tried out aren't placed. */
 function close(world, p) {
@@ -56,8 +58,10 @@ function items(world, p) {
 
 /** The arrows. */
 function steps(world, p, ways) {
-  const { book } = p; const pet = world.peek(p); book.sure = null;                 // moving on = no
+  const { book } = p; const pet = world.peek(p);
   for (const way of ways) {
+    if (book.top) { if (way === 's') book.top = false; else if (way !== 'n') turnPage(p, way === 'w' ? -1 : 1); continue; } // on the names of the pages
+    if (way === 'n' && (book.page === 'skills' ? nodeOf(p).at[1] === Math.min(...treeOf(p).nodes.map((n) => n.at[1])) : book.row === 0)) { book.top = true; continue; } // up there
     if (book.page === 'skills') {
       const tree = treeOf(p); const [x, y] = nodeOf(p).at;
       if (way === 'n' || way === 's') {                                            // the nearest skill of the next row
@@ -68,26 +72,35 @@ function steps(world, p, ways) {
         if (next) book.at = next.id; else turnTree(world, p, d);                   // over the edge: the next tree
       }
     } else if (book.page === 'stats') {
-      const stat = B.STAT_KEYS[book.row]; const now = book.add[stat] || 0;
-      if (way === 'n' || way === 's') book.row = Math.max(0, Math.min(B.STAT_KEYS.length - 1, book.row + (way === 'n' ? -1 : 1)));
+      const stat = B.STAT_KEYS[book.row]; const now = book.add[stat] || 0; const last = buttons(p, pet).length - 1;
+      if (way === 'n' || way === 's') { book.row = Math.max(0, Math.min(B.STAT_KEYS.length, book.row + (way === 'n' ? -1 : 1))); book.col = 0; }
+      else if (!stat) book.col = Math.max(0, Math.min(last, book.col + (way === 'w' ? -1 : 1))); // the buttons
       else if (way === 'w') book.add[stat] = Math.max(0, now - 1);                 // only what is tried out can be taken off again
       else if (tried(p) < B.statPointsLeft(pet) && (pet.stat_points[stat] || 0) + now < B.statCap(pet)) book.add[stat] = now + 1;
     } else if (way === 'n' || way === 's') book.row = Math.max(0, Math.min(items(world, p).length - 1, book.row + (way === 'n' ? -1 : 1)));
   }
 }
+/** The buttons under the stats: [what "book ..." calls it, its words, what it does]. */
+function buttons(p, pet) {
+  return [...(B.statPointsLeft(pet) ? [['place', 'Place for me', 'Spends all waiting points at once']] : []), ['auto', `Auto: ${pet.auto_stats ? 'on' : 'off'}`, 'On: new points place themselves'],
+    ...(p.uid && !p.trip && Object.values(pet.stat_points).some(Boolean) ? [['reset', 'Take all back', 'Every point comes back']] : [])]; // costs coins, so only at home
+}
+const button = (p, pet) => { const all = buttons(p, pet); return all[Math.min(p.book.col, all.length - 1)]; }; // the one she's on
+function turnPage(p, d) { const i = PAGES.findIndex(([id]) => id === p.book.page); [p.book.page] = PAGES[(i + d + PAGES.length) % PAGES.length]; p.book.row = 0; p.book.col = 0; }
 function turnTree(world, p, d) { const i = TREES.indexOf(treeOf(p)); const t = TREES[(i + d + TREES.length) % TREES.length]; p.book.tree = t.id; p.book.at = firstIn(t, world.peek(p)); }
 
 /** Enter. run(command, rest) = as if it was typed. */
 function use(world, p, run) {
   const { book } = p; const pet = world.peek(p);
-  if (book.sure) { word(world, p, 'yes', run); return; }
+  if (book.top) { book.top = false; return; }                                      // onto the page
   if (book.page === 'skills') {
     const node = nodeOf(p); const gap = missing(pet, node);
-    if (pet.skills.includes(node.id)) world.no(`She knows ${node.name} already.`);
+    if (pet.skills.includes(node.id)) { world.window(p, 'known', node.name); return; } // hand them all back?
     if (gap.length) world.no(`${node.name} needs ${text.list(gap.map((id) => B._NODES[id].name))} first.`);
     if (cost(node) > B.points(pet)) world.no(`${node.name} costs ${cost(node)} skill points, she has ${B.points(pet)}. Each level brings one more.`);
-    book.sure = 'learn';                                                           // handing points back costs coins: ask first
+    world.ask(p, { title: `Learn ${node.name}?`, about: `It costs ${cost(node)} of her ${B.points(pet)} skill point${B.points(pet) === 1 ? '' : 's'}.`, yes: 'Learn', no: 'Not yet', run: () => run('learn', node.id) }); // handing points back costs coins: ask first
   } else if (book.page === 'stats') {
+    if (!B.STAT_KEYS[book.row]) { word(world, p, button(p, pet)[0], run); return; } // a button
     if (!tried(p)) world.no(B.statPointsLeft(pet) ? 'Right adds points to a stat, Enter keeps them.' : 'No stat points waiting. Each level brings more.');
     const add = book.add; book.add = {}; for (const [stat, n] of Object.entries(add)) if (n) run('raise', `${stat} ${n}`); // now they count
   } else {
@@ -100,35 +113,14 @@ function use(world, p, run) {
   }
 }
 
-/** "book word": what the numbers at the bottom do. */
+/** "book word": what Tab and the buttons do. */
 function word(world, p, what, run) {
-  const { book } = p; const { sure } = book; book.sure = null;
-  if (what === 'yes' && sure) { if (sure === 'learn') run('learn', book.at); else run(sure, 'yes'); if (sure === 'reset') book.add = {}; return; }
-  if (what === 'next') { const i = PAGES.findIndex(([id]) => id === book.page); [book.page] = PAGES[(i + 1) % PAGES.length]; book.row = 0; return; }
+  const { book } = p;
+  if (what === 'next') { turnPage(p, 1); return; }
   if (what === 'tree') { turnTree(world, p, 1); return; }
-  if (what === 'learn' || what === 'keep') { use(world, p, run); return; }
   if (what === 'place') { world.withPet(p, (pet) => B.progress(p.uid || p.key, pet, 'stats_auto', null, null, 0, world.now(), p.name)); book.add = {}; world.tell(p, 'good', 'All points are placed.'); return; } // once, the website's way
   if (what === 'auto') { book.add = {}; run('auto', ''); return; }
-  if (what === 'respec' || what === 'reset') book.sure = what;                     // asks first; the command checks the rest
-}
-
-/** The numbered choices. What is always there comes first, so that its number stays. */
-function choices(world, p) {
-  const { book } = p; const pet = world.peek(p); const own = p.uid && !p.trip;     // handing back costs coins, at home
-  if (book.sure) return [['book yes', 'Yes'], ['book no', 'No']];
-  const list = [['book next', 'Next page'], ['close', 'Close']];
-  if (book.page === 'skills') {
-    list.push(['book tree', 'Next tree']); const node = nodeOf(p);
-    if (!pet.skills.includes(node.id) && !missing(pet, node).length && cost(node) <= B.points(pet)) list.push(['book learn', 'Learn']);
-    if (own && pet.skills.length) list.push(['book respec', 'Hand all back']);
-  }
-  if (book.page === 'stats') {
-    if (tried(p)) list.push(['book keep', 'Keep']);
-    if (B.statPointsLeft(pet)) list.push(['book place', 'Place for me']);
-    list.push(['book auto', `Auto: ${pet.auto_stats ? 'on' : 'off'}`]);
-    if (own && Object.values(pet.stat_points).some(Boolean)) list.push(['book reset', 'Take all back']);
-  }
-  return list;
+  if (what === 'reset') world.ask(p, { title: 'Take back every point?', about: world.peek(p).stat_reset_free ? 'It is free this once.' : `It costs ${price('reset', B.STAT_RESET_PRICE)} SGC.`, careful: true, run: () => { run('reset', 'yes'); if (p.book) p.book.add = {}; } }); // asks first; the command checks the rest
 }
 
 // ---------------------------------------------------------------------------------- drawing
@@ -177,7 +169,7 @@ function moveWords(m) {
 function view(world, p) {
   const { book } = p; const pet = world.peek(p); const { w, book: h } = p.view; const s = sheet(w, h); const { put } = s; const wide = w >= WIDE;
   const count = { skills: B.points(pet), stats: B.statPointsLeft(pet) };           // points that wait
-  let x = 1; for (const [id, name] of PAGES) { const words = ` ${name}${count[id] > 0 ? ` ${count[id]}` : ''} `; x = put(x, 0, words, id === book.page ? 's' : count[id] > 0 ? 'y' : 'd') + (wide ? 2 : 1); } // the pages
+  let x = 1; for (const [id, name] of PAGES) { const words = ` ${name}${count[id] > 0 ? ` ${count[id]}` : ''} `; x = put(x, 0, words, id === book.page ? (book.top ? 's' : 't') : count[id] > 0 ? 'y' : 'd') + (wide ? 2 : 1); } // the pages
   const about = [];                                                                // the details: [words, ink]
   let top = 2; const side = wide ? Math.floor(w * 0.6) : w; const below = wide ? 0 : h >= 16 ? 3 : 1; // where the details go
 
@@ -185,8 +177,8 @@ function view(world, p) {
     const tree = treeOf(p); const node = nodeOf(p); const has = pet.skills.includes(node.id); const gap = missing(pet, node);
     if (wide) { let at = 1; for (const t of TREES) { const n = t.nodes.filter((o) => pet.skills.includes(o.id)).length; at = put(at, 1, ` ${t.name}${n ? ` ${n}/${t.nodes.length}` : ''} `, t === tree ? 't' : 'd') + 1; } top = h >= 15 ? 3 : 2; }
     else put(1, 1, `< ${tree.name} ${tree.nodes.filter((o) => pet.skills.includes(o.id)).length}/${tree.nodes.length} >`, 't');
-    drawTree(s, tree, pet, node.id, top, side, h - top - below);
-    const state = book.sure === 'learn' ? [`Learn it for ${cost(node)} point${cost(node) > 1 ? 's' : ''}? Enter: yes`, 't'] : has ? ['Learned', 'g'] : gap.length ? [`First: ${text.list(gap.map((id) => B._NODES[id].name))}`, 'r'] : cost(node) > count.skills ? [`Costs ${cost(node)} points, she has ${count.skills}`, 'r'] : [`Enter: learn it (${cost(node)} point${cost(node) > 1 ? 's' : ''})`, 'y'];
+    drawTree(s, tree, pet, book.top ? null : node.id, top, side, h - top - below);
+    const state = has ? ['Learned', 'g'] : gap.length ? [`First: ${text.list(gap.map((id) => B._NODES[id].name))}`, 'r'] : cost(node) > count.skills ? [`Costs ${cost(node)} points, she has ${count.skills}`, 'r'] : [`Enter: learn it (${cost(node)} point${cost(node) > 1 ? 's' : ''})`, 'y'];
     const facts = node.kind === 'move' ? moveWords(node) : [bonusWords(node.bonus), 'Always works'];
     if (wide) about.push([node.name, 't'], [node.kind === 'move' ? 'A move' : 'A gift', 'd'], ['', 'n'], ...facts.map((f) => [f, 'n']), ['', 'n'], state);
     else about.push([node.name, 't', state], [facts.slice(0, 1).join(), 'n'], [facts.slice(1).join('. '), 'n']);
@@ -199,25 +191,26 @@ function view(world, p) {
     if (wide) put(1, top + 1, `Carries: ${bag || 'nothing'}`, 'd');
     top += 3; const barWide = wide ? 24 : 10;
     B.STAT_KEYS.forEach((k, i) => {
-      const y = top + i; const on = i === book.row; const held = pet.stat_points[k] || 0; const add = book.add[k] || 0;
+      const y = top + i; const on = i === book.row && !book.top; const held = pet.stat_points[k] || 0; const add = book.add[k] || 0;
       if (on) put(0, y, '>', 't'); put(1, y, ` ${B.STAT_NAMES[k].padEnd(8)}${String(nowStats[k]).padStart(4)} `, on ? 's' : 'n'); bar(put, 16, y, barWide, cap, held, add); // name, value, her points
       const end = put(17 + barWide, y, wide ? `${String(held).padStart(3)}/${cap}` : String(held).padStart(3), 'd'); if (add) put(end + 1, y, wide ? `+${add}   ${nowStats[k]} -> ${then[k]}` : `+${add} =${then[k]}`, 'y');
     });
-    const left = count.stats - tried(p); top += B.STAT_KEYS.length + 1;
-    const hint = book.sure === 'reset' ? [`Take back every point${pet.stat_reset_free ? ', free this once' : ` for ${price('reset', B.STAT_RESET_PRICE)} SGC`}?`, 't'] : tried(p) ? [`${left} left. Enter: keep them`, 't'] : left ? [`${left} to place. Right adds, left takes off`, 'y'] : ['Every point is placed', 'd'];
+    const left = count.stats - tried(p); top += B.STAT_KEYS.length; const down = !B.STAT_KEYS[book.row] && !book.top; if (h - top > 2) top += 1; // a line of air, if there's room
+    let from = 1; for (const b of buttons(p, pet)) { const on = down && b[0] === button(p, pet)[0]; if (on) put(from - 1, top, '>', 't'); from = put(from, top, ` ${b[1]} `, on ? 's' : 'n') + 1; } // the buttons
+    top += 1;
+    const hint = down ? [button(p, pet)[2], 'y'] : tried(p) ? [`${left} left. Enter: keep them`, 't'] : left ? [`${left} to place. Right adds, left takes off`, 'y'] : ['Every point is placed', 'd'];
     put(1, Math.min(top, h - 1), hint[0], hint[1]);
   } else {
     const list = items(world, p); const it = list[book.row]; const room = h - top - 1 - below - (wide ? 0 : 1);
     put(1, top - 1, book.page === 'moves' ? `She takes ${pet.moves.length} of ${B.MOVE_SLOTS} moves along` : 'Five slots, and the drawer below', 'd');
     const from = Math.max(0, Math.min(list.length - room, book.row - Math.floor(room / 2))); // a long list moves along
-    list.slice(from, from + room).forEach((o, i) => { const on = from + i === book.row; put(1, top + i, ` ${o.label.padEnd(wide ? side - 6 : w - 4)}`.slice(0, wide ? side - 4 : w - 2), on ? 's' : o.on ? 'g' : o.shut ? 'k' : 'n'); if (on) put(0, top + i, '>', 't'); });
+    list.slice(from, from + room).forEach((o, i) => { const on = from + i === book.row && !book.top; put(1, top + i, ` ${o.label.padEnd(wide ? side - 6 : w - 4)}`.slice(0, wide ? side - 4 : w - 2), on ? 's' : o.on ? 'g' : o.shut ? 'k' : 'n'); if (on) put(0, top + i, '>', 't'); });
     if (from > 0) put(side - 2, top, '^', 't'); if (from + room < list.length) put(side - 2, top + room - 1, 'v', 't'); // more above, more below
     const facts = it.move ? moveWords(it.move) : it.mod ? [bonusWords(it.mod.bonus), `A ${it.mod.tek} mod`] : [it.shut ? `Opens at level ${it.opens}` : `Empty: takes a ${it.tek} mod`];
     const state = it.move ? [it.on ? 'Enter: leave it at home' : 'Enter: take it along', 'y'] : it.slot === undefined ? ['Enter: put it in', 'y'] : it.mod ? ['Enter: take it out', 'y'] : ['', 'n'];
     const title = it.move ? it.move.name : it.mod ? it.mod.name : `Slot ${it.slot + 1}`;
     if (wide) about.push([title, 't'], ['', 'n'], ...facts.map((f) => [f, 'n']), ['', 'n'], state); else about.push([title, 't', state], [facts[0], 'n'], [facts.slice(1).join('. '), 'n']);
   }
-  if (book.sure === 'respec') { about.length = 0; about.push([`Hand all back for ${price('respec', B.RESPEC_PRICE)} SGC?`, 't'], ['Her moves go back to the basics.', 'n']); }
 
   if (wide && about.length) {                                                      // beside the list
     for (let y = 2; y < h; y += 1) put(side, y, '|', 'l');
@@ -229,4 +222,4 @@ function view(world, p) {
 /** Words in lines of at most n characters. */
 function wrap(words, n) { const out = ['']; for (const word_ of words.split(' ')) { const last = out[out.length - 1]; if (last && last.length + 1 + word_.length > n) out.push(word_); else out[out.length - 1] = last ? `${last} ${word_}` : word_; } return out; }
 
-module.exports = { open, close, steps, use, word, choices, view, PAGES, TREES };
+module.exports = { open, close, steps, use, word, view, moveWords, bonusWords, wrap, PAGES, TREES };

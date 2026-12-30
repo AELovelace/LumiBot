@@ -166,9 +166,18 @@ in plain characters: Games > Lumi-Dungeons. The game runs here in the bot; the B
   keys and lamps. A creature comes nearer (about three steps in four seconds) and the fight starts when it touches her,
   or when she walks into it. Friends join by walking into it too. Crates and lamps are solved with the arrows on the
   map's place. In the tavern the signs do things: SHOP, SKILLS, DOOR. Typing `north` still goes a whole room.
+* **Menus** (`src/lumi/mud/menu.js`): everything can be done with the arrows, Enter and Esc. Esc on the map opens the menu
+  (Enter does, too, where there's nothing to use); in it the arrows move, Enter chooses, Esc goes one window back. Windows:
+  the menu, places, the shop (Left and Right choose how many), mods, who is here (talk to somebody, ignore them), talk, help,
+  questions before something costs coins or can't be undone, a fight (moves on the left, the rest on the right; with several creatures it asks
+  at whom), locked doors, cups and cards. A fight and a locked door open theirs by themselves and stand beside the map, or
+  under it on a phone, so that she stays in sight. "Leave" is in the menu; Esc alone never leaves. Creatures leave somebody
+  in a menu alone. The numbers 1 to 9 and a mouse click choose, too, and everything can still be typed (`go 1`, `buy ether 2`).
+  A new window is one entry in `WINDOWS` there; it runs the typed commands and never changes a Lumi itself. The BBS needs nothing for it.
 * **The Lumi book** (`src/lumi/mud/book.js`, Tab or "Lumi book"): four pages over the map. Skills are drawn as their tree
   (`*` learned, `o` can be learned, `.` needs the one above), Stats as bars; there Right tries a point, Left takes it off
-  again, and Enter keeps them. On Moves and Mods, Enter takes something along or puts it away. Tab turns the page, Esc
+  again, and Enter keeps them. On Moves and Mods, Enter takes something along or puts it away. Tab turns the page, or the
+  arrows do: Up from the first line leads to the names of the pages, there Left and Right turn. Under the stats stand buttons. Esc
   closes. Learning and handing points back ask first. Creatures leave a reader alone, and it can't be opened in a fight.
   Everything goes through the typed commands (`desk.js`), with the same rules and prices.
 * **In words:** a terminal that can't move the cursor, or is smaller than 44 x 22, gets no map. It plays the same world
