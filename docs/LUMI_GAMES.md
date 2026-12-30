@@ -338,3 +338,13 @@ A member can change their username and mail address on the members' page (comms.
 renaming and asks here for the coins: `POST /games/bbs/name`, `src/bbs/name.js` (`look`, `pay`, `back`; the price is `PRICE` there).
 The coins go to SadGirlComm's account, ledger type `comm_name`. The same order pays once, and comes back once when the renaming
 failed. Tests: `tests/lumi/bbs_name.test.mjs`; by hand: `tests/lumi/bbs_name_server.mjs`.
+
+## Money on the BBS
+
+The menu "Money" of the SadGirlComm Subscriber Forums: LumiStocks and the bank for callers. `src/bbs/money.js`, behind the same door and key as the casino (`src/bbs/door.js`, `BBS_DOOR_KEY`).
+
+- Buying, selling, sending and raffle tickets go through `buyShares`, `sellShares`, `transferCoins` and `buyYearlyRaffleTicket`: the same fees, the same 24-hour sell lock, the same limits as in Discord.
+- Everything that only looks reads the tables itself. `getAllStocks()` and its friends call `syncStockUniverse()`, which reprices the whole market, and a BBS screen asks every 15 seconds.
+- A deal names the price the person saw. If it got more than 5% worse, everything is rolled back.
+- A deal has an order number and counts once. The answers are kept for 20 minutes, in memory.
+- Tests: `node --test tests/lumi/bbs_money.test.mjs`. `tests/lumi/bbs_money_server.mjs` is a pretend bank for trying the BBS.

@@ -18,6 +18,7 @@ const AREAS = {
   casino: (question) => require('./casino').answer(question), // slots, blackjack, hold'em, horses, pachinko
   streets: (question) => require('./streets').answer(question), // Sad Girl Streets: a finished run becomes coins
   name: (question) => require('./name').answer(question),    // a new name and mail address at SadGirlComm
+  money: (question) => require('./money').answer(question),  // LumiStocks and the SadGirlCoin bank
 };
 
 const KEY_MIN = 32;                                            // a shorter key counts as none
@@ -53,7 +54,7 @@ async function handleBbsRequest(req, res, area, web) {
   } catch (error) {
     if (error && error.name === 'Refusal') return web.sendJson(res, error.status, { ok: false, code: error.code, why: error.message });
     logger.error(`BBS door: ${area}: ${error && error.stack ? error.stack : error}`); // a fault of ours: details stay here
-    return web.sendJson(res, 503, { ok: false, code: 'unavailable', why: 'The casino has a problem. Please try again.' });
+    return web.sendJson(res, 503, { ok: false, code: 'unavailable', why: 'That has a problem right now. Please try again later.' });
   }
 }
 
