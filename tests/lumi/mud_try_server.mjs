@@ -8,6 +8,7 @@ import { env, setPet, petOf, coins, D } from "./dungeon_helpers.mjs";
 import { setBalance } from "./lumi_env.mjs";
 
 const require = createRequire(import.meta.url); const mud = require("../../src/lumi/routes/mud.js"); const trips = require("../../src/lumi/mud/trips.js");
+const tiles = require("../../src/lumi/mud/tiles.js");
 const [port, key, cert] = process.argv.slice(2);
 const find = (name) => [...mud.theWorld().players.values()].find((p) => p.name === name);
 
@@ -17,10 +18,10 @@ const TRY = {
   next: (q) => { // stands next to a room of this kind: which way is it?
     const p = find(q.name); const { rooms } = p.floor; const k = Object.keys(rooms).find((x) => rooms[x].kind === q.kind && !rooms[x].done);
     if (q.lock) { let i = 1; let l; do { l = D._lock(1, { random: Math.random, randrange: (n) => Math.floor(Math.random() * n) }); i += 1; } while (l.kind !== q.lock && i < 999); rooms[k].lock = l; }
-    const way = rooms[k].exits[0]; p.at = D._step(k, way); p.facing = null; return { way: { n: "north", e: "east", s: "south", w: "west" }[D.BACK[way]], lock: rooms[k].lock || null };
+    const way = rooms[k].exits[0]; p.at = D._step(k, way); p.floor.mine.get(p.key).seen.add(p.at); mud.theWorld().stand(p, tiles.middle(p.at)); p.facing = null; p.menu = null; return { way: { n: "north", e: "east", s: "south", w: "west" }[D.BACK[way]], lock: rooms[k].lock || null };
   },
   tough: (q) => { const { fight } = find(q.name).floor.rooms[find(q.name).at]; for (const f of fight.foes) f.hp = f.hpMax = Number(q.hp); return {}; }, // creatures with so much health
-  start: (q) => { const p = find(q.name); p.at = p.floor.start; p.facing = null; return {}; },                 // at the way home
+  start: (q) => { const p = find(q.name); p.at = p.floor.start; p.facing = null; mud.theWorld().stand(p, p.floor.map.spot[p.at]); return {}; },                 // at the way home
   drop: () => { server.closeAllConnections(); return {}; },                                                 // every line drops
   restart: () => { server.closeAllConnections(); mud.stop(); return {}; },                                  // like a restart of the bot
   look: (q) => ({ trip: trips.get(q.id), coins: coins(q.id), pet: petOf(q.id) }),                           // what is stored

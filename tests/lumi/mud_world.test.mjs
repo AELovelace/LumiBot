@@ -18,7 +18,7 @@ after(() => { env.db.setClock(null); env.lumi.stopLumiGames(); });
 /** Somebody at a screen: remembers what they were told. */
 function visitor(name, { uid = null, ...rest } = {}) {
   const me = { name, uid, lines: [], state: null, ended: false };
-  me.send = (e) => { if (e.t === "line") me.lines.push(e.x); else if (e.t === "state") me.state = e; else me.ended = true; };
+  me.send = (e) => { if (e.t === "line") me.lines.push(e.x); else if (e.t === "state") me.state = e; else if (e.t === "view") me.view = e; else me.ended = true; };
   me.open = () => { me.p = world.connect({ key: uid ? `u${uid}` : `t-${name.toLowerCase()}`, uid, name, ...rest }, me.send); return me; };
   me.do = (line) => { me.lines.length = 0; world.input(me.p, line); return me.lines.join("\n"); };
   return me.open();
@@ -140,7 +140,7 @@ for (const kind of ["key", "sokoban", "lights", "runes"]) {
     const uid = player(); strong(uid); const a = visitor("Anna", { uid }); a.do("go 1"); const { rooms } = a.p.floor; const k = Object.keys(rooms).find((x) => rooms[x].kind === "vault"); const { lock } = rooms[k];
     if (kind === "key") Object.assign(lock, { kind });                                                      // the lock we want
     else { let made = D._lock(1, Seeded(1)); for (let i = 2; made.kind !== kind; i += 1) made = D._lock(1, Seeded(i)); rooms[k].lock = made; }
-    const way = nextTo(a, k); a.do(way); assert.equal(a.p.facing, k); assert.notEqual(a.p.at, k); assert.match(a.do("take"), /nothing here/);
+    const way = nextTo(a, k); a.do(way); assert.equal(a.p.facing, k); assert.notEqual(a.p.at, k); a.do("take"); assert.ok(!a.p.floor.mine.get(a.p.key).taken.has(k), "the vault stays shut");
     if (kind === "key") { assert.match(a.do("unlock"), /need a key/); a.p.floor.mine.get(a.p.key).keys = 1; a.do("1"); }
     if (kind === "sokoban") { const answer = solveSokoban(D.SOKOBAN.find((l) => l.id === rooms[k].lock.level).rows); assert.match(a.do("push xyz"), /u, d, l and r/); a.do(`push ${answer.slice(0, 2)}`); a.do("restart"); a.do(`push ${answer.slice(0, 3)}`); a.do(`push ${answer.slice(3)}`); }
     if (kind === "lights") { const { board, size } = rooms[k].lock; let found = null; for (let m = 1; m < 2 ** (size * size) && !found; m += 1) { const p = [...Array(size * size).keys()].filter((i) => m & (1 << i)); if (D.lightsSolved(board, size, p)) found = p; } a.do("press 99"); a.do(`press ${found.map((i) => i + 1).join(" ")}`); }
@@ -190,18 +190,78 @@ test("choices: a number does what it says", () => {
 test("play by machine: 40 random players, 6000 steps, no bug, no lost or invented coin", () => {
   const rng = Seeded(4242); const errors = []; const { logger } = require("../../src/logger.js"); const real = logger.error; logger.error = (m) => errors.push(m);
   try {
-    const many = Array.from({ length: 40 }, (_, i) => { const uid = i % 4 ? player() : null; if (uid && i % 3) setPet(uid, { level: 1 + (i % 45) }); return visitor(`P${i}`, { uid }); });
+    const many = Array.from({ length: 40 }, (_, i) => { const uid = i % 4 ? player() : null; if (uid && i % 3) setPet(uid, { level: 1 + (i % 45) }); return visitor(`P${i}`, { uid, view: i % 3 ? { w: 42 + 36 * (i % 2), h: 9 } : null }); });      // two of three on the map
     const money = () => env.db.getDb().prepare("SELECT ROUND(SUM(balance), 2) AS n FROM accounts").get().n; const all = money();   // every purse, shop and bank together
-    const words = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "north", "east", "south", "west", "take", "down", "home", "map", "look", "go 1", "go 3", "go 5", "hit 1", "hit 2 b", "defend", "run", "potion", "aim", "unlock", "cup 2", "turn 3", "turn 6", "press 1 2", "runes 1 2 3 4", "push ud", "back", "say hi", "give up", "me", "drink", "buy potion", "xattack", ""];
+    const words = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "north", "east", "south", "west", "take", "down", "home", "map", "look", "go 1", "go 3", "go 5", "hit 1", "hit 2 b", "defend", "run", "potion", "aim", "unlock", "cup 2", "turn 3", "turn 6", "press 1 2", "runes 1 2 3 4", "push ud", "back", "say hi", "give up", "me", "drink", "buy potion", "xattack", "", "", "walk nnnnnn", "walk eeeeeeee", "walk ssssss", "walk wwwwwwww", "walk nwse", "walk eeennn", "use", "rune sun", "rune star", "close", "skills", "shop", "go"];
     for (let i = 0; i < 6000; i += 1) {
       const v = many[rng.randrange(many.length)]; clock += rng.randrange(900);
       if (rng.randrange(150) === 0) { world.disconnect(v.p, v.send); v.open(); } else v.do(words[rng.randrange(words.length)]);
       if (i % 5 === 0) world.tick();
-      assert.ok(!/undefined|NaN|\[object/.test(v.lines.join("\n") + JSON.stringify(v.state)), v.lines.join("\n"));
+      assert.ok(!/undefined|NaN|\[object/.test(v.lines.join("\n") + JSON.stringify(v.state) + JSON.stringify(v.view || {})), v.lines.join("\n"));
+      if (v.view) { assert.ok(v.view.rows.length === v.p.view.h && v.view.rows.every((l) => l.length <= v.p.view.w)); if (v.view.me[0] >= 0) assert.equal(v.view.rows[v.view.me[1]][v.view.me[0]], "@", v.view.rows.join("\n")); }
       if (v.uid) assert.equal(trips.onTrip(v.uid, clock), Boolean(v.p.trip), "saved and played trip agree");
       for (const f of [...world.floors.values()]) for (const r of Object.values(f.rooms)) if (r.fight) assert.ok(r.fight.lumis.some((l) => l.hp > 0 && !l.gone) && !r.fight.outcome, "no dead fight stays behind");
     }
     assert.equal(money(), all, "coins only moved between accounts");
   } finally { logger.error = real; }
   assert.deepEqual(errors, []);
+});
+
+// ---------------------------------------------------------------- seen from above (tiles.js)
+
+const tiles = require("../../src/lumi/mud/tiles.js"); const VIEW = { w: 78, h: 12 };
+const BACKWARDS = { north: "s", south: "n", east: "w", west: "e" };
+/** The steps from where v stands to a tile, the shortest way over open floor. */
+function route(v, [tx, ty]) {
+  const { map, rooms } = v.p.floor; const from = `${v.p.x},${v.p.y}`; const came = new Map([[from, ""]]); const queue = [[v.p.x, v.p.y]];
+  for (const [x, y] of queue) { if (x === tx && y === ty) break; for (const [way, [dx, dy]] of Object.entries(tiles.STEP)) { const k = `${x + dx},${y + dy}`; const room = rooms[tiles.cellOf(x + dx, y + dy)]; if (!came.has(k) && tiles.walkable(map, x + dx, y + dy) && !(room.lock && !room.open)) { came.set(k, came.get(`${x},${y}`) + way); queue.push([x + dx, y + dy]); } } }
+  return came.get(`${tx},${ty}`);
+}
+
+test("every floor on the map: all rooms can be reached, things lie off the straight ways, places differ", () => {
+  for (let i = 0; i < 300; i += 1) {
+    const env = D.CATALOG.environments[i % 12].id; const rng = Seeded(i); const f = D.generate(env, 1 + (i % 6), rng, { decor: [], mods_owned: [] }); const m = tiles.build(f.rooms, env, rng);
+    const seen = new Set([m.spot[f.start].join()]); const queue = [m.spot[f.start]]; for (const [x, y] of queue) for (const [dx, dy] of Object.values(tiles.STEP)) { const k = `${x + dx},${y + dy}`; if (!seen.has(k) && tiles.walkable(m, x + dx, y + dy)) { seen.add(k); queue.push([x + dx, y + dy]); assert.ok(f.rooms[tiles.cellOf(x + dx, y + dy)], "every tile belongs to a room"); } }
+    for (const [k, [x, y]] of Object.entries(m.spot)) { assert.ok(seen.has(`${x},${y}`), `${k} of floor ${i}`); assert.equal(tiles.cellOf(x, y), k); const [mx, my] = tiles.middle(k); assert.ok(x !== mx && y !== my); }
+    for (const row of m.grid) assert.ok(!/[@$%?><+A-Z]/.test(row.join("")), "ornaments aren't signs");
+  }
+});
+
+test("the tavern from above: walls hold, two see each other, the counter is the shop, the door leads out", () => {
+  const a = visitor("Anna", { uid: player(), view: VIEW }); const b = visitor("Bea", { view: { w: 42, h: 9 } }); assert.equal(a.view.land, "tavern"); assert.ok(b.view.rows.every((l) => l.length <= 42)); assert.match(a.view.rows.join("\n"), /SHOP.*SKILLS/);
+  world.stand(b.p, [10, 5]); a.do("walk w"); assert.equal(a.view.rows.join("").split("@").length - 1, 2); world.stand(a.p, [19, 5]); a.do(`walk ${"w".repeat(50)}`); assert.equal(a.p.x, 1); const [x, y] = a.p.y ? [a.p.x, a.p.y] : []; b.view = null; a.do("walk n"); assert.ok(b.view, "the others see the step"); b.view = null; world.stand(a.p, [x, y]); a.do("walk w"); assert.equal(a.p.x, 1);
+  world.stand(a.p, [4, 3]); assert.match(a.do("walk nn"), /Outfitters/); assert.deepEqual(a.state.choices.slice(0, 2), ["Potion", "Mana potion"]); const purse = coins(a.uid); assert.match(a.do("1"), /Thank you/); assert.ok(coins(a.uid) < purse); assert.equal(a.state.choices[0], "Potion", "the shop stays open"); a.do(String(a.state.choices.length)); assert.equal(a.state.choices[0], "Explore");
+  world.stand(a.p, [19, 7]); assert.match(a.do("walk s"), /Where to/); assert.equal(a.state.choices[0], "Moonlit Shrine"); a.do("1"); assert.equal(a.view.land, PLACE); assert.equal(a.view.rows[a.view.me[1]][a.view.me[0]], "@");
+});
+
+test("walking: a new room appears, treasure is picked up, stairs and the way home wait for Enter", () => {
+  const uid = player(); strong(uid); const a = visitor("Anna", { uid, view: VIEW }); a.do("go 1"); const { floor } = a.p; const { rooms, map } = floor; for (const r of Object.values(rooms)) if (r.kind === "enemy") { r.done = true; r.again = Infinity; }
+  const before = a.view.rows.join("").replace(/ /g, "").length; a.do(`walk ${route(a, tiles.middle(D._step(a.p.at, rooms[a.p.at].exits.find((w) => rooms[D._step(a.p.at, w)].kind !== "vault"))))}`); assert.ok(a.view.rows.join("").replace(/ /g, "").length > before + 20, "more to see");
+  const go = (kind) => { const k = Object.keys(rooms).find((x) => rooms[x].kind === kind); const way = route(a, map.spot[k]); for (let i = 0; i < way.length; i += 50) a.do(`walk ${way.slice(i, i + 50)}`); assert.equal(a.p.at, k); return k; };
+  if (Object.values(rooms).some((r) => r.kind === "treasure")) { const k = go("treasure"); assert.ok(a.p.trip.satchel.coins > 0); assert.ok(floor.mine.get(a.p.key).taken.has(k)); }
+  go("start"); assert.ok(a.state.choices.includes("Go home")); go("stairs"); assert.ok(a.state.choices.includes("Go down")); assert.equal(a.p.trip.depth, 1); a.do(""); assert.equal(a.p.trip.depth, 2); a.p.trip.satchel.coins = 50; const purse = coins(uid); a.do("use"); assert.ok(coins(uid) > purse, "she arrives on the way home, Enter takes it"); assert.equal(a.view.land, "tavern");
+});
+
+test("creatures: no fight at the door, it comes nearer, running into it fights too, friends join", () => {
+  const [ua, ub] = [player(), player()]; strong(ua); strong(ub); const a = visitor("Anna", { uid: ua, view: VIEW }); const b = visitor("Bea", { uid: ub, view: VIEW }); a.do("go 1"); b.do("go 1"); const { rooms } = a.p.floor; const k = den(a); const way = nextTo(a, k); world.stand(a.p, tiles.middle(a.p.at));
+  a.do(way); assert.equal(a.p.at, k); assert.equal(rooms[k].fight, null, "not at the door"); assert.match(a.view.rows.join("\n"), /[A-Z]/); world.stand(a.p, tiles.doorstep(k, rooms[k].exits[0]));
+  for (let i = 0; i < 40 && !rooms[k].fight; i += 1) { clock += 1000; world.tick(); } assert.ok(rooms[k].fight, "it caught her"); assert.ok(Math.abs(a.p.x - rooms[k].mob[0]) + Math.abs(a.p.y - rooms[k].mob[1]) <= 1); const { x, y } = a.p; a.do("walk nnss"); assert.deepEqual([a.p.x, a.p.y], [x, y], "no walking in a fight");
+  const s = nextTo(b, k); world.stand(b.p, tiles.middle(b.p.at)); b.do(s); assert.equal(rooms[k].fight.lumis.length, 1); const [mx, my] = rooms[k].mob; const [w, [dx, dy]] = Object.entries(tiles.STEP).find(([, [ex, ey]]) => tiles.walkable(a.p.floor.map, mx - ex, my - ey) && tiles.cellOf(mx - ex, my - ey) === k); world.stand(b.p, [mx - dx, my - dy]); b.do(`walk ${w}`); assert.equal(rooms[k].fight.lumis.length, 2, "Bea helps");
+  for (const l of rooms[k].fight.lumis) l.hp = l.hpMax = 1e6; for (const f of rooms[k].fight.foes) f.hp = 1; fightOut(a, b); assert.ok(rooms[k].done); a.do("look"); assert.ok(!/[A-Z]/.test(a.view.rows.join("")), "the creature is gone");
+});
+
+for (const kind of ["key", "sokoban", "lights", "runes"]) {
+  test(`a locked door on the map: ${kind}`, () => {
+    const uid = player(); strong(uid); const a = visitor("Anna", { uid, view: VIEW }); a.do("go 1"); const { rooms } = a.p.floor; const k = Object.keys(rooms).find((x) => rooms[x].kind === "vault"); if (kind === "key") rooms[k].lock.kind = kind; else { let made = D._lock(1, Seeded(1)); for (let i = 2; made.kind !== kind; i += 1) made = D._lock(1, Seeded(i)); rooms[k].lock = made; }
+    const way = nextTo(a, k); const w = way[0]; world.stand(a.p, tiles.middle(a.p.at)); for (const r of Object.values(rooms)) if (r.kind === "enemy") r.done = true; a.do("walk"); assert.match(a.view.rows.join("\n"), /\+/); a.do(`walk ${w.repeat(15)}`); assert.equal(a.p.facing, k); assert.notEqual(a.p.at, k);
+    if (kind === "key") { assert.match(a.do(""), /need a key/); a.do(`walk ${BACKWARDS[way]}`); assert.equal(a.p.facing, null); a.p.floor.mine.get(a.p.key).keys = 1; a.do(`walk ${w.repeat(3)}`); a.do(""); }
+    if (kind === "sokoban") { assert.equal(a.view.land, "board"); a.do(`walk ${solveSokoban(D.SOKOBAN.find((l) => l.id === rooms[k].lock.level).rows).replace(/[udlr]/g, (c) => ({ u: "n", d: "s", l: "w", r: "e" }[c]))}`); }
+    if (kind === "lights") { const { board, size } = rooms[k].lock; let found = null; for (let m = 1; m < 2 ** (size * size) && !found; m += 1) { const p = [...Array(size * size).keys()].filter((i) => m & (1 << i)); if (D.lightsSolved(board, size, p)) found = p; } for (const n of found) { a.do("walk nnnnwwww"); a.do(`walk ${"e".repeat(n % size)}${"s".repeat(Math.floor(n / size))}`); a.do("use"); } }
+    if (kind === "runes") { const { code } = rooms[k].lock; const wrong = D.RUNES.find((r) => r !== code[0]); for (const r of [wrong, ...code.slice(1)]) a.do(String(a.state.choices.indexOf(r) + 1)); assert.match(a.view.rows.join("\n"), /!/); for (const r of code) a.do(`rune ${r}`); }
+    assert.equal(a.p.at, k, a.lines.join("\n")); assert.equal(a.view.land, PLACE); a.do(`walk ${route(a, a.p.floor.map.spot[k])}`); assert.ok(a.p.floor.mine.get(a.p.key).taken.has(k)); assert.ok(a.p.trip.satchel.coins >= 30);
+  });
+}
+
+test("skills by numbers, and a standing player isn't sent the same picture twice", () => {
+  const uid = player(); strong(uid); const a = visitor("Anna", { uid, view: VIEW }); a.do("skills"); a.do("1"); const n = a.state.choices[0]; assert.match(n, /^Learn /); a.do("1"); assert.equal(petOf(uid).skills.length, 1); assert.notEqual(a.state.choices[0], n); a.view = null; a.do("me"); world.tick(); assert.equal(a.view, null);
 });
