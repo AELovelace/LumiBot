@@ -14,6 +14,7 @@ through the real server with three fake players and checks every SGC move.
 |---|---|---|
 | `lumi-pet` | Lumi Pet: care, snacks, toys, closet, capsules, her flat, room mode, moving boxes | `src/lumi/pet/` |
 | `lumi-dungeons` | battles, skills, mods, dungeon trips (Sokoban, lights, runes...), tales, co-op parties of 3 | `src/lumi/dungeon/`, `src/lumi/party/` |
+| (no page: the BBS) | Lumi-Dungeons as a MUD: a shared tavern and shared floors for callers of the SadGirlComm BBS, see below | `src/lumi/mud/`, `src/lumi/routes/mud.js` |
 | `lumi-garden` | Lumi's Garden: plots, seeds, starpowder, the coin press | `src/lumi/garden/` |
 | `lumi-town` | Lumi Town / Lumi City: walk about, local chat, emotes, visit flats (their doorstep shows their front door: knock, or walk in where it's open; knocking needs them home), guestbook, plots and real estate | `src/lumi/town/`, `src/lumi/city/` |
 | `prism-drop`, `lumi-launch`, `lumi-soft` | minigames (the server rolls Prism; Launch and Soft are replayed with the page's own `rules.js`) | `src/lumi/minis/` |
@@ -147,6 +148,34 @@ the club check → a Lumi session cookie made for iframes (`SameSite=None; Secur
 locally (`npm run build:activity-sdk` → `public/lumi/vendor/discord-embedded-app-sdk.js`, committed).
 Known limits: live updates (Lumi Town, parties, showdowns) use Server-Sent Events, which Discord's proxy doesn't
 document, so check them first; the Casino's `/games/` tables don't open inside the Activity.
+
+## Lumi-Dungeons on the BBS (the MUD)
+
+Callers of the SadGirlComm Subscriber Forums (Synchronet, on vm-chan) play Lumi-Dungeons together, in words: Games >
+Lumi-Dungeons. The game runs here in the bot; the BBS only shows it (`mods/load/sgc_dungeon.js` in nec-re `fleet/bbs`).
+
+* **Who:** a subscriber whose Discord account is linked on the BBS (You > Discord) and is in the club plays with their
+  own Lumi: same level, skills, mods and SGC as on the website. Everybody else, guests too, gets a trial Lumi that is
+  saved nowhere and has no purse. Guests can't talk.
+* **One world:** everybody meets in the tavern. Everybody at the same place and depth walks the same floor. Creatures
+  and opened vaults are shared; chests, keys, little games and satchels are each Lumi's own. Up to 4 Lumis fight together.
+  A beaten creature comes back after 5 minutes. A floor nobody stands on is made anew.
+* **Turns:** 30 seconds to choose, then she defends.
+* **Money and EXP:** the same rules, prices and prizes as on the website, on the same accounts. Coins count once she is
+  home (`dungeon, win`, ref `lumi-run:{uid}:mud-{time}`). Who does nothing in a fight gets nothing, and a creature counts as
+  at most a little above her own level, so nobody is carried to level 50.
+* **Only in one place:** while she is on a BBS trip, the website's dungeon, battles, parties, garden visits and drinks
+  say that she's out, and the other way round.
+* **Lost lines:** she waits where she is for 2 minutes, her trip waits 2 hours (table `lumi_mud_trips`), also through a
+  restart of the bot. After that she goes home by herself, without her satchel.
+
+**Switching it on:** put the same random key (32 letters or more) into `BBS_DOOR_KEY` here and into
+`ctrl/sgc-lumibot.ini` on the BBS, and restart the bot. The BBS casino uses the same key. No key, no door: the
+addresses answer 404. **Switching it off:** take the key away, or rename the BBS's file (its menu line disappears).
+Whoever has the key can play for anybody, so it belongs only in those two places.
+
+**Trying it without the bot:** `node tests/lumi/mud_try_server.mjs` (throwaway database) with nec-re
+`fleet/bbs/test_dungeon.py`. Tests: `tests/lumi/mud_world.test.mjs` (the game) and `mud_door.test.mjs` (the door).
 
 ## Where the money goes
 
