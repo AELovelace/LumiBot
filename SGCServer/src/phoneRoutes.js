@@ -7,6 +7,7 @@
  *   POST /v1/phone/steps                 "take step N of call X"    { person, call_id, step, free? }   a step = 12 seconds
  *   GET  /v1/phone/plans/<discord id>    "how many plan minutes are left, and what do more cost?"
  *   POST /v1/phone/plans                 "sell one pack of minutes"   { person, order_id, minutes, price? }
+ *   GET  /v1/phone/spending/<discord id> "what did this person pay?" (their own bill, only read)
  *   POST /v1/phone/faxes                 "take the coins for this printed photo"   { person, fax_id, free? }
  *
  * Callers don't link their account for this, unlike with the other apps. So the key carries all the trust, and the
@@ -53,9 +54,9 @@ async function handlePhoneRequest(req, res, { pathname, method, auth, readJsonBo
   if (!pathname.startsWith(PREFIX)) return false; // somebody else's route
   if (!mayUsePhone(auth)) { sendError(res, 403, 'forbidden', 'This key may not use the phone company.'); return true; }
 
-  const who = pathname.match(/^\/v1\/phone\/(people|plans)\/([^/]*)$/u); // the id stays text, it is never made a number
+  const who = pathname.match(/^\/v1\/phone\/(people|plans|spending)\/([^/]*)$/u); // the id stays text, it is never made a number
   if (who && method === 'GET') {
-    try { sendJson(res, 200, { ok: true, ...(who[1] === 'plans' ? comm.planMenu(who[2]) : comm.quote(who[2])) }); } catch (err) { sendRefusal(res, err, sendError); }
+    try { sendJson(res, 200, { ok: true, ...{ people: comm.quote, plans: comm.planMenu, spending: comm.spending }[who[1]](who[2]) }); } catch (err) { sendRefusal(res, err, sendError); }
     return true;
   }
 

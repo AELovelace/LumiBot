@@ -156,6 +156,24 @@ test("the plan doors: look, buy once also for thirty clicks at once, then call o
   assert.equal((await buy({ ...shown, price: 49 })).repeated, true); assert.equal(eco.getBalance(p), 200); // paid already: still the same answer
 });
 
+test("the bill: one line for each call, pack and photo, only one's own; it takes nothing", async () => {
+  const p = newPerson(300), stranger = newPerson(50), a = newCall(), b = newCall(), bill = (who, opt) => ask("GET", `/v1/phone/spending/${who}`, opt);
+  assert.deepEqual(await bill(p), { status: 200, ok: true, every_s: 12, balance: 300, month: { call: 0, pack: 0, fax: 0 }, rows: [] });
+  for (const step of [1, 2, 3]) await take({ person: p, call_id: a, step });                                    // 3 coins
+  await ask("POST", "/v1/phone/plans", { body: { person: p, order_id: newCall(), minutes: 10 } });               // 50 coins
+  for (const step of [1, 2]) await take({ person: p, call_id: b, step });                                       // from the pack
+  await ask("POST", "/v1/phone/faxes", { body: { person: p, fax_id: newCall() } });                              // 10 coins
+  await take({ person: stranger, call_id: newCall(), step: 1 });
+  const r = await bill(p); assert.deepEqual([r.balance, r.month], [237, { call: 3, pack: 50, fax: 10 }]);
+  assert.deepEqual(r.rows.map(({ at, ...x }) => x).sort((x, y) => x.amount - y.amount), [{ kind: "call", amount: 0, steps: 2, plan: 2, free: 0 }, { kind: "call", amount: 3, steps: 3, plan: 0, free: 0 }, { kind: "fax", amount: 10 }, { kind: "pack", amount: 50, minutes: 10 }]);
+  assert.ok(r.rows.every((x) => Math.abs(x.at - Date.now() / 1000) < 60)); assert.ok(!JSON.stringify(r).includes(a));
+  assert.equal((await bill(stranger)).rows.length, 1); assert.equal(eco.getBalance(p), 237);
+  for (const [key, status] of [[null, 401], [otherKey, 403]]) assert.equal((await bill(p, { key })).status, status);
+  assert.equal((await bill("abc")).status, 400); assert.equal((await ask("POST", `/v1/phone/spending/${p}`, { body: {} })).status, 404);
+  for (let i = 0; i < 60; i++) await take({ person: p, call_id: newCall(), step: 1, free: "admin" });
+  const long = await bill(p); assert.equal(long.rows.length, 50); assert.ok(JSON.stringify(long).length < 8000);
+});
+
 test("switching the app off shuts the doors at once; a fault of ours is a 500 without details", async () => {
   const p = newPerson(100), real = eco.moveCoins;
   eco.moveCoins = () => { throw new Error("database is locked: /secret/path"); };

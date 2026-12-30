@@ -13,7 +13,9 @@
  * Only when none are left does a step cost a coin. Plan minutes don't expire, and the coins are paid when they are bought.
  *
  * For calls only two things can be asked: quote() "may this person call, and for how long?" and takeStep() "take step N
- * of call X" (step 1 begins when somebody picks up, step 2 after 12 seconds, ...). The caller never names an amount. There is no way to pay out, create coins or read a history here.
+ * of call X" (step 1 begins when somebody picks up, step 2 after 12 seconds, ...). The caller never names an amount. There is no way to pay out or create coins here.
+ *
+ * Since 2026-12-29 also spending(): what ONE person paid, for that person's own eyes (the phone menu of the BBS). It only reads.
  *
  * Why a table of our own instead of the API's idempotency cache: that cache is written after the charge (a crash in
  * between charges twice) and forgets keys after 24 hours. Here the charge and its key are one transaction, for good.
@@ -36,6 +38,7 @@ const STEPS_PER_MINUTE = 60 / STEP_SECONDS;      // 5: plan minutes are kept in 
 const PRICE_PER_PLAN_MINUTE = PRICE_PER_STEP * STEPS_PER_MINUTE; // SGC; the same 5 a minute as without a plan
 const DAY_LIMIT_PLAN_MINUTES = 600;              // minutes one person can buy in 24 hours, the same kind of brake
 const PLAN_LEDGER_TYPE = 'comm_plan';            // bought minutes have their own label in the ledger
+const SPENDING_ROWS = 50;                        // lines of spending(): callout.py reads at most 8 kB
 const LEDGER_TYPE = 'comm_call';                 // not lumi_...: the Lumi-Town news would count it as its own money
 
 const PERSON = /^\d{17,20}$/u;                   // a Discord id, as text
@@ -207,6 +210,24 @@ function planMenu(person) {
 }
 
 /**
+ * What this person paid SadGirlComm: the newest calls, packs and photos, and the sum of the last 30 days. Changes nothing.
+ * No call or order ids in it: nobody needs them to read their own bill.
+ * @returns {{ every_s: number, balance: number, month: { call: number, pack: number, fax: number }, rows: object[] }} at = seconds since 1970, newest first
+ */
+function spending(person, { now = Date.now() } = {}) {
+  checkPerson(person);                           // text Discord id only
+  const db = getDb(), since = now - 30 * DAY_MS; // the live economy DB
+  const sum = (table) => db.prepare(`SELECT COALESCE(SUM(amount), 0) AS n FROM ${table} WHERE user_id = ? AND at > ?`).get(person, since).n; // table: only the three names below
+  const rows = [
+    ...db.prepare(`SELECT 'call' AS kind, MIN(at) AS at, SUM(amount) AS amount, COUNT(*) AS steps, SUM(free = 'plan') AS plan, SUM(free = 'admin') AS free
+      FROM comm_steps WHERE user_id = ? GROUP BY call_id ORDER BY 2 DESC LIMIT ?`).all(person, SPENDING_ROWS), // one line for each call, not for each step
+    ...db.prepare("SELECT 'pack' AS kind, at, amount, minutes FROM comm_plan_orders WHERE user_id = ? ORDER BY at DESC LIMIT ?").all(person, SPENDING_ROWS),
+    ...db.prepare("SELECT 'fax' AS kind, at, amount FROM comm_faxes WHERE user_id = ? ORDER BY at DESC LIMIT ?").all(person, SPENDING_ROWS),
+  ].sort((a, b) => b.at - a.at).slice(0, SPENDING_ROWS).map((r) => ({ ...r, at: Math.floor(r.at / 1000) }));
+  return { every_s: STEP_SECONDS, balance: eco.getBalance(person), month: { call: sum('comm_steps'), pack: sum('comm_plan_orders'), fax: sum('comm_faxes') }, rows };
+}
+
+/**
  * Sell ONE pack of minutes, exactly once. The same order id again gives the same answer and takes nothing.
  * @param {{ person: string, orderId: string, minutes: number, price?: number }} order  minutes: one of PLAN_PACKS. orderId: random, new for every purchase.
  *   price: the price the person was shown; when it isn't today's price any more, nothing is sold
@@ -240,6 +261,7 @@ module.exports = {
   PLAN_PACKS, PRICE_PER_PLAN_MINUTE, STEPS_PER_MINUTE, DAY_LIMIT_PLAN_MINUTES, // the plan's facts
   planMenu,                                      // "what does this person have, and what can they buy?"
   buyPlan,                                       // "sell this person one pack of minutes"
+  spending,                                      // "what did this person pay?" (only reads)
   PRICE_PER_FAX, DAY_LIMIT_FAXES,                // the fax's facts
   takeFax,                                       // "take the coins for this one printed photo"
   COMM_USER_ID, COMM_NAME, PRICE_PER_STEP, STEP_SECONDS, DAY_LIMIT_STEPS, // facts the API and the tests need
