@@ -186,6 +186,20 @@ class WorkerManager {
     });
   }
 
+  /**
+   * The same question to every worker of an engine, for lists: tables are spread over the pool, one worker knows only its own.
+   * @returns {Promise<object[]>} the answers; a worker that doesn't answer is left out
+   */
+  async askAll(engineName, cmd, args = {}) {
+    const engine = this.engines.get(engineName);
+    if (!engine) return [];                                  // this game is switched off
+    const ids = new Map();                                   // worker -> a channel id that leads to it (see _routeWorker)
+    const live = engine.pool.filter((w) => w && w.alive);
+    for (let i = 0; ids.size < live.length && i < 1000; i++) ids.set(this._routeWorker(engineName, `list:${i}`), `list:${i}`);
+    const answers = await Promise.allSettled([...ids.values()].map((channelId) => this.sendCommand(engineName, cmd, args, { channelId })));
+    return answers.filter((a) => a.status === 'fulfilled' && a.value).map((a) => a.value);
+  }
+
   _onMessage(engineName, pw, msg) {
     if (!msg || typeof msg !== 'object') return;
 

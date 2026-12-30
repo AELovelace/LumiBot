@@ -165,6 +165,8 @@ function scheduleBettingTimer(channelId) {
     void runRace(channelId);
   }, settings.bettingWindowMs);
   bettingTimers.set(channelId, t);
+  const lobby = lobbies.get(channelId);                      // for `state`: when the race starts
+  if (lobby) lobby.endsAt = Date.now() + settings.bettingWindowMs;
 }
 
 async function runRace(channelId) {
@@ -230,6 +232,9 @@ async function runRace(channelId) {
   lobby.phase = 'racing';
   const positions = [0, 0, 0, 0];
   const underdog = E.getUnderdog(winStats);
+  lobby.positions = positions;                               // for `state`: the same array the race moves
+  lobby.racers = racers;                                     // for `state`: who runs with which bet
+  lobby.result = null;                                       // for `state`: the last race makes room for this one
   const betsLine = racers.map((r) => `${r.username} → Horse ${r.horse} (${r.bet} SGC)`).join('  |  ');
   const initialBody = `🏇 **Race #${lobby.raceNumber}** — And they're off!\n🎫 ${betsLine}\n\`\`\`\n${E.renderTrack(positions, settings.trackWidth)}\n\`\`\``;
   lobby.lastContent = initialBody;
@@ -257,6 +262,11 @@ async function runRace(channelId) {
     const multiplier = isUnderdog ? 2 : 1;
     const winners = racers.filter((r) => r.horse === winner);
     const losers = racers.filter((r) => r.horse !== winner);
+
+    lobby.result = {                                         // for `state`: shown while people bet on the next race
+      race: lobby.raceNumber - 1, winner, underdog: isUnderdog, pool: totalPool,
+      racers: racers.map((r) => ({ userId: r.userId, name: r.username, horse: r.horse, bet: r.bet, won: r.horse === winner ? Math.floor((totalPool * multiplier) / winners.length) : 0 })),
+    };
 
     const lines = [
       `🏆 **Horse ${winner} wins!** ${isUnderdog ? '*(2× underdog bonus!)*' : ''}`,
@@ -457,6 +467,27 @@ registerCommand('touch', async ({ channelId, userId } = {}) => {
   if (!player) return { ok: false, reason: 'not_in_lobby' };
   markWebPresence(player);
   return { ok: true };
+});
+
+/** A race as data instead of text, for the BBS (src/bbs/casino.js). Changes nothing, except that a seated viewer counts as here. */
+registerCommand('state', async ({ channelId, userId } = {}) => {
+  await ensureWinStats();
+  const lobby = lobbies.get(channelId);
+  if (!lobby) return null;                                   // nobody bets here right now
+  markWebPresence(lobby.players.get(userId));                // ignores people who only watch
+  const mine = ({ userId: id, ...rest }) => ({ ...rest, you: id === userId }); // "is it me?" instead of a Discord id
+  return {
+    phase: lobby.phase,                                      // betting | funding | racing
+    ends: lobby.phase === 'betting' ? Math.max(0, (lobby.endsAt || 0) - Date.now()) : 0,
+    race: lobby.raceNumber,
+    track: settings.trackWidth,
+    positions: lobby.positions || [0, 0, 0, 0],
+    stats: winStats,
+    underdog: E.getUnderdog(winStats),
+    racers: lobby.phase === 'racing' ? (lobby.racers || []).map((r) => mine({ userId: r.userId, name: r.username, horse: r.horse, bet: r.bet })) : [],
+    result: lobby.result ? { ...lobby.result, racers: lobby.result.racers.map(mine) } : null,
+    players: [...lobby.players.values()].map((p) => ({ name: p.username, you: p.userId === userId, horse: p.horse, bet: p.bet })),
+  };
 });
 
 registerCommand('getLobby', async ({ channelId } = {}) => {

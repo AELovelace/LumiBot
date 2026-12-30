@@ -30,10 +30,21 @@ function _requirePositiveInt(name, value) {
   }
 }
 
+/**
+ * Discord id -> the name somebody uses at the tables from the BBS (src/bbs/casino.js fills this in).
+ * ensureAccount() renames the account to whatever name it gets, so without this a chat name from the BBS would replace the Discord name on the leaderboard.
+ */
+const tableNames = new Map();
+
+/** The name for the account: '' (= leave it as it is) when it's only the name from the BBS. */
+function _accountName(userId, username) {
+  return typeof username !== 'string' || tableNames.get(userId) === username ? '' : username;
+}
+
 const HANDLERS = Object.freeze({
   ensureAccount: ({ userId, username }) => {
     _requireUserId(userId);
-    store.ensureAccount(userId, typeof username === 'string' ? username : '');
+    store.ensureAccount(userId, _accountName(userId, username));
     return true;
   },
 
@@ -47,7 +58,7 @@ const HANDLERS = Object.freeze({
     _requirePositiveInt('amount', amount);
     return store.placeCasinoBet(
       userId,
-      typeof username === 'string' ? username : '',
+      _accountName(userId, username),
       amount,
       typeof gameType === 'string' && gameType ? gameType : 'casino',
     );
@@ -69,7 +80,7 @@ const HANDLERS = Object.freeze({
     _requirePositiveInt('amount', amount);
     return store.placePachinkoBet(
       userId,
-      typeof username === 'string' ? username : '',
+      _accountName(userId, username),
       amount,
     );
   },
@@ -108,4 +119,4 @@ function handleDbRequest(op, args) {
 
 const ALLOWED_OPS = Object.freeze(Object.keys(HANDLERS));
 
-module.exports = { handleDbRequest, ALLOWED_OPS };
+module.exports = { handleDbRequest, ALLOWED_OPS, tableNames };

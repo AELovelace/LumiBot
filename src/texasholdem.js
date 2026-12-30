@@ -28,6 +28,7 @@ const {
   payCasinoPayout,
 } = require('./sadgirlEconomyStore');
 const { getSetting } = require('./panelSettings');
+const { shouldCall, raiseRoom, cpuLimitMessage } = require('./workers/engines/holdem/cpu'); // the same rules as at the shared tables
 
 const SUITS = ['S', 'H', 'D', 'C'];
 const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
@@ -105,6 +106,7 @@ function createDeck() {
 
 function drawCard(table) {
   if (!table.deck || table.deck.length === 0) {
+    table.raisedInHand = 0; // all raises of this hand together, for the limit against Lumi CPU
     table.deck = createDeck();
   }
   return table.deck.pop();
@@ -603,7 +605,11 @@ async function scheduleTurn(table) {
       }
 
       const cpuCallAmount = Math.max(0, (table.currentRoundBet || 0) - (cpu.roundBet || 0));
-      if (cpuCallAmount > 0) {
+      if (!shouldCall({ holeCards: cpu.holeCards, community: table.community, pot: table.pot, toCall: cpuCallAmount })) { // weak hand, too dear
+        cpu.status = 'folded';
+        table.notice = `*${cpu.username} folded.*`;
+        logger.info(`Holdem: CPU folded to ${cpuCallAmount} in channel ${table.channelId}`);
+      } else if (cpuCallAmount > 0) {
         cpu.roundBet += cpuCallAmount;
         table.pot += cpuCallAmount;
         table.notice = `*${cpu.username} called ${cpuCallAmount.toLocaleString()} SGC.*`;
@@ -769,6 +775,7 @@ async function startHand(table) {
     return;
   }
 
+  table.raisedInHand = 0; // all raises of this hand together, for the limit against Lumi CPU
   table.deck = createDeck();
   table.community = [];
   table.pot = 0;
@@ -1044,6 +1051,12 @@ async function handleRaise(btn, table, amount) {
     return;
   }
 
+  const room = raiseRoom(table); // against Lumi CPU (the casino's coins) raises are limited
+  if (amount > room) {
+    await btn.reply({ content: cpuLimitMessage(room), ephemeral: true }).catch(() => {});
+    return;
+  }
+
   // Total the player must pay: call the current bet + the raise on top
   const callGap = Math.max(0, (table.currentRoundBet || 0) - (player.roundBet || 0));
   const totalCost = callGap + amount;
@@ -1062,6 +1075,7 @@ async function handleRaise(btn, table, amount) {
   }
 
   player.roundBet += totalCost;
+  table.raisedInHand = (table.raisedInHand || 0) + amount;
   table.pot += totalCost;
   table.currentRoundBet = player.roundBet;
 
@@ -1278,6 +1292,12 @@ async function handleRaiseCommand(interaction) {
     return;
   }
 
+  const room = raiseRoom(table); // against Lumi CPU (the casino's coins) raises are limited
+  if (amount > room) {
+    await interaction.reply({ content: cpuLimitMessage(room), ephemeral: true });
+    return;
+  }
+
   const callGap = Math.max(0, (table.currentRoundBet || 0) - (player.roundBet || 0));
   const totalCost = callGap + amount;
 
@@ -1295,6 +1315,7 @@ async function handleRaiseCommand(interaction) {
   }
 
   player.roundBet += totalCost;
+  table.raisedInHand = (table.raisedInHand || 0) + amount;
   table.pot += totalCost;
   table.currentRoundBet = player.roundBet;
 

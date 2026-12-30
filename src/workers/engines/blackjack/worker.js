@@ -49,6 +49,8 @@ function startIdleTimer(channelId) {
     void onIdle(channelId);
   }, settings.idleTimeoutMs);
   idleTimers.set(channelId, t);
+  const table = tables.get(channelId);                       // for `state`: when everybody still thinking has to stand
+  if (table) table.endsAt = Date.now() + settings.idleTimeoutMs;
 }
 
 function clearBetweenHandsTimer(channelId) {
@@ -89,6 +91,8 @@ function startBetweenHandsTimer(channelId) {
     void dealNewHand(channelId);
   }, settings.betweenHandsMs);
   betweenHandsTimers.set(channelId, t);
+  const table = tables.get(channelId);                       // for `state`: when the next hand is dealt
+  if (table) table.endsAt = Date.now() + settings.betweenHandsMs;
 }
 
 // ---------------------------------------------------------------------------
@@ -515,6 +519,27 @@ registerCommand('getTable', async ({ channelId } = {}) => {
   if (!table) return { ok: false, exists: false };
   const mode = table.resolving ? 'finalresults' : 'play';
   return { ok: true, exists: true, ...buildRender(table, mode) };
+});
+
+/**
+ * A table as data instead of text, for the BBS (src/bbs/casino.js). Changes nothing, except that a seated viewer counts as here.
+ * The dealer's second card stays hidden while the hand is played, and other people's Discord ids are never told.
+ */
+registerCommand('state', async ({ channelId, userId } = {}) => {
+  const table = tables.get(channelId);
+  if (!table) return null;                                   // nobody plays here right now
+  markWebPresence(table.players.get(userId));                // ignores people who only watch
+  const open = Boolean(table.resolving);                     // the hand is over: all cards face up
+  return {
+    phase: open ? 'results' : 'play',
+    ends: Math.max(0, (table.endsAt || 0) - Date.now()),     // ms left on the clock
+    max: settings.maxPlayers,
+    dealer: { cards: open ? table.dealerHand : table.dealerHand.slice(0, 1), hidden: !open, value: open ? E.handValue(table.dealerHand) : null },
+    players: [...table.players.values()].map((p) => ({
+      name: p.username, you: p.userId === userId, cards: p.hand, value: E.handValue(p.hand),
+      status: p.status, result: p.result, bet: p.bet, nextBet: p.nextBet, canSurrender: E.canPlayerSurrender(p),
+    })),
+  };
 });
 
 registerCommand('listTables', async () => ({

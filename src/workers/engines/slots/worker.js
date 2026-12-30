@@ -327,6 +327,7 @@ async function runSpin(channelId, userId, player, wager) {
     player.statusText = `Lost ${wager.toLocaleString()} • Bal ${newBal.toLocaleString()}`; // the amount actually lost
     lobby.lastEvent = `${player.username}: -${wager.toLocaleString()} SGC, bal ${newBal.toLocaleString()}.`; // footer shows the real loss
   }
+  player.last = { bet: wager, points: totalPoints, payout }; // for `state`: what the grid on show was worth
   player.spinning = false; // spin finished: unlock the player for the next bet/spin
   player.activeWager = null; // nothing is riding any more
 
@@ -363,6 +364,23 @@ registerCommand('getLobby', async ({ channelId } = {}) => {
   const lobby = lobbies.get(channelId);
   if (!lobby) return { ok: false, exists: false };
   return { ok: true, exists: true, ...buildLobbyPayload(lobby) };
+});
+
+/** The slot bank as data instead of an embed, for the BBS (src/bbs/casino.js). Changes nothing. */
+registerCommand('state', async ({ channelId, userId } = {}) => {
+  const lobby = lobbies.get(channelId);
+  if (!lobby) return null;                                   // nobody plays here right now
+  return {
+    phase: 'open',
+    max: settings.maxPlayers,
+    bets: E.BET_OPTIONS,
+    players: [...lobby.players.values()].map((p) => ({
+      name: p.username, you: p.userId === userId, bet: p.bet, spinning: p.spinning,
+      grid: p.grid.map((row) => row.map((symbol) => E.SYMBOLS.indexOf(symbol))), // numbers: 0 lemon, 1 cherry, 2 star, 3 gem, 4 seven, 5 bell
+      last: p.spinning ? null : p.last || null,              // null before the first spin: the first grid is only for show
+      lines: p.spinning || !p.last ? [] : E.PAYLINES.map((line, i) => (E.evaluatePayline(line.positions.map(([r, c]) => p.grid[r][c])) ? i : -1)).filter((i) => i >= 0), // which of the 5 lines won
+    })),
+  };
 });
 
 registerCommand('listLobbies', async () => ({

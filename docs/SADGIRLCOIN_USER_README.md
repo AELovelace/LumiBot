@@ -307,6 +307,14 @@ Adopt, trade, gift, and collect Touhou characters. Every Touhou is a unique coll
 - `!touhou buy Marisa`
 - `/lumi-touhou info Reimu`
 
+## Casino on the BBS
+
+Slots, blackjack, Texas Hold'em, horse racing and pachinko can also be played on the SadGirlComm Subscriber Forums (<https://sadgirlsclub.wtf/bbs/>, menu Games > Momiji Casino).
+
+- Subscribers with a linked Discord account play, with the same SadGirlCoins. Guests can watch.
+- The tables are the same ones as on the Lumi Games website, so both sit together. Tables in Discord channels are separate.
+- If your line drops, your seat is free again after about half a minute. A blackjack hand stands by itself; at hold'em the table goes on by its own rules, and your ante stays in the pot.
+
 ## Pachinko
 
 Pachinko is a quick single-command casino game. Pick a peg from `1` to `10`, place a bet, and watch the ball fall.
@@ -463,6 +471,8 @@ Texas Hold'em is a multiplayer poker table with ante + betting rounds, community
 
 - Lumi CPU auto-seats only when exactly one human is at the table.
 - If Lumi CPU wins, the pot stays with the casino instead of paying out to a human account.
+- Lumi CPU looks at its own cards and the open ones, and folds a weak hand when you raise.
+- Against Lumi CPU, all your raises in one hand together can be at most `10` SGC, and at most twice the ante at a cheaper table. Between people there is no limit.
 
 ### Examples
 

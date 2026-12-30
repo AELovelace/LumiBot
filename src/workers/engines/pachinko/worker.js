@@ -136,3 +136,109 @@ async function runAnimation(ctx) {
     activeChannels.delete(channelId);
   }
 }
+
+// ---------------------------------------------------------------------------
+// One machine for several people (the BBS, src/bbs/casino.js). `drop` above stays as it is: one ball per channel.
+// Here everybody at the machine has one ball of their own in the air at a time, and all see all balls fall. Same path, same payouts.
+// ---------------------------------------------------------------------------
+
+const machines = new Map();                                  // channelId -> { players: userId -> { name, spot }, balls: [], log: [] }
+const MACHINE_SEATS = 6;                                     // people at one machine
+const MACHINE_LOG = 8;                                       // last results that stay on show
+const LANDED_MS = 3_000;                                     // how long a ball that has landed stays on show
+
+/** The machine of a channel; makes it when somebody sits down. */
+function machineAt(channelId) {
+  if (!machines.has(channelId)) machines.set(channelId, { players: new Map(), balls: [], log: [] });
+  return machines.get(channelId);
+}
+
+/** Forget a machine nobody sits at any more, once its last ball has been paid. */
+function tidyMachine(channelId) {
+  const m = machines.get(channelId);
+  if (m && m.players.size === 0 && !m.balls.some((b) => !b.done)) machines.delete(channelId);
+}
+
+registerCommand('join', async ({ channelId, userId, username } = {}) => {
+  if (typeof channelId !== 'string' || typeof userId !== 'string') return { ok: false, reason: 'bad_args' };
+  const m = machineAt(channelId);
+  if (m.players.has(userId)) return { ok: false, reason: 'already_joined' };
+  if (m.players.size >= MACHINE_SEATS) return { ok: false, reason: 'full', max: MACHINE_SEATS };
+  const taken = [...m.players.values()].map((p) => p.spot);  // every seat has a number: its ball's colour on the screen
+  m.players.set(userId, { name: username, spot: [0, 1, 2, 3, 4, 5].find((n) => !taken.includes(n)) });
+  return { ok: true };
+});
+
+registerCommand('leave', async ({ channelId, userId } = {}) => {
+  const m = machines.get(channelId);
+  if (!m || !m.players.delete(userId)) return { ok: false, reason: 'not_seated' };
+  tidyMachine(channelId);                                    // a ball still in the air is paid all the same
+  return { ok: true };
+});
+
+registerCommand('machineDrop', async ({ channelId, userId, peg, bet } = {}) => {
+  const m = machines.get(channelId);
+  const player = m && m.players.get(userId);
+  if (!player) return { ok: false, reason: 'not_seated' };
+  if (!Number.isInteger(peg) || peg < 1 || peg > settings.gridWidth) return { ok: false, reason: 'bad_peg' };
+  if (!Number.isSafeInteger(bet) || bet <= 0) return { ok: false, reason: 'bad_bet' };
+  if (player.busy) return { ok: false, reason: 'busy' };     // one ball at a time
+  player.busy = true;                                        // claimed BEFORE any await, so a double press can't bet twice
+  let placed;                                                // debit result
+  try {
+    await dbCall('ensureAccount', { userId, username: player.name });
+    const balance = await dbCall('getBalance', { userId });
+    if (balance < bet) { player.busy = false; return { ok: false, reason: 'insufficient', balance, bet }; }
+    placed = await dbCall('placePachinkoBet', { userId, username: player.name, amount: bet });
+  } catch (err) {
+    player.busy = false;                                     // not stuck forever after a database error
+    throw err;
+  }
+  if (!placed || !placed.success) { player.busy = false; return { ok: false, reason: 'bet_failed', error: placed && placed.error }; }
+
+  const path = E.simulateDrop(settings);                     // decided now, shown row by row
+  const landed = path[path.length - 1] + 1;                  // peg numbers start at 1
+  const payout = Math.floor(bet * E.getMultiplier(peg, landed)); // the same table as `drop`
+  const ball = { userId, name: player.name, spot: player.spot, peg, bet, path, landed, payout, startedAt: Date.now(), done: false };
+  machineAt(channelId).balls.push(ball);
+  setTimeout(() => { void settleBall(channelId, ball, player); }, settings.rowDelayMs * settings.gridRows);
+  return { ok: true };
+});
+
+/** The ball has landed: pay, write it down, free the player. */
+async function settleBall(channelId, ball, player) {
+  if (ball.payout > 0) {
+    try {
+      await dbCall('payPachinkoPayout', { userId: ball.userId, amount: ball.payout });
+    } catch (err) {
+      emitEvent('payoutFailed', { channelId, userId: ball.userId, amount: ball.payout, error: err && err.message }); // same alarm as the other games
+    }
+  }
+  ball.done = true;
+  player.busy = false;                                       // the next ball may go
+  const m = machineAt(channelId);
+  m.log.unshift(ball);
+  m.log.length = Math.min(m.log.length, MACHINE_LOG);        // only the newest
+  setTimeout(() => {                                         // it lies there for a moment
+    m.balls = m.balls.filter((b) => b !== ball);
+    tidyMachine(channelId);
+  }, LANDED_MS);
+  tidyMachine(channelId);
+}
+
+/** The machine as data. A ball's way is told only as far as it has fallen. */
+registerCommand('state', async ({ channelId, userId } = {}) => {
+  const m = machines.get(channelId);
+  if (!m) return null;                                       // nobody plays here right now
+  return {
+    phase: 'open', max: MACHINE_SEATS, pegs: settings.gridWidth, rows: settings.gridRows,
+    players: [...m.players].map(([id, p]) => ({ name: p.name, spot: p.spot, you: id === userId, busy: Boolean(p.busy) })),
+    balls: m.balls.map((b) => {
+      const row = Math.min(settings.gridRows - 1, Math.floor((Date.now() - b.startedAt) / settings.rowDelayMs)); // how far down it is
+      return { name: b.name, spot: b.spot, you: b.userId === userId, peg: b.peg, bet: b.bet, row, at: b.path[row] + 1, done: b.done };
+    }),
+    log: m.log.map((b) => ({ name: b.name, spot: b.spot, you: b.userId === userId, peg: b.peg, bet: b.bet, landed: b.landed, payout: b.payout })),
+  };
+});
+
+registerCommand('listTables', async () => ({ ok: true, tables: [...machines].map(([channelId, m]) => ({ channelId, playerCount: m.players.size })) }));

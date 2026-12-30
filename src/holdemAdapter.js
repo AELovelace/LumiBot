@@ -7,6 +7,7 @@
  * gameWorkersEnabled and gameWorkersHoldem are true.
  */
 
+const { cpuLimitMessage } = require('./workers/engines/holdem/cpu'); // the words for "no more raising against Lumi CPU"
 const {
   ActionRowBuilder,
   ButtonBuilder,
@@ -211,6 +212,8 @@ function raiseFailureMessage(res, fallbackAmount) {
       return 'Raise amount must be at least **1 SGC**.';
     case 'insufficient':
       return `You need **${(res.need ?? 0).toLocaleString()} SGC** to raise (${res.callGap > 0 ? `${res.callGap.toLocaleString()} to call + ` : ''}${(res.raise ?? fallbackAmount).toLocaleString()} raise) but only have **${(res.balance ?? 0).toLocaleString()} SGC**.`;
+    case 'cpu_limit':
+      return cpuLimitMessage(res.room);
     case 'raise_failed':
       return 'Raise failed (insufficient funds).';
     default:

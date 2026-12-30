@@ -198,6 +198,7 @@ module.exports = {
   renderCompactGrid,
   isAllowedBet,
   normalizeBet,
+  evaluatePayline,
   evaluateGrid,
   buildPayoutSummary,
   createPlayer,

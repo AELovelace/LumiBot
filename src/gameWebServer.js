@@ -1,5 +1,6 @@
 'use strict';
 
+const { cpuLimitMessage } = require('./workers/engines/holdem/cpu');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -17,6 +18,7 @@ const {
   TOUHOU_MGMT_USER_ID,
 } = require('./sadgirlEconomyStore');
 const { manager } = require('./workers/workerManager');
+const { handleBbsRequest } = require('./bbs/door');
 const {
   DISPENSE_PRICE,
   CASE_LIMIT,
@@ -2457,6 +2459,7 @@ async function handleRequest(req, res) {
   const pathname = routePath(parsedUrl.pathname);
   const method = (req.method || 'GET').toUpperCase();
   if (pathname === null) return sendError(res, 404, 'not_found', 'Unknown route');
+  if (pathname.startsWith('/bbs/')) return handleBbsRequest(req, res, pathname.slice(5), { readJsonBody, sendJson, sendError }); // the Subscriber Forums (src/bbs/door.js), with a key instead of a session
   if (checkIdInPath(pathname) === false) return sendError(res, 404, 'not_found', 'Unknown lobby or battle id');   // id isn't one we could have made: stop here
 
   if (pathname === '/auth/discord/login' && method === 'GET') {
@@ -2970,7 +2973,7 @@ async function handleRequest(req, res) {
     const session = requireMemberSession(req, res, { api: true });
     if (!session) return;
     try {
-      const result = await manager.sendCommand('blackjack', 'listTables', {}, { channelId: 'games:web:blackjack:lobby-directory' });
+      const result = { tables: (await manager.askAll('blackjack', 'listTables')).flatMap((r) => r.tables) }; // tables are spread over the workers: ask them all
       sendJson(res, 200, { ok: true, lobbies: serializeBlackjackLobbyList(result) });
     } catch (error) {
       sendError(res, 503, 'blackjack_unavailable', error.message);
@@ -3091,7 +3094,7 @@ async function handleRequest(req, res) {
     const session = requireMemberSession(req, res, { api: true });
     if (!session) return;
     try {
-      const result = await manager.sendCommand('holdem', 'listTables', {}, { channelId: 'games:web:holdem:lobby-directory' });
+      const result = { tables: (await manager.askAll('holdem', 'listTables')).flatMap((r) => r.tables) }; // tables are spread over the workers: ask them all
       sendJson(res, 200, { ok: true, lobbies: serializeTextTables(result, 'holdem') });
     } catch (error) {
       sendError(res, 503, 'holdem_unavailable', error.message);
@@ -3239,7 +3242,7 @@ async function handleRequest(req, res) {
     const channelId = getWebHoldemChannelId(lobbyId);
     try {
       const result = await manager.sendCommand('holdem', 'raise', { channelId, userId: session.discordId, username: session.username, amount }, { channelId });
-      if (!result.ok) return sendError(res, 400, result.reason || 'raise_failed', 'Could not raise in hold\'em');
+      if (!result.ok) return sendError(res, 400, result.reason || 'raise_failed', result.reason === 'cpu_limit' ? cpuLimitMessage(result.room) : 'Could not raise in hold\'em');
       const snapshot = await manager.sendCommand('holdem', 'getTable', { channelId }, { channelId });
       sendJson(res, 200, { ok: true, message: `Raised by ${amount} SGC.`, state: snapshot && snapshot.ok ? { content: snapshot.content || '' } : null });
     } catch (error) {
@@ -3252,7 +3255,7 @@ async function handleRequest(req, res) {
     const session = requireMemberSession(req, res, { api: true });
     if (!session) return;
     try {
-      const result = await manager.sendCommand('horseracing', 'listLobbies', {}, { channelId: 'games:web:horseracing:lobby-directory' });
+      const result = { lobbies: (await manager.askAll('horseracing', 'listLobbies')).flatMap((r) => r.lobbies) }; // tables are spread over the workers: ask them all
       sendJson(res, 200, { ok: true, lobbies: serializeTextLobbies(result, 'horseracing') });
     } catch (error) {
       sendError(res, 503, 'horseracing_unavailable', error.message);
@@ -3432,7 +3435,7 @@ async function handleRequest(req, res) {
     const session = requireMemberSession(req, res, { api: true });
     if (!session) return;
     try {
-      const result = await manager.sendCommand('slots', 'listLobbies', {}, { channelId: 'games:web:slots:lobby-directory' });
+      const result = { lobbies: (await manager.askAll('slots', 'listLobbies')).flatMap((r) => r.lobbies) }; // tables are spread over the workers: ask them all
       sendJson(res, 200, { ok: true, lobbies: serializeSlotsLobbyList(result) });
     } catch (error) {
       sendError(res, 503, 'slots_unavailable', error.message);

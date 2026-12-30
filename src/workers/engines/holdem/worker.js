@@ -17,6 +17,7 @@
 
 const { registerCommand, emitEvent, dbCall } = require('../../runtime');
 const E = require('./engine');
+const { shouldCall, raiseRoom } = require('./cpu'); // how Lumi CPU answers a raise, and how much may be raised against it
 
 let settings = { ...E.DEFAULTS };
 
@@ -188,7 +189,10 @@ async function scheduleTurn(table) {
       const cpu = table.players.get(E.CPU_USER_ID);
       if (!cpu || !cpu.inHand || cpu.status !== 'active' || !cpu.needsAction) return;
       const callAmt = Math.max(0, (table.currentRoundBet || 0) - (cpu.roundBet || 0));
-      if (callAmt > 0) {
+      if (!shouldCall({ holeCards: cpu.holeCards, community: table.community, pot: table.pot, toCall: callAmt })) { // weak hand, too dear: it folds
+        cpu.status = 'folded';
+        table.notice = `*${cpu.username} folded.*`;
+      } else if (callAmt > 0) {
         cpu.roundBet += callAmt;
         table.pot += callAmt;
         table.notice = `*${cpu.username} called ${callAmt.toLocaleString()} SGC.*`;
@@ -201,6 +205,7 @@ async function scheduleTurn(table) {
     }, settings.cpuActionDelayMs);
     t.unref?.();
     turnTimers.set(table.channelId, t);
+    table.endsAt = Date.now() + settings.cpuActionDelayMs;   // for `state`
     return;
   }
 
@@ -222,6 +227,7 @@ async function scheduleTurn(table) {
   }, settings.actionTimeoutMs);
   t.unref?.();
   turnTimers.set(table.channelId, t);
+  table.endsAt = Date.now() + settings.actionTimeoutMs;      // for `state`: when this player's time is up
 }
 
 async function startDecisionRound(table, phase) {
@@ -235,6 +241,7 @@ async function prepareWaitingState(table, notice = null) {
   clearTurnTimer(table.channelId);
   clearNextHandTimer(table.channelId);
   table.phase = 'waiting';
+  table.result = null;                                       // for `state`
   table.currentPlayerId = null;
   table.community = [];
   table.deck = [];
@@ -283,6 +290,7 @@ async function scheduleNextHand(table, notice = null, { keepCurrentMessage = fal
   }, settings.betweenHandsMs);
   t.unref?.();
   nextHandTimers.set(table.channelId, t);
+  table.endsAt = Date.now() + settings.betweenHandsMs;       // for `state`: when the next hand starts
 }
 
 async function startHand(table) {
@@ -347,6 +355,8 @@ async function startHandInner(table) {
   table.deck = E.createDeck();
   table.community = [];
   table.pot = 0;
+  table.raisedInHand = 0;                                    // all raises of this hand together, for the limit against Lumi CPU
+  table.result = null;                                       // for `state`: the last hand's result makes room for a new hand
   table.currentRoundBet = 0;
   table.notice = kickedNames.length ? `*${kickedNames.join(', ')} removed (insufficient balance).*` : null;
 
@@ -436,6 +446,7 @@ async function resolveLoneWinner(table, winner, reason = '') {
   for (const p of E.getPlayersInHand(table)) {
     if (p.userId === winner.userId) p.bestHand = { label: `Winner by default (+${payout.toLocaleString()} SGC)` };
   }
+  table.result = { open: false, hand: '', reason: reason || 'default', pot: payout, winners: [{ userId: winner.userId, name: winner.username, amount: payout }] }; // for `state`: nobody has to show cards
   const footer = E.isCpuPlayer(winner)
     ? `**Winner:** ${winner.username} by ${reason || 'default'}\nHouse keeps the pot: **${payout.toLocaleString()} SGC**`
     : `**Winner:** ${E.formatPlayerRef(winner)} by ${reason || 'default'}\nPayout: **${payout.toLocaleString()} SGC**`;
@@ -466,9 +477,11 @@ async function resolveShowdown(table) {
   const baseShare = Math.floor(table.pot / winners.length);
   let remainder = table.pot % winners.length;
   const payoutLines = [];
+  table.result = { open: true, hand: (bestEval && bestEval.label) || '', reason: '', pot: table.pot, winners: [] }; // for `state`: a showdown, cards on the table
   for (const w of winners) {
     const payout = baseShare + (remainder > 0 ? 1 : 0);
     if (remainder > 0) remainder -= 1;
+    table.result.winners.push({ userId: w.userId, name: w.username, amount: payout });
     if (!E.isCpuPlayer(w) && payout > 0) {
       try { await dbCall('payCasinoPayout', { userId: w.userId, amount: payout, gameType: 'holdem' }); }
       catch (err) {
@@ -713,6 +726,8 @@ registerCommand('raise', async ({ channelId, userId, username, amount } = {}) =>
   }
   if (!Number.isInteger(amount) || amount < 1) return { ok: false, reason: 'bad_amount' };
   if (table.actionBusy) return { ok: false, reason: 'busy' }; // audit #18: another action on this table is mid-await (e.g. double click)
+  const room = raiseRoom(table); // against Lumi CPU (the casino's coins) raises are limited, between people they aren't
+  if (amount > room) return { ok: false, reason: 'cpu_limit', room };
   const callGap = Math.max(0, (table.currentRoundBet || 0) - (player.roundBet || 0));
   const totalCost = callGap + amount;
   const turn = snapshotTurn(table, player); // remember exactly whose turn/what bet this is, before awaiting
@@ -732,6 +747,7 @@ registerCommand('raise', async ({ channelId, userId, username, amount } = {}) =>
     table.actionBusy = false; // always unlock, even on early returns or DB errors
   }
   player.roundBet += totalCost;
+  table.raisedInHand = (table.raisedInHand || 0) + amount;
   table.pot += totalCost;
   table.currentRoundBet = player.roundBet;
   for (const p of E.getActivePlayers(table)) {
@@ -780,6 +796,36 @@ registerCommand('getTable', async ({ channelId } = {}) => {
     phase: table.phase,
     content: E.buildTableContent(table),
     buttonState: E.buttonState(table),
+  };
+});
+
+/**
+ * A table as data instead of text, for the BBS (src/bbs/casino.js). Changes nothing, except that a seated viewer counts as here.
+ * Hole cards are told only to the one who holds them, and to everybody after a showdown by those who stayed in.
+ */
+registerCommand('state', async ({ channelId, userId } = {}) => {
+  const table = tables.get(channelId);
+  if (!table) return null;                                   // nobody plays here right now
+  markWebPresence(table.players.get(userId));                // ignores people who only watch
+  const over = !E.isHandActive(table);                       // between two hands
+  const result = over ? table.result : null;                 // who won the last one
+  const player = table.players.get(userId);
+  return {
+    phase: over && result ? 'results' : table.phase,
+    ends: Math.max(0, (table.endsAt || 0) - Date.now()),     // ms left on the clock
+    max: settings.maxPlayers,
+    pot: result ? result.pot : table.pot,
+    board: table.community,
+    call: player && player.inHand && !over ? Math.max(0, (table.currentRoundBet || 0) - (player.roundBet || 0)) : 0, // what the viewer has to add to stay in
+    notice: String(table.notice || '').replace(/\*/gu, ''),   // without Discord's stars
+    result: result ? { open: result.open, hand: result.hand, reason: result.reason, winners: result.winners.map((w) => ({ name: w.name, amount: w.amount, you: w.userId === userId })) } : null,
+    players: E.getSeatedPlayers(table).map((p) => {
+      const shown = p.inHand && (p.userId === userId || (result && result.open && p.status === 'active')); // whose cards the viewer may see
+      return {
+        name: p.username, you: p.userId === userId, cpu: Boolean(p.isCpu), inHand: p.inHand, status: p.status, bet: p.bet, nextBet: p.nextBet, roundBet: p.roundBet || 0,
+        turn: !over && table.currentPlayerId === p.userId, cards: shown ? p.holeCards : null, hand: result && result.open && p.bestHand ? p.bestHand.label : '',
+      };
+    }),
   };
 });
 

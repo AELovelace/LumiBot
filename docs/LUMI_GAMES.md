@@ -236,3 +236,11 @@ first deploy**.
 `lumi_<game>_<kind>` for every spend and prize (e.g. `lumi_pet_snacks`, `lumi_prism_win`), `lumi_<game>_refund`,
 `lumi_sweep`, `lumi_overflow`, `lumi_owed_paid`, `lumi_emergency_draw`, `lumi_seed`, `lumi_admin_move`,
 `lumi_share_buy`, `lumi_share_sell`, `lumi_dividend`.
+
+## The BBS's door to the casino (`src/bbs`)
+
+- `door.js`: `POST /games/bbs/<area>` with `Authorization: Bearer <BBS_DOOR_KEY>`. No key set, or a wrong one: 404. New areas go into `AREAS`.
+- `casino.js`: what the BBS may ask (`lobby`, `look`, `act`) and what it hears back. It names a person, a table and a move, never a payout; bets and payouts stay in the workers and go through `placeCasinoBet` / `payCasinoPayout`.
+- The tables live in the same workers as the website's, so both play together. The workers' `state` commands only read, and never give away Discord ids, hidden cards or the dealer's second card.
+- `sweep()` frees the seats of callers who weren't heard from for 25 seconds.
+- Tests: `node --test tests/lumi/bbs_casino.test.mjs`. A pretend casino to try the BBS against, with no real coins: `BBS_DOOR_KEY=<32 or more> node tests/lumi/bbs_casino_server.mjs PORT [person coins ...]`.
