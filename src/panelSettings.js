@@ -90,13 +90,13 @@ const SCHEMA = {
 
   // ── Slots ────────────────────────────────────────────────────────────────
   'slots.maxPlayers':           { default: 3,   type: 'number', label: 'Max Players',              desc: 'Maximum players per slot machine lobby',        category: 'Slots' },
-  'slots.spinFrames':           { default: 6,   type: 'number', label: 'Spin Animation Frames',    desc: 'Number of animation frames during a spin',      category: 'Slots' },
-  'slots.spinFrameMs':          { default: 400, type: 'number', label: 'Frame Duration (ms)',       desc: 'Milliseconds between animation frames',         category: 'Slots' },
+  'slots.spinFrames':           { default: 9,   type: 'number', label: 'Spin Animation Frames',    desc: 'Number of animation frames during a spin',      category: 'Slots' },
+  'slots.spinFrameMs':          { default: 600, type: 'number', label: 'Frame Duration (ms)',       desc: 'Milliseconds between animation frames',         category: 'Slots' },
   'slots.defaultBet':           { default: 1,   type: 'number', label: 'Default Bet',              desc: 'Starting bet amount (SGC)',                      category: 'Slots' },
 
   // ── Pachinko ─────────────────────────────────────────────────────────────
   'pachinko.gridWidth': { default: 10,  type: 'number', label: 'Grid Width',      desc: 'Number of peg positions',             category: 'Pachinko' },
-  'pachinko.gridRows':  { default: 9,   type: 'number', label: 'Grid Rows',       desc: 'Number of rows the ball falls through', category: 'Pachinko' },
+  'pachinko.gridRows':  { default: 18,  type: 'number', label: 'Grid Rows',       desc: 'Number of rows the ball falls through', category: 'Pachinko' },
   'pachinko.rowDelay':  { default: 500, type: 'number', label: 'Row Delay (ms)',   desc: 'Milliseconds between animated rows',   category: 'Pachinko' },
 
   // ── Blackjack ────────────────────────────────────────────────────────────
@@ -104,13 +104,13 @@ const SCHEMA = {
   'blackjack.handsBeforeShuffle': { default: 12,    type: 'number', label: 'Hands Before Shuffle',  desc: 'Hands played before reshuffling the shoe',   category: 'Blackjack' },
   'blackjack.maxPlayers':         { default: 3,     type: 'number', label: 'Max Players',           desc: 'Maximum players per blackjack table',        category: 'Blackjack' },
   'blackjack.idleTimeoutMs':      { default: 60000, type: 'number', label: 'Idle Timeout (ms)',     desc: 'Auto-stand after this much inactivity',      category: 'Blackjack' },
-  'blackjack.betweenHandsMs':     { default: 6000,  type: 'number', label: 'Between Hands (ms)',    desc: 'Pause between hands (ms)',                   category: 'Blackjack' },
+  'blackjack.betweenHandsMs':     { default: 12000, type: 'number', label: 'Between Hands (ms)',    desc: 'Pause between hands (ms)',                   category: 'Blackjack' },
 
   // ── Texas Hold'em ────────────────────────────────────────────────────────
   'holdem.maxPlayers':       { default: 6,    type: 'number', label: 'Max Players',          desc: 'Maximum players per Hold\'em table',       category: "Texas Hold'em" },
   'holdem.actionTimeoutMs':  { default: 45000, type: 'number', label: 'Action Timeout (ms)',  desc: 'Time allowed for each player action',      category: "Texas Hold'em" },
   'holdem.cpuActionDelayMs': { default: 1500, type: 'number', label: 'CPU Action Delay (ms)', desc: 'Delay before Lumi CPU player acts',        category: "Texas Hold'em" },
-  'holdem.betweenHandsMs':   { default: 8000, type: 'number', label: 'Between Hands (ms)',    desc: 'Pause between hands',                      category: "Texas Hold'em" },
+  'holdem.betweenHandsMs':   { default: 12000, type: 'number', label: 'Between Hands (ms)',    desc: 'Pause between hands',                      category: "Texas Hold'em" },
 
   // ── Horse Racing ─────────────────────────────────────────────────────────
   'horseracing.trackWidth':      { default: 50,    type: 'number', label: 'Track Width',          desc: 'Characters of running room on the track',  category: 'Horse Racing' },

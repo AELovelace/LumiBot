@@ -58,8 +58,8 @@ const PAYLINES = Object.freeze([
 ]);
 
 const DEFAULTS = {
-  spinFrames: 6,
-  spinFrameMs: 400,
+  spinFrames: 9,
+  spinFrameMs: 600,
   defaultBet: BET_OPTIONS[0],
   maxPlayers: 3,
   idleTimeoutMs: 300_000,

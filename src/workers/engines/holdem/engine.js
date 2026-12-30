@@ -30,7 +30,7 @@ const DEFAULTS = {
   maxPlayers: 6,
   actionTimeoutMs: 45_000,
   cpuActionDelayMs: 1_500,
-  betweenHandsMs: 8_000,
+  betweenHandsMs: 12_000,
 };
 
 function createDeck() {

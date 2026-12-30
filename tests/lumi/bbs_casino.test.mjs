@@ -13,7 +13,7 @@ let S, casino, BASE, n = 0, total = 0;
 
 before(async () => {
   const port = await freePort(); BASE = `http://127.0.0.1:${port}/games`;
-  S = await start({ port, settings: { blackjack: { betweenHandsMs: 300 }, holdem: { betweenHandsMs: 400, cpuActionDelayMs: 30 }, slots: { spinFrames: 3, spinFrameMs: 20 }, horseracing: { bettingWindowMs: 700, raceTickMs: 5 }, pachinko: { rowDelayMs: 15 } } });
+  S = await start({ port, settings: { blackjack: { betweenHandsMs: 300 }, holdem: { betweenHandsMs: 400, cpuActionDelayMs: 30 }, slots: { spinFrames: 5, spinFrameMs: 20 }, horseracing: { bettingWindowMs: 700, raceTickMs: 5 }, pachinko: { rowDelayMs: 15 } } });
   casino = require("../../src/bbs/casino.js");
 });
 after(async () => { await S.stop(); });
@@ -53,11 +53,13 @@ test("the lobby lists all tables of all games, on every worker", async () => {
 test("slots: two people side by side, a guest watches, the coins add up", async () => {
   const a = person(500, "Cirno"), b = person(500, "Rumia"); await ok(a, "slots", "sit"); await ok(b, "slots", "sit"); await ok(a, "slots", "bet", { bet: 25 });
   assert.equal((await act(a, "slots", "bet", { bet: 7 })).code, "bad_amount");
+  const halted = new Set();                                       // how many reels stood still
   for (let i = 0; i < 15; i++) {
     const was = [coins(a), coins(b)]; await Promise.all([ok(a, "slots", "spin"), ok(b, "slots", "spin")]); assert.equal((await act(a, "slots", "spin")).code, "spinning");
-    const s = await until(async () => { const v = await look(null, "slots"); return v.players.every((p) => !p.spinning) && v; });
+    const s = await until(async () => { const v = await look(null, "slots"); for (const p of v.players) halted.add(p.stopped); return v.players.every((p) => !p.spinning) && v; });
     s.players.forEach((p, k) => { assert.equal(coins([a, b][k]), was[k] - p.last.bet + p.last.payout); assert.equal(p.lines.length > 0, p.last.payout > 0); assert.equal(p.you, false); assert.ok(p.grid.flat().every((v) => v >= 0 && v <= 5)); });
   }
+  assert.ok(halted.has(0) && (halted.has(1) || halted.has(2)) && halted.has(3), `reels stood still: ${[...halted]}`);
   assert.equal(sum(), total); assert.ok(!JSON.stringify(await look(null, "slots")).includes(a.id)); // no Discord ids for others
   await ok(a, "slots", "leave"); await ok(b, "slots", "leave");
 });
@@ -133,13 +135,30 @@ test("horses: bets, a race everybody sees, the pool is paid", async () => {
 test("pachinko: everybody has a ball in the air at once; a ball's way isn't told ahead", async () => {
   const ps = [person(400, "Suika"), person(400, "Yuugi"), person(400, "Kasen")]; for (const p of ps) await ok(p, "pachinko", "sit");
   const top = 2; let most = 0;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 4; i++) {
     const was = ps.map(coins); await Promise.all(ps.map((p, k) => ok(p, "pachinko", "drop", { peg: 4 + k, bet: 10 }))); assert.equal((await act(ps[0], "pachinko", "drop", { peg: 5, bet: 10 })).code, "busy");
     most = Math.max(most, (await look(null, "pachinko")).balls.filter((b) => !b.done).length); assert.ok(!/"path"|"payout"/u.test(JSON.stringify((await look(ps[0], "pachinko")).balls)));
     const s = await until(async () => { const v = await look(ps[0], "pachinko"); return v.players.every((p) => !p.busy) && v; });
-    ps.forEach((p, k) => { const l = s.log.find((x) => x.name === p.name); assert.equal(coins(p), was[k] - 10 + l.payout); const d = Math.abs(l.landed - l.peg); assert.equal(l.payout, [20, 15, 10][d] || 0); assert.ok(l.payout <= 10 * top); });
+    ps.forEach((p, k) => { const l = s.log.find((x) => x.name === p.name); assert.equal(coins(p), was[k] - 10 + l.payout); const d = Math.abs(l.landed - l.peg); assert.equal(l.payout, l.landed ? [20, 15, 10][d] || 0 : 0); assert.ok(l.payout <= 10 * top); });
   }
+  // twelve balls: now the hazards move, and a peg chosen for the old ones bets nothing
+  const old = (await look(ps[0], "pachinko")), had = coins(ps[0]); assert.equal(old.rows, 18); assert.equal(old.rebuildIn, 0); assert.ok(old.hazards.some((h) => h.kind === "trap") && old.hazards.filter((h) => h.kind === "gap").length === 2);
+  assert.equal((await act(ps[0], "pachinko", "drop", { peg: 5, bet: 10 })).code, "rebuilding"); const now = await until(async () => { const v = await look(ps[0], "pachinko"); return v.build !== old.build && v; });
+  assert.equal((await act(ps[0], "pachinko", "drop", { peg: 5, bet: 10, build: old.build })).code, "rebuilt"); assert.equal(coins(ps[0]), had); assert.notDeepEqual(now.hazards, old.hazards);
+  await ok(ps[0], "pachinko", "drop", { peg: 5, bet: 10, build: now.build }); await until(async () => !(await look(ps[0], "pachinko")).players[0].busy);
   assert.equal(most, 3); for (const p of ps) await ok(p, "pachinko", "leave"); assert.equal(sum(), total);
+});
+
+test("pachinko: every layout is fair, and the ball does what the hazards say", () => {
+  const E = require("../../src/workers/engines/pachinko/engine.js"), S = E.DEFAULTS;
+  for (let i = 0; i < 300; i++) {
+    const h = E.makeHazards(S), o = E.oddsOf(S, h); assert.ok(h.length && o.best >= 0.78 && o.best <= 0.86 && o.trapped <= 0.2, JSON.stringify(o)); assert.ok(Math.abs(o.pegs.reduce((a, b) => a + b, 0) + o.trapped - 1) < 1e-9);
+    const b = E.oddsOf(S, E.makeHazards(S, { blind: true })).back, mid = (b[4] + b[5]) / 2; assert.ok(mid >= 0.78 && mid <= 0.86);
+    const { path, landed } = E.dropBall(S, h); if (landed) assert.equal(path.length, S.gridRows); else assert.equal(h.find((x) => x.row === path.length - 1 && x.at === path.at(-1)).kind, "trap");
+    for (let y = 1; y < path.length; y++) { const x = h.find((q) => q.row === y - 1 && q.at === path[y - 1]), step = path[y] - (x && x.kind === "gap" ? x.to : path[y - 1]); if (x && x.kind === "left") assert.equal(step, -3); else if (x && x.kind === "right") assert.equal(step, 3); else assert.ok(Math.abs(step) <= 1); }
+  }
+  assert.equal(E.getMultiplier(1, 0), 0); assert.deepEqual(E.makeHazards({ gridWidth: 4, gridRows: 18 }), []);                     // eaten pays nothing, not even next to peg 0
+  const h = E.makeHazards(S), o = E.oddsOf(S, h), n = Array(11).fill(0); for (let i = 0; i < 40000; i++) n[E.dropBall(S, h).landed]++; [o.trapped, ...o.pegs].forEach((p, i) => assert.ok(Math.abs(n[i] / 40000 - p) < 0.015, `peg ${i}: ${n[i] / 40000} instead of ${p}`));
 });
 
 test("too few coins: refused with the number, nothing taken", async () => {

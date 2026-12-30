@@ -2,7 +2,7 @@
  * Pachinko Minigame — drop a ball down a 10-wide grid and bet on the landing peg.
  *
  * The ball starts in one of the middle four pegs (positions 3–6, displayed as 4–7)
- * and drifts left or right randomly each row across 10 rows.
+ * and drifts left or right randomly each row; the hazards (bumpers, gaps, Rumia) are in workers/engines/pachinko/engine.js.
  *
  * Display format per row:  |.....o....|
  *   |  = wall   .  = empty   o  = ball
@@ -16,7 +16,6 @@
 
 const { SlashCommandBuilder } = require('discord.js');
 const { logger } = require('./logger');
-const { randomInt } = require('./workers/engines/secureRandom'); // crypto-backed randomness for money outcomes (audit #36)
 const {
   ensureAccount,
   getBalance,
@@ -26,63 +25,14 @@ const {
 const { getSetting } = require('./panelSettings');
 
 let GRID_WIDTH = 10;   // number of peg positions (0-indexed 0–9)
-let GRID_ROWS  = 9;    // rows the ball falls through
+let GRID_ROWS  = 18;   // rows the ball falls through
 let ROW_DELAY  = 500;  // ms between animated rows
-
-// Middle four starting positions (0-indexed)
-const START_POSITIONS = [3, 4, 5, 6];
 
 // ---------------------------------------------------------------------------
 // Simulation
 // ---------------------------------------------------------------------------
 
-/**
- * Simulate the ball's path.  Returns an array of row positions (length = GRID_ROWS).
- */
-function simulateDrop() {
-  const path = [];
-  let pos = START_POSITIONS[randomInt(START_POSITIONS.length)]; // crypto pick of a start column, each equally likely
-
-  for (let row = 0; row < GRID_ROWS; row++) {
-    path.push(pos);
-    // Drift left or right randomly, clamped to edges
-    const drift = randomInt(2) === 0 ? -1 : 1; // crypto coin flip: exactly 50% left, 50% right
-    pos = Math.max(0, Math.min(GRID_WIDTH - 1, pos + drift));
-  }
-
-  return path;
-}
-
-/**
- * Render a single row string.
- *   |.....o....|
- */
-function renderRow(ballPos) {
-  const cells = Array(GRID_WIDTH).fill('.');
-  cells[ballPos] = 'o';
-  return `\`|${cells.join('')}|\``;
-}
-
-/**
- * Render the peg numbers footer.
- *   |1234567890|
- */
-function renderPegNumbers() {
-  const nums = Array.from({ length: GRID_WIDTH }, (_, i) => ((i + 1) % 10).toString());
-  return `\`|${nums.join('')}|\``;
-}
-
-// ---------------------------------------------------------------------------
-// Payout logic
-// ---------------------------------------------------------------------------
-
-function getMultiplier(guessedPeg, landedPeg) {
-  const dist = Math.abs(guessedPeg - landedPeg);
-  if (dist === 0) return 2;
-  if (dist === 1) return 1.5;
-  if (dist === 2) return 1;
-  return 0;
-}
+const Engine = require('./workers/engines/pachinko/engine'); // hazards, ball and payouts: the same as at the shared machines
 
 // Active games per channel to prevent spam
 const activeGames = new Set();
@@ -145,30 +95,24 @@ async function handlePachinkoCommand(interaction) {
 
   try {
     // Simulate the full path up front
-    const path = simulateDrop();
-    const landedPos = path[path.length - 1]; // 0-indexed
-    const landedPeg = landedPos + 1;          // 1-indexed for display
-    const multiplier = getMultiplier(peg, landedPeg);
+    const machine = { gridWidth: GRID_WIDTH, gridRows: GRID_ROWS };
+    const hazards = Engine.makeHazards(machine, { blind: true });
+    const { path, landed: landedPeg } = Engine.dropBall(machine, hazards); // from 1; 0 = eaten on the way
+    const multiplier = Engine.getMultiplier(peg, landedPeg);
     const payout = Math.floor(bet * multiplier);
 
     // Start the animation — single message that gets edited with each new row
     const header = `🎰 **Pachinko!** ${username} bet **${bet.toLocaleString()} SGC** on peg **${peg}**`;
-    const rows = [renderRow(path[0])];
-    await interaction.reply(`${header}\n${rows.join('\n')}`);
+    await interaction.reply(`${header}\n${Engine.renderBoard(machine, hazards, path, 0)}`);
 
-    // Animate rows 1–8 by editing the same message
+    // Animate by editing the same message; Discord takes about one edit a second, so every other row
     for (let row = 1; row < path.length; row++) {
       // eslint-disable-next-line no-await-in-loop
       await sleep(ROW_DELAY);
-      rows.push(renderRow(path[row]));
+      if (row % 2 && row !== path.length - 1) continue;
       // eslint-disable-next-line no-await-in-loop
-      await interaction.editReply(`${header}\n${rows.join('\n')}`);
+      await interaction.editReply(`${header}\n${Engine.renderBoard(machine, hazards, path, row)}`);
     }
-
-    // Peg labels
-    await sleep(ROW_DELAY);
-    rows.push(renderPegNumbers());
-    await interaction.editReply(`${header}\n${rows.join('\n')}`);
 
     // Payout
     if (payout > 0) {
@@ -178,7 +122,7 @@ async function handlePachinkoCommand(interaction) {
     // Result message — separate message that tags the user
     await sleep(ROW_DELAY / 2);
     const resultLines = [
-      `<@${userId}> — Ball landed on peg **${landedPeg}**!`,
+      landedPeg ? `<@${userId}> — Ball landed on peg **${landedPeg}**!` : `<@${userId}> — Rumia ate the ball!`,
     ];
 
     if (multiplier === 2) {

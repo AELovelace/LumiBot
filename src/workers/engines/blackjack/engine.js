@@ -23,7 +23,7 @@ const DEFAULTS = Object.freeze({
   minCardsBeforeShuffle: 30,
   maxPlayers: 3,
   idleTimeoutMs: 60_000,
-  betweenHandsMs: 6_000,
+  betweenHandsMs: 12_000,
   antiSweepBaseChance: 0.10,
   antiSweepStreakBonus: 0.10,
   antiSweepMaxChance: 0.55,

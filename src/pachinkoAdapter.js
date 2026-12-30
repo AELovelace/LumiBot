@@ -30,7 +30,7 @@ function installListener() {
     if (!evt || typeof evt.channelId !== 'string') return;
     if (evt.name === 'frame') {
       const ctx = pendingDrops.get(evt.channelId);
-      if (!ctx) return;
+      if (!ctx || evt.keep === false) return;                // about one edit a second is all Discord takes
       ctx.message.edit(evt.content).catch((err) => logger.warn('pachinko adapter: edit failed', err.message));
       return;
     }

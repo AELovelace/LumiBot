@@ -289,13 +289,16 @@ async function runSpin(channelId, userId, player, wager) {
   const finalGrid = E.randomGrid();
 
   player.grid = E.randomGrid();
+  player.stopped = 0;
   emitRender(channelId);
 
   for (let frame = 1; frame < settings.spinFrames; frame++) {
     await sleep(settings.spinFrameMs);
     const currentLobby = lobbies.get(channelId);
     if (!currentLobby || currentLobby.players.get(userId) !== player) break; // lobby/player gone: skip the rest of the animation but still pay below
-    player.grid = frame === settings.spinFrames - 1 ? finalGrid : E.randomGrid();
+    const stopped = Math.max(0, 3 - (settings.spinFrames - 1 - frame)); // the reels stop one after the other, from the left, in the last three frames
+    player.grid = E.randomGrid().map((row, y) => row.map((v, x) => (x < stopped ? finalGrid[y][x] : v)));
+    player.stopped = stopped;                                // for `state`: how many reels stand still
     player.statusText = frame < settings.spinFrames - 1 ? 'Spinning...' : 'Stopping...';
     emitRender(channelId);
   }
@@ -375,7 +378,7 @@ registerCommand('state', async ({ channelId, userId } = {}) => {
     max: settings.maxPlayers,
     bets: E.BET_OPTIONS,
     players: [...lobby.players.values()].map((p) => ({
-      name: p.username, you: p.userId === userId, bet: p.bet, spinning: p.spinning,
+      name: p.username, you: p.userId === userId, bet: p.bet, spinning: p.spinning, stopped: p.spinning ? (p.stopped || 0) : 3,
       grid: p.grid.map((row) => row.map((symbol) => E.SYMBOLS.indexOf(symbol))), // numbers: 0 lemon, 1 cherry, 2 star, 3 gem, 4 seven, 5 bell
       last: p.spinning ? null : p.last || null,              // null before the first spin: the first grid is only for show
       lines: p.spinning || !p.last ? [] : E.PAYLINES.map((line, i) => (E.evaluatePayline(line.positions.map(([r, c]) => p.grid[r][c])) ? i : -1)).filter((i) => i >= 0), // which of the 5 lines won

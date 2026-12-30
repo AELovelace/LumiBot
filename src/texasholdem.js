@@ -85,7 +85,7 @@ const CPU_USERNAME = 'Lumi CPU';
 let MAX_PLAYERS = 6;
 let ACTION_TIMEOUT_MS = 45_000;
 let CPU_ACTION_DELAY_MS = 1_500;
-let BETWEEN_HANDS_MS = 8_000;
+let BETWEEN_HANDS_MS = 12_000;
 const HAND_PHASES = new Set(['preflop', 'flop', 'turn', 'river']);
 
 /** @type {Map<string, object>} */

@@ -49,6 +49,8 @@ function refuse(result, act) {
     cannot_afford_bet: `You have ${result.balance} SGC, your bet is ${need}.`,
     cannot_call: `Staying in costs ${need} SGC, you have ${result.balance}.`,
     cpu_limit: cpuLimitMessage(result.room),
+    rebuilding: 'One moment: the hazards are being moved.',
+    rebuilt: 'The machine was just rebuilt. Look again, then drop.',
     full: 'All seats are taken. You can watch, or try another table.',
     table_full: 'All seats are taken. You can watch, or try another table.',
     between_hands: 'The hand is just over. Sit down when the next one starts.',
@@ -82,7 +84,7 @@ const ACTS = {
   blackjack:   { sit: sitWithBet, leave: plain('leave'), bet: nextBet('setBet'), hit: plain('hit'), stay: plain('stay'), surrender: plain('surrender') },
   holdem:      { sit: sitWithBet, leave: plain('leave'), bet: nextBet('bet'), check: plain('check'), fold: plain('fold'), raise: nextBet('raise') },
   horseracing: { sit: plain('join'), leave: plain('leave'), bet: nextBet('setBet'), horse: (q, who) => ['pickHorse', { ...who, horse: String(q.horse) }] },
-  pachinko:    { sit: plain('join'), leave: plain('leave'), drop: (q, who) => ['machineDrop', { ...who, bet: coins(q.bet), peg: q.peg }] },
+  pachinko:    { sit: plain('join'), leave: plain('leave'), drop: (q, who) => ['machineDrop', { ...who, bet: coins(q.bet), peg: q.peg, build: q.build }] },
 };
 const NEEDS_SEAT = { slots: ['bet', 'spin'], horseracing: ['bet', 'horse'] }; // here the worker would sit people down by itself; at the BBS only "sit" does
 

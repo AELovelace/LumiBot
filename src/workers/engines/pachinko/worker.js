@@ -73,39 +73,35 @@ registerCommand('drop', async ({ channelId, userId, username, peg, bet } = {}) =
 
   // Run animation asynchronously; reply immediately so adapter can post the
   // initial message and listen for events.
-  const path = E.simulateDrop(settings);
-  const landedPos = path[path.length - 1];
-  const landedPeg = landedPos + 1;
+  const machine = { ...settings, hazards: E.makeHazards(settings, { blind: true }) }; // a freshly built machine for every drop; settings can't change under the ball
+  const { path, landed: landedPeg } = E.dropBall(machine, machine.hazards);
   const multiplier = E.getMultiplier(peg, landedPeg);
   const payout = Math.floor(bet * multiplier);
 
-  setImmediate(() => { void runAnimation({ channelId, userId, username, peg, bet, path, landedPeg, multiplier, payout }); });
+  setImmediate(() => { void runAnimation({ channelId, userId, username, peg, bet, machine, path, landedPeg, multiplier, payout }); });
 
   return {
     ok: true,
     initial: {
       header: `🎰 **Pachinko!** ${username} bet **${bet.toLocaleString()} SGC** on peg **${peg}**`,
-      firstRow: E.renderRow(path[0], settings.gridWidth),
+      firstRow: E.renderBoard(machine, machine.hazards, path, 0), // the whole machine, with the ball at the top
     },
   };
 });
 
 async function runAnimation(ctx) {
-  const { channelId, userId, peg, bet, path, landedPeg, multiplier, payout } = ctx;
+  const { channelId, userId, peg, bet, machine, path, landedPeg, multiplier, payout } = ctx;
   const header = `🎰 **Pachinko!** ${ctx.username} bet **${bet.toLocaleString()} SGC** on peg **${peg}**`;
-  const rows = [E.renderRow(path[0], settings.gridWidth)];
 
   try {
     for (let row = 1; row < path.length; row++) {
       // eslint-disable-next-line no-await-in-loop
-      await sleep(settings.rowDelayMs);
-      rows.push(E.renderRow(path[row], settings.gridWidth));
-      emitEvent('frame', { channelId, content: `${header}\n${rows.join('\n')}` });
+      await sleep(machine.rowDelayMs);
+      // `keep`: Discord takes about one edit a second, so its adapter shows every other row; the website shows them all
+      emitEvent('frame', { channelId, content: `${header}\n${E.renderBoard(machine, machine.hazards, path, row)}`, keep: row % 2 === 0 || row === path.length - 1 });
     }
 
-    await sleep(settings.rowDelayMs);
-    rows.push(E.renderPegNumbers(settings.gridWidth));
-    emitEvent('frame', { channelId, content: `${header}\n${rows.join('\n')}` });
+    await sleep(machine.rowDelayMs);
 
     if (payout > 0) {
       try {
@@ -115,15 +111,17 @@ async function runAnimation(ctx) {
       }
     }
 
-    await sleep(Math.floor(settings.rowDelayMs / 2));
+    await sleep(Math.floor(machine.rowDelayMs / 2));
 
-    const resultLines = [`<@${userId}> — Ball landed on peg **${landedPeg}**!`];
+    const resultLines = [landedPeg ? `<@${userId}> — Ball landed on peg **${landedPeg}**!` : `<@${userId}> — Rumia ate the ball!`];
     if (multiplier === 2) {
       resultLines.push(`🎉 **EXACT HIT!** You win **${payout.toLocaleString()} SGC** (2×)!`);
     } else if (multiplier === 1.5) {
       resultLines.push(`✨ Close! 1 off — you win **${payout.toLocaleString()} SGC** (1.5×).`);
     } else if (multiplier === 1) {
       resultLines.push(`😐 2 off — you get your bet back: **${payout.toLocaleString()} SGC** (1×).`);
+    } else if (!landedPeg) {
+      resultLines.push(`💀 Is that so? You lose **${bet.toLocaleString()} SGC**.`);
     } else {
       resultLines.push(`💀 Too far off — you lose **${bet.toLocaleString()} SGC**. Better luck next time!`);
     }
@@ -139,18 +137,28 @@ async function runAnimation(ctx) {
 
 // ---------------------------------------------------------------------------
 // One machine for several people (the BBS, src/bbs/casino.js). `drop` above stays as it is: one ball per channel.
-// Here everybody at the machine has one ball of their own in the air at a time, and all see all balls fall. Same path, same payouts.
+// Here everybody at the machine has one ball of their own in the air at a time, and all see all balls fall. Same payouts.
+// The hazards stay for REBUILD_AFTER balls, so people can study the machine; it is only rebuilt while no ball is in the air.
 // ---------------------------------------------------------------------------
 
 const machines = new Map();                                  // channelId -> { players: userId -> { name, spot }, balls: [], log: [] }
 const MACHINE_SEATS = 6;                                     // people at one machine
 const MACHINE_LOG = 8;                                       // last results that stay on show
+const REBUILD_AFTER = 10;                                    // so many balls, then the hazards move
 const LANDED_MS = 3_000;                                     // how long a ball that has landed stays on show
 
 /** The machine of a channel; makes it when somebody sits down. */
 function machineAt(channelId) {
-  if (!machines.has(channelId)) machines.set(channelId, { players: new Map(), balls: [], log: [] });
+  if (!machines.has(channelId)) machines.set(channelId, { players: new Map(), balls: [], log: [], build: 0, dropped: 0, grid: null, hazards: [] });
   return machines.get(channelId);
+}
+
+/** New hazards, and the newest settings with them. */
+function rebuild(m) {
+  m.grid = { ...settings };                                  // rows and speed stay the same until the next rebuild
+  m.hazards = E.makeHazards(m.grid);
+  m.build += 1;                                              // a drop says which build it was meant for
+  m.dropped = 0;
 }
 
 /** Forget a machine nobody sits at any more, once its last ball has been paid. */
@@ -162,6 +170,7 @@ function tidyMachine(channelId) {
 registerCommand('join', async ({ channelId, userId, username } = {}) => {
   if (typeof channelId !== 'string' || typeof userId !== 'string') return { ok: false, reason: 'bad_args' };
   const m = machineAt(channelId);
+  if (!m.grid) rebuild(m);
   if (m.players.has(userId)) return { ok: false, reason: 'already_joined' };
   if (m.players.size >= MACHINE_SEATS) return { ok: false, reason: 'full', max: MACHINE_SEATS };
   const taken = [...m.players.values()].map((p) => p.spot);  // every seat has a number: its ball's colour on the screen
@@ -176,13 +185,16 @@ registerCommand('leave', async ({ channelId, userId } = {}) => {
   return { ok: true };
 });
 
-registerCommand('machineDrop', async ({ channelId, userId, peg, bet } = {}) => {
+registerCommand('machineDrop', async ({ channelId, userId, peg, bet, build } = {}) => {
   const m = machines.get(channelId);
   const player = m && m.players.get(userId);
   if (!player) return { ok: false, reason: 'not_seated' };
-  if (!Number.isInteger(peg) || peg < 1 || peg > settings.gridWidth) return { ok: false, reason: 'bad_peg' };
+  if (!Number.isInteger(peg) || peg < 1 || peg > m.grid.gridWidth) return { ok: false, reason: 'bad_peg' };
+  if (build !== undefined && build !== m.build) return { ok: false, reason: 'rebuilt' }; // they chose their peg for the old hazards: nothing is bet
   if (!Number.isSafeInteger(bet) || bet <= 0) return { ok: false, reason: 'bad_bet' };
   if (player.busy) return { ok: false, reason: 'busy' };     // one ball at a time
+  if (m.dropped >= REBUILD_AFTER) return { ok: false, reason: 'rebuilding' }; // wait for the last ball, then the hazards move
+  m.coming = (m.coming || 0) + 1;                            // no rebuilding during the awaits
   player.busy = true;                                        // claimed BEFORE any await, so a double press can't bet twice
   let placed;                                                // debit result
   try {
@@ -193,20 +205,23 @@ registerCommand('machineDrop', async ({ channelId, userId, peg, bet } = {}) => {
   } catch (err) {
     player.busy = false;                                     // not stuck forever after a database error
     throw err;
+  } finally {
+    m.coming -= 1;
   }
   if (!placed || !placed.success) { player.busy = false; return { ok: false, reason: 'bet_failed', error: placed && placed.error }; }
 
-  const path = E.simulateDrop(settings);                     // decided now, shown row by row
-  const landed = path[path.length - 1] + 1;                  // peg numbers start at 1
+  const { path, landed } = E.dropBall(m.grid, m.hazards);    // decided now, shown row by row; landed 0 = eaten on the way
   const payout = Math.floor(bet * E.getMultiplier(peg, landed)); // the same table as `drop`
   const ball = { userId, name: player.name, spot: player.spot, peg, bet, path, landed, payout, startedAt: Date.now(), done: false };
-  machineAt(channelId).balls.push(ball);
-  setTimeout(() => { void settleBall(channelId, ball, player); }, settings.rowDelayMs * settings.gridRows);
+  if (!machines.has(channelId)) machines.set(channelId, m);  // everybody left during the awaits: the same machine comes back for this ball
+  m.dropped += 1;
+  m.balls.push(ball);
+  setTimeout(() => { void settleBall(channelId, m, ball, player); }, m.grid.rowDelayMs * path.length);
   return { ok: true };
 });
 
 /** The ball has landed: pay, write it down, free the player. */
-async function settleBall(channelId, ball, player) {
+async function settleBall(channelId, m, ball, player) {
   if (ball.payout > 0) {
     try {
       await dbCall('payPachinkoPayout', { userId: ball.userId, amount: ball.payout });
@@ -216,11 +231,11 @@ async function settleBall(channelId, ball, player) {
   }
   ball.done = true;
   player.busy = false;                                       // the next ball may go
-  const m = machineAt(channelId);
   m.log.unshift(ball);
   m.log.length = Math.min(m.log.length, MACHINE_LOG);        // only the newest
   setTimeout(() => {                                         // it lies there for a moment
     m.balls = m.balls.filter((b) => b !== ball);
+    if (m.dropped >= REBUILD_AFTER && !m.coming && !m.balls.some((b) => !b.done)) { m.balls = []; rebuild(m); } // nobody's ball is on the way
     tidyMachine(channelId);
   }, LANDED_MS);
   tidyMachine(channelId);
@@ -231,11 +246,13 @@ registerCommand('state', async ({ channelId, userId } = {}) => {
   const m = machines.get(channelId);
   if (!m) return null;                                       // nobody plays here right now
   return {
-    phase: 'open', max: MACHINE_SEATS, pegs: settings.gridWidth, rows: settings.gridRows,
+    phase: 'open', max: MACHINE_SEATS, pegs: m.grid.gridWidth, rows: m.grid.gridRows,
+    build: m.build, rebuildIn: Math.max(0, REBUILD_AFTER - m.dropped), kick: E.KICK,
+    hazards: m.hazards.map((h) => ({ row: h.row, at: h.at + 1, kind: h.kind, to: h.kind === 'gap' ? h.to + 1 : null })), // pegs count from 1 here
     players: [...m.players].map(([id, p]) => ({ name: p.name, spot: p.spot, you: id === userId, busy: Boolean(p.busy) })),
     balls: m.balls.map((b) => {
-      const row = Math.min(settings.gridRows - 1, Math.floor((Date.now() - b.startedAt) / settings.rowDelayMs)); // how far down it is
-      return { name: b.name, spot: b.spot, you: b.userId === userId, peg: b.peg, bet: b.bet, row, at: b.path[row] + 1, done: b.done };
+      const row = Math.min(b.path.length - 1, Math.floor((Date.now() - b.startedAt) / m.grid.rowDelayMs)); // how far down it is
+      return { name: b.name, spot: b.spot, you: b.userId === userId, peg: b.peg, bet: b.bet, row, at: b.path[row] + 1, done: b.done, eaten: b.done && !b.landed };
     }),
     log: m.log.map((b) => ({ name: b.name, spot: b.spot, you: b.userId === userId, peg: b.peg, bet: b.bet, landed: b.landed, payout: b.payout })),
   };

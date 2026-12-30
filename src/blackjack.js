@@ -42,7 +42,7 @@ let HANDS_BEFORE_SHUFFLE = 12;
 const MIN_CARDS_BEFORE_SHUFFLE = 30;
 let MAX_PLAYERS = 3;
 let IDLE_TIMEOUT_MS = 60_000;       // 60s no clicks → auto-stand
-let BETWEEN_HANDS_MS = 6_000;       // pause between hands
+let BETWEEN_HANDS_MS = 12_000;      // pause between hands
 
 // Fairness tuning: when dealer keeps sweeping, force occasional riskier draws.
 // Kept light so card-counters still see a real shoe — most fairness now comes

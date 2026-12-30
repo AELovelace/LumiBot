@@ -329,6 +329,11 @@ Pachinko is a quick single-command casino game. Pick a peg from `1` to `10`, pla
 
 - The ball starts in one of the middle lanes and drifts left or right as it falls.
 - You bet on which peg the ball will land on.
+- The machine has `18` rows and hazards, placed anew for every drop (on the BBS they stay for 10 balls, so you can study them first):
+  - `<` and `>` are bumpers: they throw the ball 3 pegs to that side.
+  - `@` is one of Yukari's gaps: the ball falls in and comes out of the other one in the same row.
+  - `X` is Rumia. She eats the ball, and your bet is lost.
+- On average the best peg gives back about 80 % of the bet, close to the old machine.
 - Only one pachinko game can run in a channel at a time.
 
 ### Payouts
@@ -365,7 +370,7 @@ Blackjack is a multiplayer table game. Join a table, place your bet, then use bu
   - `Hit`
   - `Stay`
   - `Leave`
-- The table stays open between hands and deals again automatically.
+- The table stays open between hands and deals again automatically after `12` seconds.
 - If nobody clicks for about `60` seconds, remaining active players auto-stand.
 - Leaving during an active hand forfeits your current bet.
 
@@ -461,7 +466,7 @@ Texas Hold'em is a multiplayer poker table with ante + betting rounds, community
   - raise buttons on the table message
 - Phases: Pre-Flop → Flop → Turn → River → Showdown.
 - Best `5`-card hand out of `7` cards wins.
-- The table deals a new hand automatically after each round.
+- The table deals a new hand automatically `12` seconds after each round.
 - If you leave during a hand, your ante stays in the pot.
 - If a player times out:
   - with no outstanding bet, they auto-check
