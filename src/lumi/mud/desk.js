@@ -153,4 +153,4 @@ function slotFor(pet, mod, no) {
   return empty === undefined ? open[0] : empty;                                    // or swap the first
 }
 
-module.exports = { commands, menu, drink, pick };
+module.exports = { commands, menu, drink, pick, price };

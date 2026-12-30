@@ -28,6 +28,7 @@ const TRY = {
   calm: (q) => { for (const r of Object.values(find(q.name).floor.rooms)) if (r.kind === "enemy") { r.done = true; r.again = Infinity; } return {}; }, // no creatures on this floor
   tough: (q) => { const { fight } = find(q.name).floor.rooms[find(q.name).at]; for (const f of fight.foes) f.hp = f.hpMax = Number(q.hp); return {}; }, // creatures with so much health
   start: (q) => { const p = find(q.name); p.at = p.floor.start; p.facing = null; mud.theWorld().stand(p, p.floor.map.spot[p.at]); return {}; },                 // at the way home
+  unspent: (q) => { const zero = Object.fromEntries(Object.keys(petOf(q.id).stat_points).map((k) => [k, 0])); setPet(q.id, { level: 20, skills: [], stat_points: zero, mods_owned: ['aether-coil'], mods: [null, null, null, null, null] }); return {}; }, // every point waits
   drop: () => { server.closeAllConnections(); return {}; },                                                 // every line drops
   restart: () => { server.closeAllConnections(); mud.stop(); return {}; },                                  // like a restart of the bot
   look: (q) => ({ trip: trips.get(q.id), coins: coins(q.id), pet: petOf(q.id) }),                           // what is stored

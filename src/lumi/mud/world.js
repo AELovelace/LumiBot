@@ -40,6 +40,7 @@ const party = require('../party/lumiparty');                                    
 const trips = require('./trips');                                                  // saved trips
 const text = require('./text');                                                    // plain ASCII, maps, puzzles
 const tiles = require('./tiles');                                                 // the floor from above
+const book = require('./book');                                                   // her skills and stats, as pages over the map
 const desk = require('./desk');                                                    // skills, stats, moves, the shop
 
 const FIGHTERS = 4;                                                                // Lumis in one fight
@@ -162,7 +163,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
   function depart(p, words) {
     const floor = p.floor;                                                         // the old place
     all(near(p), 'info', words); touch(...near(p)); stirred.add(floor);            // they see it
-    Object.assign(p, { floor: null, at: null, prev: null, facing: null, cam: null, menu: null }); // nowhere (= the tavern)
+    Object.assign(p, { floor: null, at: null, prev: null, facing: null, cam: null, menu: null, book: null }); // nowhere (= the tavern)
     if (floor && !crowd(floor).length) { floor.empty = now(); old.delete(floor); } // the last one out
   }
 
@@ -217,6 +218,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
 
   /** The room's creature jumps out. */
   function begin(p, room) {
+    p.book = null;                                                                 // no time to read
     const lumi = fighter(p);                                                       // her
     const level = Math.max(1, Math.min(B.MAX_LEVEL, lumi.level + rng.randrange(3) - 1 + (p.floor.depth - 1))); // like a solo trip: her level, one more or less, harder below
     const foe = B.teamFoe(room.enemy.id, level, lumi.level, lumi.element);         // the creature
@@ -230,6 +232,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
 
   /** Somebody walks into a fight: she fights along, and perhaps the creature's friends do, too. */
   function join(p, room) {
+    p.book = null;                                                                 // no time to read
     const fight = room.fight;                                                      // the fight
     const lumi = fighter(p);                                                       // her
     fight.lumis.push(lumi); p.aim = 0;                                             // she acts after the others
@@ -403,7 +406,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     const floor = floorFor(p.trip.env, p.trip.depth);                              // the shared floor
     const words = scenario === 'descend' ? 'goes down the stairs.' : 'leaves.';    // for those behind her
     if (p.floor) depart(p, `${label(p)} ${words}`);
-    Object.assign(p, { floor, at: floor.start, prev: null, facing: null, cam: null, menu: null }); // at the entrance
+    Object.assign(p, { floor, at: floor.start, prev: null, facing: null, cam: null, menu: null, book: null }); // at the entrance
     mine(p).seen.add(p.at); stand(p, floor.map.spot[floor.start]);                 // seen; on the way home
     all(near(p), 'info', `${label(p)} arrives.`); touch(p, ...near(p));            // hello
     tell(p, 'title', `${D._ENVS[floor.env].name}, floor ${floor.depth}`);          // where
@@ -465,6 +468,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
    * the fight starts, against a locked door she looks at the lock. In front of a crate or lamp puzzle the steps work that.
    */
   function steps(p, ways) {
+    if (p.book) { book.steps(api, p, ways.slice(0, 60)); return; }                 // the arrows belong to the open book
     const path = [...ways.slice(0, 60)];
     for (const [i, way] of path.entries()) {
       if (!p.view || (p.floor && inFight(p))) return;                              // keys that came too late
@@ -510,6 +514,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
   }
   /** Enter alone: whatever makes sense here. */
   function use(p) {
+    if (p.book) { book.use(api, p, (cmd, rest) => bookRuns(p, cmd, rest)); return; } // Enter in the book
     if (!p.view) { look(p); return; }                                              // the MUD in words: look around
     if (p.facing && p.floor.rooms[p.facing].lock.kind === 'lights') { press(p, [mine(p).lamp + 1]); return; } // the lamp
     if (p.facing && p.floor.rooms[p.facing].lock.kind === 'key') { COMMANDS.unlock(p, '', ''); return; } // the key
@@ -521,6 +526,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
   /** What p sees from above: { t: 'view', land, rows, me }. */
   function view(p) {
     const size = p.view;
+    if (p.book) return book.view(api, p);                                          // the book covers the map
     if (!p.floor) {                                                                // the tavern
       const folk = new Set([...players.values()].filter((o) => !o.floor && o.send).map((o) => `${o.x},${o.y}`)); // everybody
       const v = tiles.frame((x, y) => (folk.has(`${x},${y}`) ? '@' : tiles.TAVERN[y] && tiles.TAVERN[y][x]), tiles.TAVERN[0].length, tiles.TAVERN.length, size, [p.x, p.y], p.cam);
@@ -767,7 +773,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
 
   const SIGNS = '@ Lumis  A-Z creatures  $ finds  % a key  ? a game  + locked  > down  < home'; // the map's signs
   const HELP = [
-    ['arrows', 'walk; walk against things to use them, and against creatures to fight'], ['signs', SIGNS],
+    ['arrows', 'walk; walk against things to use them, and against creatures to fight'], ['signs', SIGNS], ['book', 'her skills, stats, moves and mods (or press Tab)'],
     ['north east south west', 'walk (n e s w)'], ['look, map', 'where you are'], ['take', 'pick up what lies here'], ['down', 'the stairs, deeper and harder'],
     ['home', 'walk out with the satchel, at the way in'], ['give up', 'straight home, without it'], ['potion', 'half her health back'],
     ['1 to 9', 'the choices at the bottom'], ['hit 2 b', 'move 2 at creature B; also: defend, run'], ['ether, xattack, xdefend, xspeed', 'fight items'],
@@ -782,8 +788,20 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
   const item = (id) => (p) => { if (!inFight(p)) no('That one is for fights.'); fightTurn(p, id); }; // the X items
   const numbers = (rest) => rest.split(/[\s,]+/u).filter(Boolean).map(Number);     // "1 2 3"
 
+  /** For players with a map, "me", "skills", "stats", "moves" and "mods" open the book; in a fight, and for everybody else, they are lists in words. */
+  function pages(words) {
+    const opens = (name, page) => (p, rest, raw) => {
+      const tree = page === 'skills' && rest ? desk.pick(book.TREES, rest) : null; // "skills monk"
+      if (!p.view || !p.view.book || inFight(p) || (rest && !tree)) words[name](p, rest, raw); else book.open(api, p, page, tree);
+    };
+    return { ...words, me: opens('me', 'stats'), skills: opens('skills', 'skills'), stats: opens('stats', 'stats'), moves: opens('moves', 'moves'), mods: opens('mods', 'mods') };
+  }
+  /** What the book does for her goes through the same commands as typing; a menu they would open stays shut. */
+  function bookRuns(p, cmd, rest) { COMMANDS[cmd](p, rest, rest); p.menu = null; }
+  const READING = new Set(['walk', 'use', 'close', 'book', 'say', 'tell', 'shout', 'emote']); // these leave the book open
   const COMMANDS = {
-    walk: (p, rest) => steps(p, rest.replace(/[^nesw]/gu, '')), use, close: () => {},   // the arrows, Enter, and "Back" of a menu
+    walk: (p, rest) => steps(p, rest.replace(/[^nesw]/gu, '')), use, close: (p) => book.close(api, p), // the arrows, Enter, and "Back" of a menu
+    book: (p, rest) => { if (!p.book) { if (p.view && p.view.book) { calm(p); book.open(api, p, 'stats'); } else COMMANDS.me(p, '', ''); return; } book.word(api, p, rest, (cmd, more) => bookRuns(p, cmd, more)); }, // the numbers of the book
     rune: (p, rest) => { out(p); lockAt(p, 'runes'); const own = mine(p); const rune = D.RUNES.find((x) => x === rest); if (!rune) no(`Runes: ${D.RUNES.join(', ')}.`); own.runes.push(rune); if (own.runes.length >= D.RUNE_SLOTS) guess(p, own.runes); }, // one after the other
     look: (p) => look(p), map: showMap, who, help: (p) => { tell(p, 'title', 'What you can type'); for (const [a, b] of HELP) tell(p, 'info', `${a}: ${b}`); },
     north: walkTo('n'), east: walkTo('e'), south: walkTo('s'), west: walkTo('w'),
@@ -827,7 +845,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     },
     ignore: (p, rest) => { const o = named(rest); if (!o || o === p) no('Ignore whom? "who" shows everybody.'); const on = !p.ignore.has(o.key); if (on) p.ignore.add(o.key); else p.ignore.delete(o.key); tell(p, 'info', on ? `You don't hear ${o.name} any more. "ignore ${o.name}" again undoes it.` : `You hear ${o.name} again.`); },
     quit: (p) => { p.quit = true; tell(p, 'info', p.trip ? 'Your Lumi waits for you where she is, for two hours. After that she goes home without her satchel.' : 'See you soon!'); if (p.send) p.send({ t: 'bye' }); },
-    ...desk.commands(() => api, { calm, no }),                                     // me, skills, learn, moves, equip, mods, fit, stats, raise, auto, shop, buy, drink ...
+    ...pages(desk.commands(() => api, { calm, no })),                                     // me, skills, learn, moves, equip, mods, fit, stats, raise, auto, shop, buy, drink ...
   };
   const SHORT = { n: 'north', e: 'east', s: 'south', w: 'west', l: 'look', m: 'map', '?': 'help', get: 'take', open: 'take', d: 'down', descend: 'down', leave: 'home', flee: 'run', attack: 'hit', heal: 'potion', "'": 'say', '"': 'say', yell: 'shout', whisper: 'tell', act: 'emote', status: 'me', exit: 'quit', bye: 'quit', giveup: 'give up', score: 'me', inventory: 'me', i: 'me', stairs: 'down', mana: 'ether' }; // other words for the same
 
@@ -855,6 +873,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
       if (pick !== null && (!choice || choice[1] !== pick)) no('Too late, something changed. Look at the choices again.'); // a late key
       if (name !== 'close' && typed) p.menu = null;                                // a new thought ends a menu; commands open theirs again
       if (name === 'close') p.menu = null;
+      if (typed && name && p.book && !READING.has(name)) book.close(api, p);         // she does something else
       if (!typed) use(p);                                                          // Enter alone
       else if (!name) no(p.silent || /^\d+$/u.test(typed) ? 'That isn\'t a choice here. "help" shows what you can type.' : `"${text.ascii(typed.split(/\s/u)[0], 20)}"? "help" shows what you can type. To talk: say hello`); // unknown
       else COMMANDS[name](p, rest, raw);
@@ -871,6 +890,8 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
   function choices(p) {
     const list = [];                                                               // the choices
     const add = (cmd, words) => { if (list.length < 9) list.push([cmd, text.ascii(words, 28)]); };
+    if (p.book) { for (const [cmd, words] of book.choices(api, p)) add(cmd, words); return list; } // the open book
+    const mine_ = () => { if (!p.view || !p.view.book) { add('me', 'My Lumi'); return; } const pet = peek(p); const n = B.points(pet) + B.statPointsLeft(pet); add('book', n > 0 ? `Lumi book (${n} points)` : 'Lumi book'); }; // points wait
     const [menu, extra] = p.menu ? p.menu.split(' ') : [];                         // an open menu?
     if (menu === 'go' && !p.trip) {
       const open = D.CATALOG.environments.map((e, i) => [i + 1, e]).filter(([, e]) => peek(p).level >= e.opens); const page = Number(extra); // where she may go
@@ -878,7 +899,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
       if (open.length > 7) add(`go page ${(page + 1) * 7 < open.length ? page + 1 : 0}`, 'More'); add('close', 'Back'); return list;
     }
     if (menu) { for (const [cmd, words] of desk.menu(api, p, menu, extra)) add(cmd, words); add('close', 'Back'); return list; } // the shop, the skills
-    if (!p.floor) { add('go', 'Explore'); add('me', 'My Lumi'); add('skills', 'Skills'); add('shop', 'Shop'); add('who', 'Who is here'); add('help', 'Help'); add('quit', 'Leave'); return list; } // the tavern
+    if (!p.floor) { add('go', 'Explore'); mine_(); if (!p.view || !p.view.book) add('skills', 'Skills'); add('shop', 'Shop'); add('who', 'Who is here'); add('help', 'Help'); add('quit', 'Leave'); return list; } // the tavern
     const room = roomOf(p);
     if (inFight(p)) {
       const lumi = room.fight.lumis[seatOf(p)];                                    // her moves
@@ -896,7 +917,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     if (p.view) {                                                                  // on the map the arrows do the walking
       if (onSpot(p) && room.kind === 'game' && left(p, p.at)) { const g = game(p); if (g.kind === 'cups') for (let i = 1; i <= D.CUPS; i += 1) add(`cup ${i}`, `Cup ${i}`); else { g.deck.forEach((c, i) => add(`turn ${i + 1}`, `Card ${i + 1}`)); return list; } }
       if (onSpot(p) && room.kind === 'stairs') add('down', 'Go down'); if (onSpot(p) && room.kind === 'start') add('home', 'Go home');
-      add('look', 'Look'); add('potion', 'Potion'); add('me', 'My Lumi'); add('map', 'Overview'); add('help', 'Help'); return list;
+      add('look', 'Look'); add('potion', 'Potion'); mine_(); add('map', 'Overview'); add('help', 'Help'); return list;
     }
     if (left(p, p.at)) { if (room.kind === 'game') { if (room.game.kind === 'cups') for (let i = 1; i <= D.CUPS; i += 1) add(`cup ${i}`, `Cup ${i}`); } else add('take', 'Take'); } // what's here
     for (const way of ways(room)) add(text.WAY_WORDS[way], text.WAY_WORDS[way][0].toUpperCase() + text.WAY_WORDS[way].slice(1)); // the ways
@@ -944,9 +965,9 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     let p = players.get(key);
     if (p) {
       if (p.send) { tell(p, 'bad', 'You opened the dungeon somewhere else. This window closes.'); p.send({ t: 'bye' }); } // one at a time
-      Object.assign(p, { send, silent, guest, view: size, cam: null, drawn: '', quit: false, goneAt: 0 });           // the same Lumi, a new line
+      Object.assign(p, { send, silent, guest, view: size, cam: null, drawn: '', book: null, quit: false, goneAt: 0 });           // the same Lumi, a new line
     } else {
-      p = { key, uid, name: text.ascii(name, 25) || 'Somebody', guest, silent, send, pet: null, trip: null, floor: null, at: null, prev: null, facing: null, aim: 0, ignore: new Set(), said: [], choices: [], sure: 0, goneAt: 0, quit: false, view: size, cam: null, drawn: '', x: 0, y: 0, menu: null }; // new here
+      p = { key, uid, name: text.ascii(name, 25) || 'Somebody', guest, silent, send, pet: null, trip: null, floor: null, at: null, prev: null, facing: null, aim: 0, ignore: new Set(), said: [], choices: [], sure: 0, goneAt: 0, quit: false, view: size, cam: null, drawn: '', x: 0, y: 0, menu: null, book: null }; // new here
       if (uid) p.trip = trips.get(uid, now()); else p.pet = { ...save.fresh(now()), potions: 2 }; // out already? / a trial Lumi with two potions
       players.set(key, p);
     }
@@ -999,7 +1020,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
   /** A creature goes for the nearest Lumi in its room, and attacks when it's beside her. */
   function prowl(floor, k, room) {
     const [x, y] = room.mob; const far = (p) => Math.abs(p.x - x) + Math.abs(p.y - y); // steps between them
-    const prey = crowd(floor).filter((p) => p.at === k && p.view && p.send && !p.facing).sort((a, b) => far(a) - far(b))[0];
+    const prey = crowd(floor).filter((p) => p.at === k && p.view && p.send && !p.facing && !p.book).sort((a, b) => far(a) - far(b))[0];
     if (!prey) return;                                                             // nobody there: it dozes
     if (far(prey) > 1 && rng.randrange(4)) { room.mob = tiles.chase(floor.map, k, room.mob, [prey.x, prey.y]); stirred.add(floor); } // three steps in four seconds
     if (Math.abs(prey.x - room.mob[0]) + Math.abs(prey.y - room.mob[1]) <= 1) begin(prey, room); // caught

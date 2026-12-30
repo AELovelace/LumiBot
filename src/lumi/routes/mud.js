@@ -9,7 +9,7 @@
  *   GET  /api/mud/live/stream   X-Mud-Ticket: <ticket>                 the game's lines and status (SSE, "event: mud")
  *   POST /api/mud/send          { line, pick? }   X-Mud-Ticket         what the caller typed; pick = the words of the numbered choice they saw
  *
- * `view` = [tiles wide, tiles high] of the caller's map; without it they play in words (for terminals that can't draw).
+ * `view` = [tiles wide, tiles high, lines for the Lumi book] of the caller's map; without the third her skills and stats are lists in words, without it they play in words (for terminals that can't draw).
  * `line` in the door is the caller's own mark on the BBS (their subscriber number, or the node of a guest).
  * A ticket is random, opens one stream, and dies with it. The path ends in /stream because nginx passes those unbuffered.
  */
@@ -79,13 +79,13 @@ function register(router) {
     const { line, name, id = null, guest = false, silent = false, view = null } = ctx.body; // who
     if (typeof line !== 'string' || !/^[a-z0-9-]{1,40}$/u.test(line) || typeof name !== 'string' || !name.trim() || name.length > 40) throw new LumiError(422, 'invalid', 'Who is calling?'); // nonsense
     if (id !== null && !(typeof id === 'string' && /^\d{17,20}$/u.test(id))) throw new LumiError(422, 'invalid', 'That is not a Discord id.'); // nonsense
-    if (view !== null && !(Array.isArray(view) && view.length === 2 && view.every(Number.isInteger) && view[0] >= 20 && view[0] <= 120 && view[1] >= 6 && view[1] <= 40)) throw new LumiError(422, 'invalid', 'That is not a map size.'); // nonsense
+    if (view !== null && !(Array.isArray(view) && [2, 3].includes(view.length) && view.every(Number.isInteger) && view[0] >= 20 && view[0] <= 120 && view[1] >= 6 && view[1] <= 40 && (view.length === 2 || (view[2] >= 12 && view[2] <= 40)))) throw new LumiError(422, 'invalid', 'That is not a map size.'); // nonsense
     for (const [k, t] of tickets) if (!t.p && nowMs() - t.at > TICKET_MS) tickets.delete(k); // old tickets
     if (tickets.size >= MAX_PLAYERS) throw new LumiError(503, 'full', 'The dungeon is full right now.'); // enough
     const uid = id && !guest && await member(id) ? id : null;                      // a member's own Lumi, or a trial one
     if (uid && users.displayName(uid) === 'Someone') users.remember(uid, name);    // first time in Lumi-Town: a name for their account
     const ticket = crypto.randomBytes(24).toString('hex');                         // nobody guesses that
-    tickets.set(ticket, { who: { key: uid ? `u${uid}` : `t-${line}`, uid, name, guest: Boolean(guest), silent: Boolean(guest || silent), view: view && { w: view[0], h: view[1] } }, at: nowMs(), p: null, send: null }); // waits for its stream
+    tickets.set(ticket, { who: { key: uid ? `u${uid}` : `t-${line}`, uid, name, guest: Boolean(guest), silent: Boolean(guest || silent), view: view && { w: view[0], h: view[1], book: view[2] || 0 } }, at: nowMs(), p: null, send: null }); // waits for its stream
     return { ticket };
   }, { auth: false });
 

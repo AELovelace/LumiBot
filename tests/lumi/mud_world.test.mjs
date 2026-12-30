@@ -190,15 +190,15 @@ test("choices: a number does what it says", () => {
 test("play by machine: 40 random players, 6000 steps, no bug, no lost or invented coin", () => {
   const rng = Seeded(4242); const errors = []; const { logger } = require("../../src/logger.js"); const real = logger.error; logger.error = (m) => errors.push(m);
   try {
-    const many = Array.from({ length: 40 }, (_, i) => { const uid = i % 4 ? player() : null; if (uid && i % 3) setPet(uid, { level: 1 + (i % 45) }); return visitor(`P${i}`, { uid, view: i % 3 ? { w: 42 + 36 * (i % 2), h: 9 } : null }); });      // two of three on the map
+    const many = Array.from({ length: 40 }, (_, i) => { const uid = i % 4 ? player() : null; if (uid && i % 3) setPet(uid, { level: 1 + (i % 45) }); return visitor(`P${i}`, { uid, view: i % 3 ? { w: 42 + 36 * (i % 2), h: 9, book: i % 4 ? 14 + (i % 5) : 0 } : null }); });      // two of three on the map
     const money = () => env.db.getDb().prepare("SELECT ROUND(SUM(balance), 2) AS n FROM accounts").get().n; const all = money();   // every purse, shop and bank together
-    const words = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "north", "east", "south", "west", "take", "down", "home", "map", "look", "go 1", "go 3", "go 5", "hit 1", "hit 2 b", "defend", "run", "potion", "aim", "unlock", "cup 2", "turn 3", "turn 6", "press 1 2", "runes 1 2 3 4", "push ud", "back", "say hi", "give up", "me", "drink", "buy potion", "xattack", "", "", "walk nnnnnn", "walk eeeeeeee", "walk ssssss", "walk wwwwwwww", "walk nwse", "walk eeennn", "use", "rune sun", "rune star", "close", "skills", "shop", "go"];
+    const words = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "north", "east", "south", "west", "take", "down", "home", "map", "look", "go 1", "go 3", "go 5", "hit 1", "hit 2 b", "defend", "run", "potion", "aim", "unlock", "cup 2", "turn 3", "turn 6", "press 1 2", "runes 1 2 3 4", "push ud", "back", "say hi", "give up", "me", "drink", "buy potion", "xattack", "", "", "walk nnnnnn", "walk eeeeeeee", "walk ssssss", "walk wwwwwwww", "walk nwse", "walk eeennn", "use", "rune sun", "rune star", "close", "skills", "shop", "go", "book", "stats", "skills mage", "moves", "mods", "book next", "book tree", "book yes", "book place", "book respec", "book reset", "use"];
     for (let i = 0; i < 6000; i += 1) {
       const v = many[rng.randrange(many.length)]; clock += rng.randrange(900);
       if (rng.randrange(150) === 0) { world.disconnect(v.p, v.send); v.open(); } else v.do(words[rng.randrange(words.length)]);
       if (i % 5 === 0) world.tick();
       assert.ok(!/undefined|NaN|\[object/.test(v.lines.join("\n") + JSON.stringify(v.state) + JSON.stringify(v.view || {})), v.lines.join("\n"));
-      if (v.view) { assert.ok(v.view.rows.length === v.p.view.h && v.view.rows.every((l) => l.length <= v.p.view.w)); if (v.view.me[0] >= 0) assert.equal(v.view.rows[v.view.me[1]][v.view.me[0]], "@", v.view.rows.join("\n")); }
+      if (v.view) { assert.ok(v.view.rows.length === (v.view.land === "book" ? v.p.view.book : v.p.view.h) && v.view.rows.every((l) => l.length <= v.p.view.w)); if (v.view.me[0] >= 0) assert.equal(v.view.rows[v.view.me[1]][v.view.me[0]], "@", v.view.rows.join("\n")); }
       if (v.uid) assert.equal(trips.onTrip(v.uid, clock), Boolean(v.p.trip), "saved and played trip agree");
       for (const f of [...world.floors.values()]) for (const r of Object.values(f.rooms)) if (r.fight) assert.ok(r.fight.lumis.some((l) => l.hp > 0 && !l.gone) && !r.fight.outcome, "no dead fight stays behind");
     }
@@ -267,4 +267,64 @@ for (const kind of ["key", "sokoban", "lights", "runes"]) {
 
 test("skills by numbers, and a standing player isn't sent the same picture twice", () => {
   const uid = player(); strong(uid); const a = visitor("Anna", { uid, view: VIEW }); a.do("skills"); a.do("1"); const n = a.state.choices[0]; assert.match(n, /^Learn /); a.do("1"); assert.equal(petOf(uid).skills.length, 1); assert.notEqual(a.state.choices[0], n); a.view = null; a.do("me"); world.tick(); assert.equal(a.view, null);
+});
+
+// ---------------------------------------------------------------- the Lumi book (book.js)
+
+const Book = require("../../src/lumi/mud/book.js");
+const BOOK = { w: 78, h: 12, book: 16 }; const PHONE = { w: 42, h: 9, book: 16 };
+const page = (v) => v.view.rows.join("\n"); const inked = (v, k) => v.view.rows.map((l, y) => [...l].filter((_, x) => v.view.ink[y][x] === k).join("")).join("\n").trim();
+
+test("the book: every skill of every tree is drawn whole, on big and small screens, and the arrows reach all of them", () => {
+  for (const view of [BOOK, PHONE, { w: 78, h: 10, book: 14 }, { w: 42, h: 8, book: 14 }]) {
+    const a = visitor("Anna", { uid: player(), view }); strong(a.uid); a.do("skills"); assert.equal(a.view.land, "book");
+    for (const t of Book.TREES) {
+      a.do(`skills ${t.id}`); const start = a.p.book.at; const drawn = page(a);
+      for (const n of t.nodes) assert.ok(drawn.includes(`${n.needs.length ? "." : "o"} ${n.name}`), `${n.name} at ${view.w} x ${view.book}\n${drawn}`);
+      const seen = new Set([start]); const queue = [start];                        // every way of moving, from every skill
+      for (const at of queue) for (const way of "nesw") { a.p.book.tree = t.id; a.p.book.at = at; a.do(`walk ${way}`); if (a.p.book.tree === t.id && !seen.has(a.p.book.at)) { seen.add(a.p.book.at); queue.push(a.p.book.at); } }
+      assert.equal(seen.size, t.nodes.length, `${t.name}: ${[...seen]}`);
+      assert.ok(a.view.rows.length <= view.book && a.view.rows.every((l, y) => l.length <= view.w && l.length <= a.view.ink[y].length && a.view.ink[y].length <= view.w), "rows and ink fit each other");
+    }
+    a.do("close"); assert.equal(a.view.land, "tavern");
+  }
+});
+
+test("the book on a phone: what she can do is never cut off", () => {
+  const uid = player(); strong(uid); const a = visitor("Anna", { uid, view: PHONE });
+  for (const known of [[], Object.values(B._NODES).filter((n) => n.at[1] < 2).map((n) => n.id)]) {
+    setPet(uid, { level: 40, skills: known }); a.do("skills");
+    for (const t of Book.TREES) for (const n of t.nodes) {
+      Object.assign(a.p.book, { tree: t.id, at: n.id }); a.do("walk"); const gap = n.needs.filter((id) => !known.includes(id));
+      assert.match(page(a), known.includes(n.id) ? /Learned/ : gap.length ? new RegExp(`First: .*${B._NODES[gap.at(-1)].name}`) : /Enter: learn it \(\d points?\)|she has \d+/, n.name);
+      if (!known.includes(n.id) && !gap.length && a.state.choices.includes("Learn")) { a.do("use"); assert.match(page(a), /Enter: yes/, n.name); }
+    }
+  }
+});
+
+test("the book: learning asks first, needs the skill above and the points", () => {
+  const uid = player(); strong(uid); const a = visitor("Anna", { uid, view: BOOK }); a.do("skills fighter"); const left = B.points(petOf(uid));
+  a.do("use"); assert.match(page(a), /Learn it for 1 point\?/); assert.deepEqual(a.state.choices, ["Yes", "No"]); a.do("2"); assert.equal(petOf(uid).skills.length, 0); a.do("use"); a.do("walk s"); assert.doesNotMatch(page(a), /Learn it for/, "moving on means no"); assert.match(a.do("use"), /needs Heavy Paw first/);
+  a.do("walk n"); a.do("use"); assert.match(a.do("use"), /learned Heavy Paw/); assert.deepEqual(petOf(uid).skills, ["heavy-paw"]); assert.equal(B.points(petOf(uid)), left - 1); assert.equal(a.view.land, "book", "the book stays open"); assert.match(page(a), /\* Heavy Paw/); assert.match(a.do("use"), /knows Heavy Paw already/);
+  setPet(uid, { level: 2 }); a.do("walk s"); assert.match(a.do("use"), /costs 1 skill points?, she has 0|costs 1/); assert.equal(petOf(uid).skills.length, 1);
+});
+
+test("the book: stat points are tried out, kept with Enter, forgotten otherwise, never too many", () => {
+  const uid = player(); setPet(uid, { level: 3, stat_points: Object.fromEntries(B.STAT_KEYS.map((k) => [k, 0])) }); const a = visitor("Anna", { uid, view: BOOK }); a.do("stats"); const free = B.statPointsLeft(petOf(uid)); const cap = B.statCap(petOf(uid)); assert.ok(free > cap);
+  a.do(`walk s${"e".repeat(50)}`); const n = Math.min(free, cap); assert.equal(a.p.book.add.attack, n); assert.equal(petOf(uid).stat_points?.attack || 0, 0, "only tried out"); assert.match(page(a), /Attack +\d+ .*->/); a.do("walk w"); assert.equal(a.p.book.add.attack, n - 1);
+  a.do("close"); a.do("stats"); assert.equal(petOf(uid).stat_points?.attack || 0, 0); assert.deepEqual(a.p.book.add, {}); a.do("walk see"); a.do("use"); assert.equal(petOf(uid).stat_points.attack, 2); assert.equal(B.statPointsLeft(petOf(uid)), free - 2); a.do("walk wwww"); assert.equal(petOf(uid).stat_points.attack, 2, "what is placed stays");
+  a.do(String(a.state.choices.indexOf("Place for me") + 1)); assert.equal(B.statPointsLeft(petOf(uid)), 0); assert.ok(!petOf(uid).auto_stats, "once, not from now on"); const purse = coins(uid); a.do(String(a.state.choices.indexOf("Take all back") + 1)); assert.match(page(a), /Take back every point/); a.do("2"); assert.equal(B.statPointsLeft(petOf(uid)), 0); assert.equal(coins(uid), purse);
+  a.do(String(a.state.choices.indexOf("Take all back") + 1)); a.do("1"); assert.equal(B.statPointsLeft(petOf(uid)), free);
+});
+
+test("the book: moves and mods", () => {
+  const uid = player(); strong(uid); setPet(uid, { mods_owned: ["aether-coil"], mods: [null, null, null, null, null] }); const a = visitor("Anna", { uid, view: PHONE }); a.do("moves"); assert.match(page(a), /\[x\] Pounce/); a.do("use"); assert.match(page(a), /\[ \] Pounce/); a.do("use"); assert.match(page(a), /\[x\] Pounce/);
+  a.do("book next"); assert.match(page(a), /1 cybertek/); assert.match(a.do("use"), /Empty/); a.do("walk sssssss"); a.do("use"); assert.ok(petOf(uid).mods.includes("aether-coil")); a.do("walk nnnnnnn"); a.do(`walk ${"s".repeat(petOf(uid).mods.indexOf("aether-coil"))}`); a.do("use"); assert.ok(!petOf(uid).mods.includes("aether-coil"));
+});
+
+test("the book: not in a fight, creatures wait outside, typing something else closes it, talking doesn't", () => {
+  const uid = player(); strong(uid); const a = visitor("Anna", { uid, view: BOOK }); a.do("book"); assert.equal(a.view.land, "book"); a.do("say hello"); assert.equal(a.view.land, "book"); a.do("who"); assert.equal(a.view.land, "tavern"); a.do("go 1"); assert.equal(a.p.book, null);
+  const k = den(a); a.do(nextTo(a, k)); assert.equal(a.p.at, k); const room = a.p.floor.rooms[k]; a.do("book"); assert.equal(a.view.land, "book"); for (let i = 0; i < 60; i += 1) { clock += 1000; world.tick(); } assert.equal(room.fight, null, "it leaves a reader alone"); assert.ok(!a.state.choices.some((c) => /back/.test(c)), "handing back only at home");
+  a.do("close"); for (let i = 0; i < 60 && !room.fight; i += 1) { clock += 1000; world.tick(); } assert.ok(room.fight); assert.match(a.do("book"), /middle of a fight/); assert.equal(a.view.land, PLACE); a.do("skills"); assert.equal(a.view.land, PLACE);
+  const b = visitor("Bea", { view: VIEW }); assert.match(b.do("skills"), /Fighter 0\/8/, "without room for the book: in words"); assert.equal(b.view.land, "tavern");
 });

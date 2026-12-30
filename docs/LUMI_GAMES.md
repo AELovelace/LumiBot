@@ -166,6 +166,11 @@ in plain characters: Games > Lumi-Dungeons. The game runs here in the bot; the B
   keys and lamps. A creature comes nearer (about three steps in four seconds) and the fight starts when it touches her,
   or when she walks into it. Friends join by walking into it too. Crates and lamps are solved with the arrows on the
   map's place. In the tavern the signs do things: SHOP, SKILLS, DOOR. Typing `north` still goes a whole room.
+* **The Lumi book** (`src/lumi/mud/book.js`, Tab or "Lumi book"): four pages over the map. Skills are drawn as their tree
+  (`*` learned, `o` can be learned, `.` needs the one above), Stats as bars; there Right tries a point, Left takes it off
+  again, and Enter keeps them. On Moves and Mods, Enter takes something along or puts it away. Tab turns the page, Esc
+  closes. Learning and handing points back ask first. Creatures leave a reader alone, and it can't be opened in a fight.
+  Everything goes through the typed commands (`desk.js`), with the same rules and prices.
 * **In words:** a terminal that can't move the cursor, or is smaller than 44 x 22, gets no map. It plays the same world
   room by room, and there a creature attacks at the door.
 * **Turns:** 30 seconds to choose, then she defends.
