@@ -198,7 +198,10 @@ function view(world, p) {
     const left = count.stats - tried(p); top += B.STAT_KEYS.length; const down = !B.STAT_KEYS[book.row] && !book.top; if (h - top > 2) top += 1; // a line of air, if there's room
     let from = 1; for (const b of buttons(p, pet)) { const on = down && b[0] === button(p, pet)[0]; if (on) put(from - 1, top, '>', 't'); from = put(from, top, ` ${b[1]} `, on ? 's' : 'n') + 1; } // the buttons
     top += 1;
-    const hint = down ? [button(p, pet)[2], 'y'] : tried(p) ? [`${left} left. Enter: keep them`, 't'] : left ? [`${left} to place. Right adds, left takes off`, 'y'] : ['Every point is placed', 'd'];
+    const stat = book.top ? null : B.STAT_KEYS[book.row]; const full = left > 0 && stat && (pet.stat_points[stat] || 0) + (book.add[stat] || 0) >= cap; // points wait, but this stat can't take one
+    const keep = tried(p) ? '. Enter: keep them' : ''; const each = B.statCap({ level: 2 }); // the room that every level brings
+    const why = pet.level >= B.MAX_LEVEL ? 'Full: that is the most' : wide ? `Full for level ${pet.level}. Each level makes room for ${each} more` : keep ? `Full (${each} a level)` : `Full for level ${pet.level}. ${each} more each level`; // why Right does nothing
+    const hint = down ? [button(p, pet)[2], 'y'] : full ? [why + keep, 'y'] : tried(p) ? [`${left} left. Enter: keep them`, 't'] : left ? [`${left} to place. Right adds, left takes off`, 'y'] : ['Every point is placed', 'd'];
     put(1, Math.min(top, h - 1), hint[0], hint[1]);
   } else {
     const list = items(world, p); const it = list[book.row]; const room = h - top - 1 - below - (wide ? 0 : 1);

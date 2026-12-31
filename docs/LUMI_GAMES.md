@@ -177,7 +177,8 @@ in plain characters: Games > Lumi-Dungeons. The game runs here in the bot; the B
 * **The Lumi book** (`src/lumi/mud/book.js`, Tab or "Lumi book"): four pages over the map. Skills are drawn as their tree
   (`*` learned, `o` can be learned, `.` needs the one above), Stats as bars; there Right tries a point, Left takes it off
   again, and Enter keeps them. On Moves and Mods, Enter takes something along or puts it away. Tab turns the page, or the
-  arrows do: Up from the first line leads to the names of the pages, there Left and Right turn. Under the stats stand buttons. Esc
+  arrows do: Up from the first line leads to the names of the pages, there Left and Right turn. Under the stats stand buttons;
+  a stat that is full says so (each level makes room for 3 more points in every stat). Esc
   closes. Learning and handing points back ask first. Creatures leave a reader alone, and it can't be opened in a fight.
   Everything goes through the typed commands (`desk.js`), with the same rules and prices.
 * **In words:** a terminal that can't move the cursor, or is smaller than 44 x 22, gets no map. It plays the same world

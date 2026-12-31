@@ -321,6 +321,16 @@ test("the book: stat points are tried out, kept with Enter, forgotten otherwise,
   const purse = coins(uid); a.do("walk eee"); a.do("use"); assert.match(page(a), /Take back every point\?/); a.do("use"); assert.equal(B.statPointsLeft(petOf(uid)), 0, "Enter twice is no"); assert.equal(coins(uid), purse); a.do("use"); a.do("walk w"); a.do("use"); assert.equal(B.statPointsLeft(petOf(uid)), free);
 });
 
+test("the book: a full stat says why it takes no more points", () => {
+  for (const view of [BOOK, PHONE, { w: 42, h: 8, book: 14 }]) for (const level of [2, 10, B.MAX_LEVEL]) {
+    const uid = player(); setPet(uid, { level, stat_points: {}, auto_stats: false }); const a = visitor("Anna", { uid, view }); const cap = B.statCap(petOf(uid)); const top = level === B.MAX_LEVEL;
+    const why = top ? "Full: that is the most" : view.w > 60 ? `Full for level ${level}. Each level makes room for 3 more` : `Full for level ${level}. 3 more each level`;
+    a.do("stats"); assert.doesNotMatch(page(a), /Full/); for (let i = 1; i < cap; i += 1) a.do("walk e"); assert.doesNotMatch(page(a), /Full/, "room for one more"); a.do("walk e");
+    assert.ok(page(a).includes(`${top || view.w > 60 ? why : "Full (3 a level)"}. Enter: keep them`), page(a)); // tried out: why, and how to keep them
+    a.do("walk e"); assert.equal(Object.values(a.p.book.add)[0], cap, "never more"); a.do("walk s"); assert.doesNotMatch(page(a), /Full/, "the next stat has room"); a.do("walk n"); a.do("use"); assert.ok(page(a).includes(why) && !/keep them/.test(page(a)), page(a)); // placed: why
+  }
+});
+
 test("the book: up from the first line are the names of the pages, left and right turn them", () => {
   const a = visitor("Anna", { uid: player(), view: PHONE }); a.do("skills"); a.do("walk nnnn"); assert.ok(a.p.book.top); const seen = []; for (let i = 0; i < 4; i += 1) { a.do("walk e"); seen.push(a.p.book.page); } assert.deepEqual(seen, ["stats", "moves", "mods", "skills"]); a.do("walk www"); assert.equal(a.p.book.page, "stats"); a.do("use"); assert.ok(!a.p.book.top); a.do("walk e"); assert.equal(a.p.book.page, "stats");
 });
