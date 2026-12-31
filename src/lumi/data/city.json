@@ -120,7 +120,9 @@
     {"id": "deal-left", "kind": "dealer", "chunk": "l1", "at": [5, 6], "name": "Petal Avenue dealer"},
     {"id": "deal-right", "kind": "dealer", "chunk": "r1", "at": [5, 6], "name": "Starlight dealer"},
     {"id": "drop-left", "kind": "drop", "chunk": "l1", "at": [5, 12], "name": "Daisy Lane drophouse"},
-    {"id": "drop-right", "kind": "drop", "chunk": "r2", "at": [5, 12], "name": "Nova Street drophouse"}
+    {"id": "drop-right", "kind": "drop", "chunk": "r2", "at": [5, 12], "name": "Nova Street drophouse"},
+    {"id": "holdings", "kind": "work", "place": "holdings", "chunk": "down", "at": [20, 6], "name": "Lumi Holdings Inc."},
+    {"id": "coffee", "kind": "work", "place": "coffee", "chunk": "down", "at": [0, 6], "name": "Moonbeam Coffee"}
   ],
   "start_blocks": 2,
   "price": {"base": 5000, "decay": 0.88, "floor": 1500, "avenue": 1.2, "round": 50, "sell_office": 0.5, "list_min": 0.5, "list_max": 3.0}

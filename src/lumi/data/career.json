@@ -1,0 +1,17 @@
+{
+  "_about": "Work in Lumi City (Doll, 2026-12-31, SLB-18). Every number of the jobs stands here; the rules are in src/lumi/city/career.js, the minigames in public/lumi/lumi-pet/job-rules.js. Pay is whole SadGirlCoins: base for turning up, bonus for a perfect shift, times the rank's raise at Lumi Holdings. The most she can earn in a day with all honest work together (parcels too) is job.day in streets.json.",
+  "shifts_day": 4,
+  "grace": 25,
+  "clean_days": 3,
+  "jobs": {
+    "janitor": { "name": "Janitor", "place": "holdings", "rank": 0, "base": 10, "bonus": 50, "trains": ["hustle"] },
+    "barista": { "name": "Barista", "place": "coffee", "rank": 0, "base": 10, "bonus": 55, "trains": ["charm"] },
+    "switchboard": { "name": "Switchboard operator", "place": "holdings", "rank": 1, "base": 15, "bonus": 75, "trains": ["smarts", "charm"] }
+  },
+  "ranks": [
+    { "id": "visitor", "name": "Visitor", "times": 1, "needs": {} },
+    { "id": "mail", "name": "Mail room", "times": 1.2, "needs": { "shifts": 3, "hustle": 4 } },
+    { "id": "reception", "name": "Receptionist", "times": 1.5, "needs": { "shifts": 10, "charm": 12, "hustle": 8 } },
+    { "id": "accounts", "name": "Accountant", "times": 2, "needs": { "shifts": 24, "smarts": 20, "charm": 18, "hustle": 12 } }
+  ]
+}

@@ -465,6 +465,7 @@ function caught(uid, officer) {
   if (me.cop || !count(me.bag)) return false;
   me.cop = { name: officer, until: nowMs() + RULES.police.answer * 1000 };
   save(me);
+  require('./career').caught(uid);                                                  // her record at work isn't clean for a while (required here: career.js requires this file)
   return true;
 }
 
