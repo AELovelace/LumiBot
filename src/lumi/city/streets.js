@@ -256,7 +256,7 @@ function bailout(amount) {
 
 /**
  * Honest work: pay an exact wage, inside db.tx(). Every kind of work in the cities (parcels here, shifts in the career)
- * shares the one daily limit of the game "jobs", and the casino steps in when the bank is low. `ref` pays only once.
+ * shares the one daily limit of the game "jobs" (job.day in streets.json: 0 = none), and the casino steps in when the bank is low. `ref` pays only once.
  * Returns sgc.pay's answer: { paid, owed, capped, duplicate? }.
  */
 function wage(uid, name, amount, kind, ref) {
@@ -395,7 +395,7 @@ const ACTS = {
     if (now < job.from) throw conflict('That was faster than anyone can walk! Give it a moment.'); // a page that jumped there
     const done = wage(me.uid, name, job.pay, 'delivery', `lumi-job:${job.id}`);
     me.job = null;
-    return done.paid + done.owed ? `Delivered! ${done.paid + done.owed} SGC, honestly earned.` : "Delivered! That was enough work for today, though: no more pay until tomorrow.";
+    return done.paid + done.owed ? `Delivered! ${done.paid + done.owed} SGC, honestly earned.` : "Delivered! But the city has no more pay for me today.";
   },
 
   /** Take the train to another city. No coins: she hops over the gate, so nobody is ever stuck. */

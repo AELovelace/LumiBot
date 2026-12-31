@@ -753,6 +753,7 @@
     if (workBusy) return;
     workBusy = true;
     townHere().then(function () { return G.api(API + "career", send); }).then(function (data) {
+      if (!send && !data.place && (tries || 0) < 3) { setTimeout(function () { if (townList && townList.kind === "work") workAsk(undefined, (tries || 0) + 1); }, 400); return; } // an older "I'm here" came in after the newest: she's at the door, so look again
       work = data; snap.coins = data.coins; $("lp-coins").textContent = money(data.coins);
       if (data.said) say(data.said);
       if (!send) return;
@@ -801,7 +802,7 @@
   function listRows(list) { // The rows of a list open in the town's panel.
     const me = cityData ? cityData.me : null, cat = cityData ? cityData.catalog : null, mineLot = myLot(), mineData = mineLot ? lotData(mineLot.id) : null;
     if (list.kind.indexOf("street") === 0) return streetRows(list);
-    if (list.kind === "work") return Cu.rows(work, { act: workAsk, back: backRow });
+    if (list.kind === "work") return Cu.rows(work, { act: workAsk, back: backRow, sure: function (key, ask, send) { return function () { if (pendingConfirm !== key) { pendingConfirm = key; say(ask); return; } pendingConfirm = null; workAsk(send); }; } });
     if (list.kind === "goto") return goPlaces();
     if (list.kind === "home-town") return ["left", "right"].map(function (side) {
       return { key: "town-" + side, icon: side === "left" ? "🌷" : "⭐", name: "Live in " + TI.TOWN_NAME[side], hint: side === "left" ? "Flower lanes off Petal Avenue · Lumi Heights West" : "Star streets off Starlight Boulevard · Lumi Heights East",

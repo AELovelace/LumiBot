@@ -33,3 +33,5 @@
 .lj-calls button { width: 100%; text-align: left; }
 .lj-calls s { position: absolute; left: 0; bottom: 0; height: 4px; background: #70ebea; }                          /* how long they'll wait */
 .lj-calls button[data-hot] s { background: #ff4d6d; }
+.lj-bill button { display: flex; justify-content: space-between; gap: 10px; }                                 /* a receipt: what on the left, sums on the right */
+.lj-bill span { white-space: nowrap; font-variant-numeric: tabular-nums; }

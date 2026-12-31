@@ -260,11 +260,11 @@ The streets of Lumi City are a trading game (Doll, 2026-12-31, SLB-17). Everythi
   counts (`police.ranks` and `police.squads` in `streets.json`). A win keeps the goods and gives EXP (no coins); a loss costs half of them.
   Bruises stay, as after any fight. Every turn she can also run (a quick Lumi gets away more easily; a failed try costs the turn), bribe,
   or drop it all. No answer in 45 seconds, or closing the page in a chase, costs a third.
-* **Jobs:** the board Downtown gives out parcels for somebody's door. They pay by the length of the walk, up to 1,000 SGC a day.
+* **Jobs:** the board Downtown gives out parcels for somebody's door. They pay by the length of the walk, as many a day as she likes.
 
 **Where the coins come from.** Nothing is minted. Purchases go to Lumi-Town, sales are paid by Lumi-Town Bank. A pile of goods
 remembers what it cost: a sale gives that back, and only the rest is profit. Profit is limited to 3,000 SGC a person and 15,000 for
-everybody a day (Los Angeles days); jobs come on top, up to 1,000 a person. When the bank would fall below 50,000, **Momiji
+everybody a day (Los Angeles days); jobs come on top, without a limit. When the bank would fall below 50,000, **Momiji
 Casino** pays for the sale or the wage (the mob finances the street trade), as long as it keeps 250,000 itself: ledger `lumi_streets_bailout`.
 
 | What | Where |
@@ -309,23 +309,30 @@ Homes, plots, the Arcade and the dungeon are in Lumi City only. In the other fiv
   officers, spots and buildings. A building's `build` is `hut`, `shed`, `tower` or `manor`.
 * `src/lumi/city/cities.js` checks them at start: every door and spot must be reachable from the station, or the bot says what is wrong.
 * `GET /api/lumi-pet/cities` gives the page the five maps; `city-map.js` and `city-art.js` build and draw all six.
-* All work (parcels and shifts) is paid by `streets.wage()`: one daily limit of 1,000 SGC a person.
+* All work (parcels and shifts) is paid by `streets.wage()`: no daily limit (Doll, 2026-12-31). The game `jobs` on the admin page can set one, for all work together.
 
 ### Work and a career
 
-The legal way to pay Tewi back (Doll, 2026-12-31, SLB-18). A workplace is a spot of kind `work`: the **Lumi Holdings** tower
-between the real-estate office and the casino, and the **Moonbeam Coffee** cart left of Lumi Heights West. A shift is a minigame:
+The legal way to pay Tewi back (Doll, 2026-12-31, SLB-18). A workplace is a spot of kind `work`. Every city has one company, a
+small tower on its main street: **Lumi Holdings** (Lumi City), **Lunar Pharma** (Bamboo Bottoms), **Scarlet Estates**, **Kappa
+Industries**, **Mushroom & Moon Magic Works** and **Hellfire Energy**. Lumi City also has the **Moonbeam Coffee** cart. A shift is a minigame:
 
 | Job | Where | The game | Teaches | Pay, bad to perfect, before the raise |
 |---|---|---|---|---|
-| Janitor | Lumi Holdings | Mop every tile of three floors without stepping on a wet one | Hustle | 30 to 60 |
+| Janitor | every company | Mop every tile of three floors without stepping on a wet one | Hustle | 30 to 60 |
 | Barista | Moonbeam Coffee | Remember five orders, and stop each pour at the line | Charm | 32 to 65 |
-| Switchboard operator | Lumi Holdings, from Mail room up | Plug fourteen callers into the line they need | Smarts, some Charm | 45 to 90 |
+| Switchboard operator | every company, from Mail room up | Plug fourteen callers into the line they need | Smarts, some Charm | 45 to 90 |
+| Bookkeeper | every company, from Accountant up | Find the line that was added up wrong on six receipts | Smarts | 49 to 100 |
 
-* **4 shifts a day.** A shift counts when she clocks in. Under 40% of the points pays nothing. Shifts and parcels share the
-  1,000 SGC a day (`streets.wage()`), and she can't clock in with goods in her coat.
-* **The ladder:** Visitor, Mail room (pay × 1.2), Receptionist (× 1.5), Accountant (× 2). Each step needs shifts and stats, and is
-  asked for at the tower. When an officer has found goods on her, the next step waits for 3 days.
+* **4 shifts a day.** A shift counts when she clocks in. Under 40% of the points pays nothing. She
+  can't clock in with goods in her coat.
+* **The ladder:** Visitor, Mail room (pay × 1.2), Receptionist (× 1.5), Accountant (× 2), Manager (× 2.5), Vice President (× 3).
+  Each company has its own: rank and shifts count there only, but Smarts, Charm and Hustle come along. Each step needs shifts and
+  stats, and is asked for at the company's door. When an officer has found goods on her, the next step waits for 3 days.
+* **One CEO per city** (Doll). A Vice President takes an empty chair, or a taken one with more ★ from that company in the last 7 days
+  than its CEO has. A new CEO is safe for 24 hours; an arrested one can be replaced at once. Nobody holds two chairs, and a CEO can step
+  down. Shifts there pay × 3.5, and there is a salary once a day, after a good shift there: 300 SGC and a tenth of what everybody else
+  earned in that company the day before.
 * **Nobody can claim a score.** The server gives the shift a seed, the page sends what was pressed, and the server plays it again
   with the same rules file. A shift that is impossible, faster than time or far too late isn't paid.
 * Keys, a TV remote and a gamepad: arrows and Enter; ⏮ ⏭ (`[` `]`) pick another caller, or skip a floor. Mouse and touch: press things.
@@ -336,13 +343,14 @@ between the real-estate office and the casino, and the **Moonbeam Coffee** cart 
 | The rules / the route | `src/lumi/city/career.js` / `src/lumi/routes/career.js` (`/api/lumi-pet/career`) |
 | The minigames: rules, screens, styles | `job-rules.js`, `job-play.js`, `job-play.css` in `public/lumi/lumi-pet/` |
 | Menus and drawings | `public/lumi/lumi-pet/career-ui.js` |
-| Table / ledger | `lumi_career` (one row a person) / `lumi_jobs_shift` |
+| Tables | `lumi_career` (one row a person), `lumi_career_days` (stars and wages in each company each day), `lumi_ceos` (the six chairs) |
+| Ledger | `lumi_jobs_shift`, `lumi_jobs_salary` |
 | Switch it off | game `jobs` on the Lumi admin page |
 
-**A new workplace:** a spot in `city.json` or `cities.json` with `"kind": "work", "place": "<name>"`, and a job with that `place` in
+**A new workplace:** a spot in `city.json` or `cities.json` with `"kind": "work", "place": "<name>"` (a company's place is `holdings`, with a `sign` and a `neon` colour), and a job with that `place` in
 `career.json`. A new minigame also needs its rules in `job-rules.js` and its screen in `job-play.js`.
-**Trying it:** `/try/work?n=1&hustle=4&shifts=3&rank=0&today=0` sets stats, rank and shifts on the test server.
-Tests: `tests/lumi/city_career.test.mjs`. Still to come: the ranks up to CEO, and more jobs.
+**Trying it:** `/try/work?n=1&city=docks&hustle=4&shifts=3&rank=0&today=0&stars=9` sets stats, and rank, shifts and stars in one city.
+Tests: `tests/lumi/city_career.test.mjs`. Still to come: more jobs.
 
 ## Where the money goes
 

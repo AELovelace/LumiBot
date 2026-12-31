@@ -9,7 +9,7 @@ import { serve, client } from "./pet_http.mjs";
 const require = createRequire(import.meta.url);
 const { eco, lumi, db } = boot();
 const S = require("../../src/lumi/city/streets.js"), cities = require("../../src/lumi/city/cities.js"), { Police } = require("../../src/lumi/city/police.js");
-const { HOUSES } = require("../../src/lumi/pet/lumihouse.js"), users = require("../../src/lumi/users.js"), C = require("../../public/lumi/lumi-pet/city-map.js");
+const { HOUSES } = require("../../src/lumi/pet/lumihouse.js"), users = require("../../src/lumi/users.js"), tuning = require("../../src/lumi/tuning.js"), C = require("../../public/lumi/lumi-pet/city-map.js");
 const srv = await serve(lumi);
 let clock = Date.now();
 after(() => { db.setClock(null); lumi.stopLumiGames(); srv.close(); });
@@ -114,12 +114,12 @@ test("a coat and a store have an end", () => {
   db.tx(() => { const me = S.load(p); me.stash.flat = { ash: { n: 55, cost: 0 } }; S.save(me); }); home(p); refused(() => act(p, "stash", { good: "tea", n: 6 }), /room for 5/); act(p, "stash", { good: "tea", n: 5 });
 });
 
-test("a job: a parcel to a door, paid once, at walking speed, with a daily end; the police don't mind", () => {
+test("a job: a parcel to a door, paid once, at walking speed, as many a day as she likes; the police don't mind", () => {
   const p = person(0); stand(p, "jobs"); const job = act(p, "job").job; assert.ok(job.pay >= S.RULES.job.base); assert.equal(S.wanted(p), false); refused(() => act(p, "job"), /still have a parcel/);
   stand(p, job.door); refused(() => act(p, "deliver"), /faster than anyone/); clock += 60_000; stand(p, "jobs"); refused(() => act(p, "deliver"), /This parcel is for/);
   stand(p, job.door); assert.equal(act(p, "deliver").coins, job.pay); refused(() => act(p, "deliver"), /no parcel/);
-  for (let i = 0; i < 80; i++) { stand(p, "jobs"); const j = act(p, "job").job; clock += 60_000; stand(p, j.door); act(p, "deliver"); }
-  assert.ok(eco.getBalance(p) <= 2 * S.RULES.job.day); assert.ok(eco.getBalance(p) >= S.RULES.job.day); // (the clock may have passed midnight once)
+  let sum = eco.getBalance(p); for (let i = 0; i < 80; i++) { stand(p, "jobs"); const j = act(p, "job").job; sum += j.pay; clock += 60_000; stand(p, j.door); act(p, "deliver"); }
+  assert.equal(S.RULES.job.day, 0); assert.equal(eco.getBalance(p), sum); assert.ok(sum > 1000);
 });
 
 test("the police leave an empty coat alone, chase a full one, lose her indoors, and catch who stands still", () => {
@@ -182,10 +182,10 @@ test("goods are cheap here and dear there, drophouses in every city, and a parce
   stand(p, "hel-jobs", "hell"); const job = act(p, "job").job; assert.match(job.address, /Old Hell Alley/); clock += 60_000; stand(p, job.door, "hell"); assert.match(act(p, "deliver").said, /Delivered/);
 });
 
-test("parcels and shifts share one daily limit, a ref pays once, and no coin is made", () => {
-  const p = person(0), before = total(), day = S.RULES.job.day, pay = (n, kind, ref) => db.tx(() => S.wage(p, "Doll", n, kind, ref));
-  assert.equal(pay(day - 10, "shift", `lumi-test:${p}:1`).paid, day - 10); assert.equal(pay(50, "shift", `lumi-test:${p}:1`).duplicate, true);
-  const last = pay(50, "delivery", `lumi-test:${p}:2`); assert.equal(last.paid, 10); assert.equal(last.capped, true); assert.equal(pay(5, "shift", `lumi-test:${p}:3`).paid, 0); assert.equal(total(), before);
+test("a daily limit set by an admin counts for all work together, a ref pays once, and no coin is made", () => {
+  const p = person(0), before = total(), day = 1000, pay = (n, kind, ref) => db.tx(() => S.wage(p, "Doll", n, kind, ref));
+  tuning.setGame("jobs", "dailyCap", day, "test"); assert.equal(pay(day - 10, "shift", `lumi-test:${p}:1`).paid, day - 10); assert.equal(pay(50, "shift", `lumi-test:${p}:1`).duplicate, true);
+  const last = pay(50, "delivery", `lumi-test:${p}:2`); assert.equal(last.paid, 10); assert.equal(last.capped, true); assert.equal(pay(5, "shift", `lumi-test:${p}:3`).paid, 0); assert.equal(total(), before); tuning.setGame("jobs", "dailyCap", null, "test");
 });
 
 test("what isn't there can't be done: wrong spots, wrong numbers, wrong goods, a silent page", () => {
