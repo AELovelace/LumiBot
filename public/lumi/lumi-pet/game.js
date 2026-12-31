@@ -982,7 +982,13 @@
   let emoteList = [], emoteTimer = 0; // the emotes the server offers (lumitown.EMOTES); her own emote's end
   const heardIds = new Set(), mine = new Set(), muted = new Set(G.store.get("town-muted", [])); // lines already shown; my own lines; who this device has muted
 
-  function townHere() { // Tell the server where she stands (unless "Show me in town" is off), and hear who else is near, and what's been said here.
+  let hereNow = null, hereNext = null; // the message about where she stands that is on its way, and the one waiting behind it
+  function townHere() { // One at a time, so an older place never arrives after a newer one. Whoever asks meanwhile shares the next one, which says where she stands by then.
+    if (!hereNow) { const go = hereSend(), done = function () { if (hereNow === go) hereNow = null; }; hereNow = go; go.then(done, done); return go; }
+    if (!hereNext) { const send = function () { hereNext = null; return townHere(); }; hereNext = hereNow.then(send, send); }
+    return hereNext;
+  }
+  function hereSend() { // Tell the server where she stands (unless "Show me in town" is off), and hear who else is near, and what's been said here.
     if (!TOWN || !snap) return Promise.resolve();
     const inside = Boolean(townAt), spot = inside ? insideAt : cityFoot(); // (out in the city: always the middle of a tile)
     if (!spot || (!inside && !cityMap)) return Promise.resolve();         // not placed yet
