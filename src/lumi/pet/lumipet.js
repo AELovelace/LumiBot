@@ -582,7 +582,7 @@ function act(uid, action, opts = {}) {
     const dungeon = sibling('dungeon');                                             // her trip
     const party = sibling('party');                                                 // her party
     const run = action === 'drink' && dungeon ? dungeon.current(uid) : null;        // out exploring?
-    if ((run && !run.over) || (action === 'drink' && outWithOthers(uid))) throw new PetError('Lumi is out exploring. She can drink it there, in Lumi Dungeons.'); // not at home
+    if ((run && !run.over) || (action === 'drink' && outWithOthers(uid))) throw new PetError('Lumi is out exploring. She can drink it there.'); // not at home
     const battle = sibling('battle');                                               // skills, mods, potions
     if (!battle) throw new PetError("Lumi Dungeons isn't open yet.");               // module not in yet
     try {
@@ -699,7 +699,7 @@ function dungeonStart(uid, env, now = nowMs(), rng = null, opts = {}) {
   if (!dungeon) throw new PetError("Lumi Dungeons isn't open yet.");                // not in yet
   const party = sibling('party');                                                   // parties
   if (party && party.codeOf(uid)) throw new PetError('Lumi is in a party. Leave it to explore on her own.'); // in a party
-  if (outWithOthers(uid)) throw new PetError('Lumi is out in the BBS dungeon. Bring her home there first.'); // out on the BBS
+  if (outWithOthers(uid)) throw new PetError('Lumi is out in Lumi Dungeons. Bring her home there first.'); // out on the BBS
   try {
     dungeon.start(uid, pet, env, now, rng, opts);                                   // lumidungeon.start
   } catch (error) {

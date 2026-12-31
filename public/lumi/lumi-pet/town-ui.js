@@ -35,7 +35,7 @@
         { slug: "prism-drop", icon: "🔮", name: "Prism Drop", hint: "Drop her glowing ball through the blocks" },
         { slug: "lumi-launch", icon: "🎇", name: "Lumi Launch", hint: "Fire her from the star cannon and see how far she flies" },
       ] },
-    { id: "tavern", street: "high", icon: "🗝", name: "Tavern", hint: "The Lantern & Paw: dungeon trips, the arena and skills (Lumi Dungeons)", app: "lumi-dungeons", going: "Into the Lantern & Paw! 🍺" },
+    { id: "tavern", street: "high", icon: "🗝", name: "Tavern", hint: "The Lantern & Paw: dungeon trips together with everybody, and Dungeon Classic (Lumi Dungeons)", app: "lumi-dungeons", going: "Into the Lantern & Paw! 🍺" },
     { id: "casino", street: "high", icon: "🎰", name: "Casino", hint: "Lumi's Lounge: Slots, Blackjack, Hold'em and Horse Racing (Momiji Casino)", room: "LUMI’S LOUNGE", // LumiBot: the tables are LumiBot's own casino games
       hello: "Lumi's Lounge. The dealer winks. Pick a table.",
       games: [ // "casino:<page>" opens that table in LumiBot's Lumi Games casino (openApp in game.js), paid in SGC through Momiji Casino

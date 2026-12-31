@@ -13,8 +13,9 @@ through the real server with three fake players and checks every SGC move.
 | Page (`/lumipet/<slug>`) | What | Server code |
 |---|---|---|
 | `lumi-pet` | Lumi Pet: care, snacks, toys, closet, capsules, her flat, room mode, moving boxes | `src/lumi/pet/` |
-| `lumi-dungeons` | battles, skills, mods, dungeon trips (Sokoban, lights, runes...), tales, co-op parties of 3 | `src/lumi/dungeon/`, `src/lumi/party/` |
+| `dungeon-classic` (Dungeon Classic, the first Lumi Dungeons; its address was `lumi-dungeons` until 2026-12-31) | battles, skills, mods, dungeon trips (Sokoban, lights, runes...), tales, co-op parties of 3 | `src/lumi/dungeon/`, `src/lumi/party/` |
 | (no page: the BBS) | Lumi-Dungeons as a MUD: a shared tavern and shared floors for callers of the SadGirlComm BBS, see below | `src/lumi/mud/`, `src/lumi/routes/mud.js` |
+| `lumi-dungeons` | Lumi Dungeons: the MUD's world with real graphics, see below | `src/lumi/mud/scene.js`, `src/lumi/routes/mud.js`, `src/lumi/views/dungeon-world.js`, `public/lumi/dungeon-world/` |
 | `lumi-garden` | Lumi's Garden: plots, seeds, starpowder, the coin press | `src/lumi/garden/` |
 | `lumi-town` | Lumi Town / Lumi City: walk about, local chat, emotes, visit flats (their doorstep shows their front door: knock, or walk in where it's open; knocking needs them home), guestbook, plots and real estate | `src/lumi/town/`, `src/lumi/city/` |
 | `prism-drop`, `lumi-launch`, `lumi-soft` | minigames (the server rolls Prism; Launch and Soft are replayed with the page's own `rules.js`) | `src/lumi/minis/` |
@@ -199,6 +200,35 @@ Whoever has the key can play for anybody, so it belongs only in those two places
 
 **Trying it without the bot:** `node tests/lumi/mud_try_server.mjs` (throwaway database) with nec-re
 `fleet/bbs/test_dungeon.py`. Tests: `tests/lumi/mud_world.test.mjs` (the game) and `mud_door.test.mjs` (the door).
+
+## Lumi Dungeons in the browser (the BBS's world, with real graphics)
+
+`/lumipet/lumi-dungeons` shows the MUD's world in a browser: the same tavern, floors, fights and people as on the BBS, at
+the same moment. A caller of the BBS sees `&` where the browser shows a Lumi in her outfit. It is the main Lumi Dungeons: the
+tavern in Lumi City leads here. `LUMI_DUNGEON_WEB=0` when the bot starts switches it off, and the address then leads to
+Dungeon Classic. **Dungeon Classic** (`/lumipet/dungeon-classic`) is the first one, unchanged: trips by yourself, parties of
+three, the arena. Same Lumi, same skills and coins; she is in one of the two at a time. The links are in the tavern, top right.
+
+* **Who decides:** still only `src/lumi/mud/`. The page sends what the BBS sends (`walk e`, `use`, `esc`, a number) and
+  draws the answer. No rule, price or find is in the page.
+* **What comes** (`src/lumi/mud/scene.js`): `floor` = the ground she has seen (sent when it changes), `scene` = everything
+  that moves: people with their looks, things, the creature, the fight, the open window, the book, the puzzle. Rooms she
+  hasn't seen aren't sent, and Discord ids never are.
+* **The door** (`src/lumi/routes/mud.js`): `POST /lumipet/api/mud/web/door` gives a logged-in club member a ticket, `GET
+  .../web/stream?ticket=` opens the stream, `POST .../web/send` (header `X-Mud-Ticket`) types. A ticket works only for
+  whoever got it. One Lumi is in one place: coming in here ends her line on the BBS, and the other way round.
+* **The picture** (`public/lumi/dungeon-world/paint.js`): one canvas, seen from above, with Lumi-Town's own art: the
+  tavern's bar, hearth, tables and lanterns (`tavern-art.js`, `parts`), each place's backdrop as its walls, chests, keys,
+  stairs, doors, puzzles and the little map (`dungeon-art.js`), creatures (`enemies.js`), everybody's Lumi (`lumi-sprite.js`).
+  A new piece of art goes into `THINGS` (dungeon) or `FURNITURE` (tavern): its drawing, the part to cut out, its size.
+* **Playing** (`game.js`): arrows or WASD walk (hold to keep going), a click on the floor walks there. Enter talks; in a
+  menu, fight or puzzle it chooses. Space or E uses what is there (stairs, the way home). Tab or Esc is the menu, Esc also
+  back. B is the Lumi book, 1-9 choose. Phones get a pad. A line that drops comes back by itself.
+* **Still plain:** the Lumi book is the BBS's page in colour, and the memory cards are chosen from a list. No sound yet.
+
+**Trying it:** `node tests/lumi/dungeon_world_try.mjs`, then open http://127.0.0.1:8480/try/login. A throwaway database in
+memory, this PC only, with two made-up friends. `/try/login?n=5&name=Anna` in another browser is another player.
+Tests: `tests/lumi/dungeon_world.test.mjs`.
 
 ## Where the money goes
 

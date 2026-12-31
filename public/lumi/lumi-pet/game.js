@@ -12,14 +12,15 @@
   const room = $("lp-room"), list = $("lp-list"), houseArt = $("lp-house"), tabButtons = Array.from(document.querySelectorAll("[data-lp-tab]"));
   const API = window.LUMI_API + "lumi-pet/", OLD_SAVE = "mnemerynne-game:lumi-pet:companion";
   const TABS = tabButtons.map(function (button) { return button.dataset.lpTab; }); // This app's tabs, e.g. Lumi Dungeons: dungeon, battle, skills, settings
-  const APP = $("gm").dataset.game, NAME = $("gm").dataset.name; // Which of Lumi's apps this page is ("lumi-pet", "lumi-dungeons", "lumi-garden", "lumi-town") and its name.
+  const APP = $("gm").dataset.game, NAME = $("gm").dataset.name; // Which of Lumi's apps this page is ("lumi-pet", "dungeon-classic", "lumi-garden", "lumi-town") and its name.
   const APPS = { // Lumi's three apps, for the "Open ..." rows in Settings: icon, name, and what is there.
     "lumi-pet": ["✨", "Lumi Pet", "Her room: care, snacks, toys, clothes, her house and the shop"],
-    "lumi-dungeons": ["🗝", "Lumi Dungeons", "Dungeon trips, arena fights, skills and mods"],
+    "lumi-dungeons": ["🗝", "Lumi Dungeons", "Walk the tavern and the dungeons together with everybody else"], // a page of its own (views/dungeon-world.js)
+    "dungeon-classic": ["🏹", "Dungeon Classic", "The first Lumi Dungeons: trips by yourself or in a party, arena fights, skills and mods"],
     "lumi-garden": ["🌸", "Lumi’s Garden", "The Stardust Garden: flowers, starpowder and the press"],
   };
   // What "Back" from a full-room view says where it doesn't lead to her room (goHome): Lumi Dungeons' first tab is the dungeon, and the garden is Lumi's Garden's own first tab.
-  const LEAVE = APP === "lumi-dungeons" ? { icon: "🗝", name: "Back to the dungeons" } : APP === "lumi-garden" ? { icon: "⚙", name: "Settings", hint: "Sound, reminders and Lumi's other apps · the garden keeps growing" } : null;
+  const LEAVE = APP === "dungeon-classic" ? { icon: "🗝", name: "Back to the dungeons" } : APP === "lumi-garden" ? { icon: "⚙", name: "Settings", hint: "Sound, reminders and Lumi's other apps · the garden keeps growing" } : null;
   function has(name) { return TABS.indexOf(name) >= 0; } // Whether this app has that tab.
   // Who's playing? (mnemerynne/lumi_tv.py): on a shared TV whose owner has TV guests, a remote's OK picks whose Lumi
   // is shown. The play pass the server answers is sent with every request, so the whole page is that person's.
@@ -292,7 +293,7 @@
     if (t.kind === "place") {
       const id = t.id;
       if (TI.parse(id)) { enterInside(id); return; }                     // the lobbies, the office, the Arcade, the Casino, the Market, the field
-      if (id === "tavern") { townOpen("lumi-dungeons", "tavern", exploring() ? "Lumi's friends are waiting at the Lantern & Paw! 🍺" : "Into the Lantern & Paw! 🍺"); return; }
+      if (id === "tavern") { townOpen(exploring() || (snap && snap.fight && snap.fight.status === "active") ? "dungeon-classic" : "lumi-dungeons", "tavern", exploring() ? "Lumi's friends are waiting at the Lantern & Paw! 🍺" : "Into the Lantern & Paw! 🍺"); return; }
       if (id === "garden") { townOpen("lumi-garden", "garden", "Through the gate into the Stardust Garden! 🌸"); return; }
       if (id === "cafe") { if (RETRO_ON) townOpen("retro", "cafe", "Into the Retro café! 🕹☕"); else say("The Retro café is closed for renovations. ☕"); return; } // LumiBot: there is no Retro (Media's emulator), so the café stays shut
       return;
@@ -1291,7 +1292,7 @@
   function awayRows() { // Lumi Pet and Lumi's Garden while she is on a dungeon trip or in a fight: she is in Lumi Dungeons, and this row goes to her.
     const fighting = snap.fight && snap.fight.status === "active";
     if (has("dungeon") || !(exploring() || fighting)) return [];
-    return [{ key: "away", icon: "🗝", name: exploring() ? "Lumi is out exploring" : "Lumi is in a fight", hint: "Open Lumi Dungeons to be with her" + (exploring() ? " and bring her home" : ""), local: function () { openApp("lumi-dungeons"); } }];
+    return [{ key: "away", icon: "🗝", name: exploring() ? "Lumi is out exploring" : "Lumi is in a fight", hint: "Open Dungeon Classic to be with her" + (exploring() ? " and bring her home" : ""), local: function () { openApp("dungeon-classic"); } }];
   }
 
   function take(data) { // Keep the server's answer and how far this device's clock is from the server's.
@@ -1438,7 +1439,7 @@
     Object.keys(APPS).forEach(function (slug) { // Lumi's other two apps.
       if (slug !== APP) settings.push({ key: "open-" + slug, icon: APPS[slug][0], name: "Open " + APPS[slug][1], hint: APPS[slug][2], local: function () { openApp(slug); } });
     });
-    if (APP === "lumi-dungeons" || APP === "lumi-garden") settings.push({ key: "town", icon: "🏘", name: "Back to town", hint: "Lumi City: Lumi Heights, the Arcade, the Casino, Lumi Realty and her house", // Out of the tavern's door, or the garden's gate.
+    if (APP === "dungeon-classic" || APP === "lumi-garden") settings.push({ key: "town", icon: "🏘", name: "Back to town", hint: "Lumi City: Lumi Heights, the Arcade, the Casino, Lumi Realty and her house", // Out of the tavern's door, or the garden's gate.
       local: function () { openApp("lumi-town", { at: APP === "lumi-garden" ? "garden" : "tavern" }); } });
     if (!inApp && !inFrame) settings.push({ key: "install", icon: "⬇", name: "Install " + NAME, hint: "Its own icon on your home screen, opening straight here", local: installApp }); // In a browser tab: each of Lumi's apps can be an app of its own.
     settings.push({ key: "sign-out", icon: "↪", name: "Sign out", hint: "Log out of Lumi-Town on this device", local: signOut }); // LumiBot: the games hub had the only Sign out; now it lives here, last, in every Lumi app's settings
@@ -2271,7 +2272,7 @@
   function drawHouse(preview) { // Draw the room: what the server says is placed, with the highlighted object tried on.
     if (TOWN) { drawTown(); return; } // Lumi Town draws the map, or the place she's in.
     if (roomOn()) { drawRoom(preview); return; } // Room mode: the kitchen, her bedroom or the den.
-    if (APP === "lumi-dungeons") { // Lumi Dungeons' lobby is the Lantern & Paw tavern (tavern-art.js), not her apartment (Doll's request, 2026-11-11).
+    if (APP === "dungeon-classic") { // Lumi Dungeons' lobby is the Lantern & Paw tavern (tavern-art.js), not her apartment (Doll's request, 2026-11-11).
       const night = sceneNow().night, signature = "tavern:" + night;
       if (signature === lastHouse) return; // Only redrawn when day turns to night or back.
       lastHouse = signature;
@@ -2913,8 +2914,8 @@
     if (trip()) { tab = TABS.indexOf("dungeon"); say(snap.fight ? snap.fight.log.slice(-3).join(" ") : trip().say); } // A trip was waiting: pick it up where it stopped.
     else if (snap.fight && has("battle")) { tab = TABS.indexOf("battle"); say(snap.fight.log.slice(-3).join(" ")); } // A fight was waiting: pick it up where it stopped.
     else if (TOWN) { if (!townStarted) say("Walking into Lumi City… 🏙"); } // (townStart says hello once the city is here: out of a door, or back from a game)
-    else if (awayRows().length) say(exploring() ? "Lumi is out exploring. Lumi Dungeons is where she is." : "Lumi is in the middle of a fight, over in Lumi Dungeons."); // She is busy in another of her apps.
-    else if (APP === "lumi-dungeons") say("Where shall we go? Pick a place to explore, or find a fight in the arena.");
+    else if (awayRows().length) say(exploring() ? "Lumi is out exploring. Dungeon Classic is where she is." : "Lumi is in the middle of a fight, over in Dungeon Classic."); // She is busy in another of her apps.
+    else if (APP === "dungeon-classic") say("Where shall we go? Pick a place to explore, or find a fight in the arena.");
     announceDone(); welcomeHome(); render(); // (A fresh trip home outranks a finished nap: it is said last.)
     if (VISIT) visitStart(); else if (roomOn()) housePing(); // A visit: their door. At home: she's home (visitors can knock).
   }).catch(function () {

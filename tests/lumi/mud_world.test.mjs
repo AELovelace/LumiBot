@@ -58,11 +58,11 @@ test("guests listen but can't talk; a flood is stopped", () => {
 
 test("nobody can be in two places: website and BBS shut each other out", () => {
   const uid = player(); const a = visitor("Anna", { uid });
-  tx(() => P.dungeonStart(uid, PLACE, clock, Seeded(3))); assert.match(a.do("go 1"), /exploring on the website/);
+  tx(() => P.dungeonStart(uid, PLACE, clock, Seeded(3))); assert.match(a.do("go 1"), /exploring in Dungeon Classic/);
   tx(() => P.dungeonAct(uid, "abandon", { now: clock })); a.do("go 1"); assert.ok(trips.onTrip(uid));
-  assert.throws(() => tx(() => P.dungeonStart(uid, PLACE, clock)), /BBS dungeon/);
+  assert.throws(() => tx(() => P.dungeonStart(uid, PLACE, clock)), /out in Lumi Dungeons/);
   assert.throws(() => tx(() => P.fightStart(uid, "common", clock)), /out exploring/);
-  assert.throws(() => tx(() => party.create(uid, "Anna", clock)), /BBS dungeon/);
+  assert.throws(() => tx(() => party.create(uid, "Anna", clock)), /out in Lumi Dungeons/);
   a.do("give up"); assert.ok(trips.onTrip(uid), "it asks first"); a.do("give up"); assert.ok(!trips.onTrip(uid));
   tx(() => party.create(uid, "Anna", clock)); assert.match(a.do("go 1"), /in a party/);
 });

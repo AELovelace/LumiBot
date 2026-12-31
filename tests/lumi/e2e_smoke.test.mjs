@@ -168,7 +168,7 @@ test("setup: Central Bank seeds Lumi-Town, players get SGC", () => {
 
 // ------------------------------------------------------------------------------------------------ pages + files
 
-const PAGES = ["lumi-pet", "lumi-dungeons", "lumi-garden", "lumi-town", "prism-drop", "lumi-launch", "lumi-soft", "breakout", "snake", "teacup-tower"]; // every page
+const PAGES = ["lumi-pet", "lumi-dungeons", "dungeon-classic", "lumi-garden", "lumi-town", "prism-drop", "lumi-launch", "lumi-soft", "breakout", "snake", "teacup-tower"]; // every page
 
 test("every page renders and every script/stylesheet it loads is a real file", async () => {
   const front = await request("/lumipet/");                                      // the front door (no hub any more)

@@ -98,6 +98,11 @@ function getPage(slug) {
   return pages.get(slug) || null;                                                // definition or null
 }
 
+/** One more address for a page that is (or will be) there: /lumipet/<alias> leads to /lumipet/<slug>. */
+function addAlias(alias, slug) {
+  aliases.set(alias, slug);                                                      // remembered
+}
+
 /** The slug an alias points to, or null. */
 function aliasOf(slug) {
   return aliases.get(slug) || null;                                              // e.g. 'breakout'
@@ -162,7 +167,7 @@ ${page.scripts.map((rel) => `<script src="${esc(staticUrl(rel))}"></script>`).jo
 
 module.exports = {
   configure,      // set the base path
-  registerPage,   // add a page
+  registerPage, addAlias,   // add a page
   getPage,        // a page by slug
   aliasOf,        // alias -> slug
   listPages,      // every page

@@ -2,7 +2,7 @@
 
 /**
  * Lumi Pet's page kit (erinne templates/games/lumi-pet.html + games.py), shared by four apps that show different
- * tabs over the same room: Lumi Pet, Lumi Dungeons, Lumi's Garden and Lumi City (lumi-town, reached through her
+ * tabs over the same room: Lumi Pet, Dungeon Classic (the first Lumi Dungeons; the new one is dungeon-world.js), Lumi's Garden and Lumi City (lumi-town, reached through her
  * door, so no hub card). Scripts load in erinne game.html's exact order: common.js, rules.js, the 28 kit parts,
  * the extras, then game.js. The pet agent owns this file from here on.
  */
@@ -22,8 +22,8 @@ const APPS = [
     words: ['// A LITTLE LIGHT, JUST FOR YOU', 'LUMI', 'PET', 'A soft place to land.'],
     tabs: ['care', 'pantry', 'toys', 'closet', 'home', 'shop', 'collection', 'settings'], extras: ['gamepad.js'],
     description: 'A little neon companion to feed, cuddle, dress and make a home for. Your first visit each day pays SGC.' },
-  { slug: 'lumi-dungeons', title: 'Lumi Dungeons', icon: '🗝', touchIcon: 'icons/lumi-dungeons-180.png', svg: 'icons/lumi-dungeons.svg', aliases: ['dungeons'], order: 2,
-    words: ['// DOWN WHERE THE TREASURE IS', 'LUMI', 'DUNGEONS', 'Brave little paws.'],
+  { slug: 'dungeon-classic', title: 'Dungeon Classic', icon: '🗝', touchIcon: 'icons/lumi-dungeons-180.png', svg: 'icons/lumi-dungeons.svg', aliases: [], order: 2,
+    words: ['// DOWN WHERE THE TREASURE IS', 'DUNGEON', 'CLASSIC', 'Brave little paws.'],
     tabs: ['dungeon', 'battle', 'skills', 'settings'], extras: [],
     description: 'Take Lumi through twelve dungeons of rooms, puzzle doors and treasure, or into the arena for a fight.' },
   { slug: 'lumi-garden', title: 'Lumi’s Garden', icon: '🌸', touchIcon: 'icons/lumi-garden-180.png', svg: 'icons/lumi-garden.svg', aliases: ['garden'], order: 3,
@@ -39,7 +39,7 @@ const APPS = [
 // erinne lumi-pet.html, as a template literal. h = pages.helpers(); app = one of APPS.
 function body(h, app) {
   const [eyebrow, title1, title2, lead] = app.words;                                // the four header lines
-  const roomName = { 'lumi-dungeons': 'THE LANTERN & PAW', 'lumi-town': 'LUMI CITY' }[app.slug] || 'THE STARLIGHT NOOK'; // room caption
+  const roomName = { 'dungeon-classic': 'THE LANTERN & PAW', 'lumi-town': 'LUMI CITY' }[app.slug] || 'THE STARLIGHT NOOK'; // room caption
   const meters = [['hunger', 'Tummy'], ['energy', 'Energy'], ['joy', 'Joy']]         // her three needs
     .map(([m, label]) => `
     <div class="lp-meter"><span>${label}</span>

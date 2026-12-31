@@ -31,6 +31,11 @@ const HELP = [
   ['Talking', 'Menu, Talk. Or type: say hello, shout hello, tell Name hello. Guests can only listen.'],
   ['Leaving', 'Menu, Leave. On a trip your Lumi waits for two hours, then she goes home without her satchel.'],
 ];
+const WEB_HELP = HELP.filter(([label]) => label !== 'Signs on the map').map(([label, about]) => [label, { // the same for the browser, where some keys differ
+  Keys: 'The arrows walk and choose. Enter talks; in a menu it chooses. Space uses what is there: stairs, the way home. Tab or Esc opens the menu. B opens the Lumi book.',
+  Finds: 'What she finds is in her satchel. It is yours once you walk out at HOME, where you came in. If she faints, it is lost.',
+  Talking: 'Press Enter, type, and press Enter again. Or Menu, Talk. A command goes after a slash, like /look.',
+}[label] || about]);
 const tries = (lock) => { const n = D.RUNE_TRIES - lock.tries.length; return `${n} ${n === 1 ? 'try' : 'tries'}`; }; // at the runes
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -55,7 +60,7 @@ const WINDOWS = {
     items.push({ label: 'Talk', about: 'Say something, or wave.', off: p.silent ? 'Guests can listen, but not talk. Become a subscriber: hang up and sign in as "new".' : '', to: ['talk'] });
     items.push({ label: 'Help', about: 'Keys, signs, fights and doors.', to: ['help'] });
     if (out) items.push({ label: 'Give up', about: 'Straight home, without her satchel.', to: ['ask', { title: 'Give up?', about: 'Everything she found on this trip stays behind.', yes: 'Give up', no: 'Keep going', careful: true, run: () => { p.sure = Infinity; world.run(p, 'give up'); } }] });
-    items.push({ label: 'Leave', about: 'Back to the BBS.', to: ['ask', { title: 'Leave the dungeon?', about: out ? 'Your Lumi waits here for two hours. Then she goes home without her satchel.' : 'See you soon!', yes: 'Leave', no: 'Stay', run: 'quit' }] });
+    items.push({ label: 'Leave', about: p.view.scene ? 'Back to Lumi Town.' : 'Back to the BBS.', to: ['ask', { title: 'Leave the dungeon?', about: out ? 'Your Lumi waits here for two hours. Then she goes home without her satchel.' : 'See you soon!', yes: 'Leave', no: 'Stay', run: 'quit' }] });
     return { title: out ? 'Menu' : 'The Tavern', about: 2, items };
   },
 
@@ -102,7 +107,7 @@ const WINDOWS = {
   emotes(world, p) {
     return { title: 'Do something', cols: 2, about: 1, items: [...EMOTES.map((e) => ({ label: e[0].toUpperCase() + e.slice(1), about: `* ${p.name} ${e}`, run: `emote ${e}` })), { label: 'Your own ...', about: `* ${p.name} ...`, run: () => world.type(p, 'emote ') }] };
   },
-  help: () => ({ title: 'Help', about: 5, items: HELP.map(([label, about]) => ({ label, about })) }),
+  help: (world, p) => ({ title: 'Help', about: 5, items: (p.view.scene ? WEB_HELP : HELP).map(([label, about]) => ({ label, about })) }),
 
   /** A question. arg = { title, about, yes, no, run, careful: the cursor starts at "no", stay: afterwards the window below is there again } */
   ask(world, p, { arg }) {
@@ -139,7 +144,7 @@ const WINDOWS = {
   lock(world, p) {
     const { lock } = p.floor.rooms[p.facing]; const own = world.mine(p); const back = { label: 'Step back', about: 'Away from this door.', run: 'back' };
     if (lock.kind === 'key') return { title: 'A locked door', about: 2, dock: true, items: [{ label: 'Unlock it', value: own.keys ? plural(own.keys, 'key') : 'no key', about: own.keys ? 'The key fits.' : 'The key lies somewhere on this floor: look for a %.', off: own.keys ? '' : 'You need a key for this door. There\'s one somewhere on this floor.', run: 'unlock' }, back] };
-    return { title: `Rune ${own.runes.length + 1} of ${D.RUNE_SLOTS}`, cols: 3, about: 2, dock: true, items: [...D.RUNES.map((r) => ({ label: r, about: `${tries(lock)} left. ! = right, ? = in another place.`, run: `rune ${r}`, stay: true })), own.runes.length ? { label: 'Start over', about: 'Choose the runes again.', run: () => { own.runes = []; }, stay: true } : back] };
+    return { title: `Rune ${own.runes.length + 1} of ${D.RUNE_SLOTS}`, cols: 3, about: 2, dock: true, items: [...D.RUNES.map((r) => ({ label: r, about: `${tries(lock)} left. ${p.view.scene ? 'Green: right. Gold: in another place.' : '! = right, ? = in another place.'}`, run: `rune ${r}`, stay: true })), own.runes.length ? { label: 'Start over', about: 'Choose the runes again.', run: () => { own.runes = []; }, stay: true } : back] };
   },
 
   /** The little game she stands on. */
@@ -283,6 +288,7 @@ function keys(world, p) {
   const lock = p.facing && p.floor.rooms[p.facing].lock.kind;
   if (lock) return say(lock === 'sokoban' ? 'Arrows push' : 'Arrows', lock === 'lights' && 'Enter: press', 'Esc: menu');
   const kind = p.floor && world.onSpot(p) ? world.roomOf(p).kind : ''; const does = { stairs: 'go down', start: 'go home', game: world.left && p.floor && world.left(p, p.at) ? 'play' : 'menu' }[kind] || 'menu';
+  if (p.view.scene) return say('Arrows walk', does !== 'menu' && `Space: ${does}`, 'Enter: talk', 'Tab or Esc: menu', 'B: Lumi book'); // the browser has a key for talking (public/lumi/dungeon-world/game.js)
   return say(wide ? 'Arrows walk' : does === 'menu' && 'Arrows', does !== 'menu' && `Enter: ${does}`, 'Esc: menu', wide ? 'Tab: Lumi book' : 'Tab: book');
 }
 

@@ -1,0 +1,38 @@
+// Not a test: Lumi-Dungeons in the browser with a throwaway database in memory, to look at and play on this PC.
+//   node tests/lumi/dungeon_world_try.mjs [PORT]        then open http://127.0.0.1:PORT/try/login   (default 8480)
+// Listens on this machine only. No real account, coin or save is touched, and everything is gone when it stops.
+// /try/... exists only here: login?name=&n=1..9 (a made-up player each), and shortcuts for the browser test.
+import http from "node:http";
+import { createRequire } from "node:module";
+process.env.WEB_PANEL_SESSION_SECRET ||= "try-".repeat(12);                          // only for this process
+const { env, setPet, D } = await import("./dungeon_helpers.mjs"); const { setBalance } = await import("./lumi_env.mjs");
+const require = createRequire(import.meta.url); const auth = require("../../src/webPanelAuth.js"); const mud = require("../../src/lumi/routes/mud.js"); const tiles = require("../../src/lumi/mud/tiles.js");
+const PORT = Number(process.argv[2]) || 8480; const world = mud.theWorld();
+setBalance(env.eco, env.eco.LUMI_TOWN_BANK_USER_ID, 1_000_000);                  // the bank can pay
+
+/** A made-up player's id and Lumi. */
+const idOf = (n) => `9000000000000000${String(n).padStart(2, "0")}`;
+const LOOKS = [["rose", {}], ["lagoon", { head: "acc-star-clip", neck: "acc-scarf" }], ["wisp", { head: "acc-witch-hat", back: "acc-cape" }], ["zephyr", { neck: "acc-bowtie", paws: "acc-boots" }], ["starlight", { head: "acc-flower-crown", back: "acc-backpack" }]];
+function lumi(n, level = 20) { const [glow, outfit] = LOOKS[n % LOOKS.length]; setBalance(env.eco, idOf(n), 1000); setPet(idOf(n), { level, glow, outfit, wound: 0, faint_until: 0, potions: 5, onboarded: true }); return idOf(n); }
+
+/** Two friends as if on the BBS (they have the map in characters): they stroll about, and one follows into the dungeon. */
+const friends = ["Maple", "Juniper"].map((name, i) => { const uid = lumi(i + 2); const p = world.connect({ key: `u${uid}`, uid, name, view: { w: 78, h: 12, book: 16 } }, () => {}); return p; });
+let quiet = false; setInterval(() => { if (!quiet) for (const p of friends) if (p.fight) world.input(p, "1"); else if (!p.win.length && Math.random() < 0.6) world.input(p, `walk ${"nesw"[Math.floor(Math.random() * 4)].repeat(1 + Math.floor(Math.random() * 3))}`); else if (p.win.length) world.input(p, "esc"); }, 600);
+
+const find = (n) => world.players.get(`u${idOf(n)}`);
+const TRY = {
+  login: (q, res) => { const n = Number(q.n) || 1; lumi(n, Number(q.level) || 20); res.setHeader("set-cookie", `lumi_sess=${encodeURIComponent(auth.createSession(idOf(n), String(q.name || "Doll").slice(0, 20), "", []))}; Path=/lumipet; HttpOnly; SameSite=Lax`); res.writeHead(302, { location: "/lumipet/lumi-dungeons" }); res.end(); },
+  near: (q) => { const p = find(q.n || 1); const { rooms, map } = p.floor; const k = Object.keys(rooms).find((x) => rooms[x].kind === q.kind && (!rooms[x].done || q.kind === 'start' || q.kind === 'stairs')); if (!k) return { none: true }; const way = rooms[k].exits[0]; if (q.lock) { let l; do l = D._lock(1, { random: Math.random, randrange: (m) => Math.floor(Math.random() * m) }); while (l.kind !== q.lock); rooms[k].lock = l; }
+    p.at = rooms[k].lock ? D._step(k, way) : k; p.floor.mine.get(p.key).seen.add(p.at); if (!rooms[k].lock) p.floor.mine.get(p.key).seen.add(k); world.stand(p, tiles.middle(p.at)); p.facing = null; world.touch(p); world.input(p, "look"); return { at: p.at, to: { n: "s", s: "n", e: "w", w: "e" }[way], spot: map.spot[k], x: p.x, y: p.y }; },
+  see: (q) => { const p = find(q.n || 1); for (const k of Object.keys(p.floor.rooms)) p.floor.mine.get(p.key).seen.add(k); world.touch(p); world.input(p, "look"); return {}; }, // the whole floor
+  friend: (q) => { const p = friends[0]; const me = find(q.n || 1); if (!p.trip) world.input(p, `go ${q.go || 1}`); if (p.floor && p.floor === me.floor) { p.at = me.at; p.floor.mine.get(p.key).seen.add(me.at); world.stand(p, [me.x - 1, me.y]); world.touch(p, me); } return { floor: Boolean(p.floor), same: p.floor === me.floor }; },
+  gather: (q) => { const me = find(q.n || 1); quiet = true; [[me, 19, 5], [friends[0], 16, 5], [friends[1], 22, 5]].forEach(([p, x, y]) => { world.stand(p, [x, y]); world.touch(p); world.input(p, "look"); }); return {}; }, // everybody on the rug, for a picture
+  spend: (q) => { setPet(idOf(q.n || 1), { level: 20, skills: [], stat_points: {} }); return {}; },
+  where: (q) => { const p = find(q.n || 1); return p ? { x: p.x, y: p.y, at: p.at } : {}; },
+};
+http.createServer((req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  if (url.pathname.startsWith("/try/")) { let out; try { out = TRY[url.pathname.slice(5)](Object.fromEntries(url.searchParams), res); } catch (e) { out = { error: String(e.stack) }; } if (!res.headersSent) { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(out)); } return; }
+  if (url.pathname === "/") { res.writeHead(302, { location: "/try/login" }); res.end(); return; }
+  env.lumi.handleLumiRequest(req, res, url).then((ok) => { if (!ok) { res.writeHead(404); res.end(); } });
+}).listen(PORT, "127.0.0.1", () => console.log(`Open http://127.0.0.1:${PORT}/try/login`));

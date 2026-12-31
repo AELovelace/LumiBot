@@ -1,0 +1,66 @@
+/* Lumi-Dungeons together: the canvas fills the page, everything else lies on it. Colours come from theme.css. */
+body { overflow: hidden; background: #07020d; }
+.gm { display: block; position: fixed; inset: 0; min-height: 0; padding: 0; }
+.gm [hidden] { display: none !important; }
+#dw-field { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.gm p { margin: 0; }
+
+/* Her name plate, the little map */
+.dw-hud { position: absolute; z-index: 2; left: 14px; top: 14px; width: 236px; padding: 10px 12px; background: var(--glass); border: 1px solid var(--line); display: grid; gap: 6px; }
+.dw-hud p:first-child { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.dw-hud strong { font-family: var(--serif); letter-spacing: .04em; } .dw-hud span { font-size: .85rem; }
+.dw-small { display: flex; justify-content: space-between; color: var(--muted); font-size: .82rem; }
+.dw-bar { position: relative; height: 17px; background: #1a0c26; border: 1px solid rgba(255, 255, 255, .16); overflow: hidden; }
+.dw-bar::before { content: ""; position: absolute; inset: 0; width: var(--fill, 0%); background: linear-gradient(#7df0a4, #35a566); transition: width .35s; }
+.dw-bar[data-low="1"]::before { background: linear-gradient(#ff8aa0, #d42a52); } .dw-mp::before { background: linear-gradient(#8fd8ff, #3a77d8); }
+.dw-bar span { position: relative; display: block; text-align: center; font: 600 11px/15px var(--sans); color: #fff; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.dw-little { position: absolute; z-index: 2; right: 14px; top: 14px; width: 168px; }
+
+.dw-doors { position: absolute; z-index: 2; right: 14px; top: 14px; display: grid; gap: 6px; text-align: center; } .dw-doors a { padding: 8px 14px; font-size: .85rem; color: var(--ink); background: var(--glass); border: 1px solid var(--line); text-decoration: none; } .dw-doors a:hover { border-color: var(--cyan); }  /* only in the tavern: in the dungeon the little map is there */
+
+/* Windows: the menus, the book */
+.dw-window { position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(430px, calc(100vw - 28px)); max-height: min(74vh, 620px); display: flex; flex-direction: column; padding: 14px; background: var(--glass-strong); border: 1px solid var(--line); box-shadow: var(--bloom); }
+.dw-window h2 { margin: 0 0 10px; font-size: 1.25rem; }
+.dw-items { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap: 4px; overflow-y: auto; scrollbar-width: thin; }
+.gm .dw-items button { display: flex; justify-content: space-between; gap: 12px; padding: 8px 11px; text-align: left; text-transform: none; letter-spacing: .01em; font-family: var(--sans); font-size: .97rem; line-height: 1.3; border: 1px solid transparent; background: rgba(255, 255, 255, .035); }
+.gm .dw-items button:hover { border-color: rgba(0, 240, 255, .5); box-shadow: none; }
+.gm .dw-items .dw-on { background: rgba(var(--glow), .3); border-color: var(--rose); } .dw-items .dw-off { color: var(--muted); opacity: .75; } .gm .dw-items .dw-lit { color: #8be9a8; }
+.dw-value { color: var(--cyan); white-space: nowrap; } #dw-about { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: .92rem; min-height: 3.4em; }
+.dw-book { width: auto; max-width: calc(100vw - 20px); max-height: none; } #dw-page { font: clamp(6.5px, 1.75vw, 16px)/1.28 Consolas, "Cascadia Mono", Menlo, monospace; white-space: pre; } .dw-narrow #dw-page { font-size: min(16px, 3.9vw); }
+.dw-ink-n { color: var(--ink); } .dw-ink-d { color: var(--muted); } .dw-ink-t { color: #ff7ac0; } .dw-ink-s { color: #fff; background: #a3206c; } .dw-ink-g { color: #8be9a8; } .dw-ink-y { color: #ffdc83; }
+.dw-ink-k, .dw-ink-l { color: #7a688c; } .dw-ink-r { color: #ff8aa0; } .dw-ink-ul { color: #5fc98a; } .dw-ink-ub { color: #ff6fb5; } .dw-ink-up { color: #ffdc83; } .dw-ink-b { color: #55436a; }
+.dw-board { position: absolute; z-index: 3; left: 50%; top: 45%; transform: translate(-50%, -50%); width: min(480px, 92vw, 66vh); }
+.dw-board:not([hidden]) ~ .dw-window[data-id="lock"] { top: auto; bottom: 16px; transform: translateX(-50%); max-height: 27vh; } .dw-board:not([hidden]) ~ .dw-window[data-id="lock"] .dw-items { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* A fight: the place's backdrop, her side on the left, the creatures on the right, her moves below */
+.dw-fight { position: absolute; z-index: 3; left: 50%; top: 4vh; transform: translateX(-50%); width: min(900px, calc(100vw - 20px)); height: min(50vh, 460px); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--bloom); display: flex; justify-content: space-between; align-items: flex-end; background: #120820; }
+#dw-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; } .dw-side { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 4px; flex: 1; padding: 0 1% 12px; min-width: 0; }
+.dw-fighter { flex: 0 1 200px; min-width: 0; text-align: center; transition: opacity .5s; } .dw-name { font-weight: 600; font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px #000, 0 0 5px #000; }
+.dw-fighter .dw-bar { margin: 3px 8%; } .dw-art svg { display: block; width: 100%; height: min(25vh, 210px); filter: drop-shadow(0 6px 5px rgba(0, 0, 0, .5)); } .dw-down { opacity: .22; }
+.dw-turn > .dw-name { color: #ffdc83; } .dw-aim > .dw-name::before { content: "◎ "; color: #ff6f8e; } .dw-hit .dw-art { animation: dw-hit .35s; } @keyframes dw-hit { 25% { transform: translateX(-9px); filter: brightness(2.2); } 60% { transform: translateX(7px); } }
+#dw-foes .dw-art { animation: dw-breathe 2.6s ease-in-out infinite alternate; transform-origin: 50% 100%; } #dw-foes .dw-hit .dw-art { animation: dw-hit .35s; } @keyframes dw-breathe { to { transform: scale(1.02, .97); } }
+p.dw-turn { position: absolute; left: 0; right: 0; top: 8px; text-align: center; font-family: var(--serif); font-size: 1.05rem; color: #ffdc83; text-shadow: 0 1px 4px #000, 0 0 8px #000; }
+.dw-fighting .dw-window { top: calc(4vh + min(50vh, 460px) + 12px); transform: translateX(-50%); width: min(620px, calc(100vw - 20px)); max-height: calc(46vh - 60px); padding: 10px 14px; } .dw-fighting .dw-window h2 { margin-bottom: 6px; font-size: 1.05rem; } .dw-fighting #dw-about { min-height: 0; margin-top: 6px; padding-top: 6px; }
+.dw-fighting .dw-hud, .dw-fighting .dw-little { display: none; }
+
+/* The story, the typing line, buttons */
+.dw-log { position: absolute; z-index: 2; left: 14px; bottom: 44px; width: min(400px, 44vw); max-height: 9.4em; overflow: hidden; font-size: .93rem; line-height: 1.42; cursor: pointer; text-shadow: 0 1px 2px #000, 0 0 5px #000; scrollbar-width: thin; }
+.dw-log p { padding: 1px 8px; background: rgba(7, 2, 13, .5); transition: opacity 1.2s; } .dw-log .dw-old { opacity: .4; } .dw-log:hover .dw-old, .dw-all .dw-old { opacity: 1; } .dw-all { overflow-y: auto; max-height: 56vh; background: var(--glass-strong); border: 1px solid var(--line); z-index: 6; }
+.dw-k-info { color: #c5b2d2; } .dw-k-good { color: #8be9a8; } .dw-k-bad { color: #ff9aaa; } .dw-k-fight { color: #ffdc83; } .dw-k-chat { color: #7ff3f0; }
+.dw-chat { position: absolute; z-index: 7; left: 50%; bottom: 60px; transform: translateX(-50%); width: min(560px, calc(100vw - 28px)); display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--glass-strong); border: 1px solid var(--cyan); }
+.dw-chat label { color: var(--cyan); } .dw-chat input { flex: 1; min-width: 0; font: inherit; color: var(--ink); background: transparent; border: 0; outline: 0; }
+.dw-k-title { color: #ff7ac0; font-weight: 700; } .dw-k-help { color: #8fd8ff; } .dw-k-raw { white-space: pre; font-family: Consolas, Menlo, monospace; }
+.dw-keys { white-space: pre-wrap; position: absolute; z-index: 2; left: 14px; bottom: 14px; color: var(--muted); font-size: .82rem; text-shadow: 0 1px 2px #000; }
+.dw-tools { position: absolute; z-index: 5; right: 14px; bottom: 14px; display: flex; gap: 6px; } .gm .dw-tools button { padding: 8px 12px; font-size: .8rem; background: var(--glass); }
+.dw-pad { display: none; } .gm .dw-pad button { width: 58px; height: 58px; padding: 0; font-size: 1.2rem; background: rgba(12, 3, 20, .6); touch-action: none; user-select: none; }
+.dw-veil { position: absolute; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 16px; background: rgba(7, 2, 13, .9); font-family: var(--serif); font-size: 1.2rem; }
+
+@media (pointer: coarse), (max-width: 700px) {
+  .dw-pad { position: absolute; z-index: 5; left: 12px; bottom: 14px; display: grid; grid-template-areas: ". n ." "w . e" ". s ."; } [data-way="n"] { grid-area: n; } [data-way="w"] { grid-area: w; } [data-way="e"] { grid-area: e; } [data-way="s"] { grid-area: s; }
+  .dw-keys { display: none; } .dw-tools { display: grid; right: 12px; } .gm .dw-tools button { min-height: 44px; }
+  #dw-field { top: 126px; height: calc(100% - 126px - 216px); }                     /* the picture lies between her name plate and the pad */
+  .dw-log { bottom: 220px; left: 6px; width: calc(100vw - 12px); max-height: 4.3em; font-size: .85rem; } .dw-all { max-height: 50vh; } .dw-hud { left: 10px; top: 10px; width: 212px; padding: 7px 9px; gap: 4px; } .dw-hud strong { font-size: .9rem; } .dw-hud p span { white-space: nowrap; font-size: .78rem; } .dw-little { width: 118px; right: 10px; top: 10px; }
+  .dw-window { top: 42%; max-height: 60vh; } .dw-fight { top: 8px; height: 37vh; } .dw-fighting .dw-window { top: calc(37vh + 16px); max-height: calc(63vh - 232px); } .dw-fighting .dw-log { display: none; } .dw-art svg { height: 19vh; }
+  .dw-board { top: 128px; transform: translateX(-50%); width: min(92vw, 34vh); } .dw-board:not([hidden]) ~ .dw-window[data-id="lock"] { bottom: 214px; max-height: 25vh; }
+}
+@media (prefers-reduced-motion: reduce) { #dw-foes .dw-art { animation: none; } }

@@ -207,5 +207,5 @@
     return backdrop(run.env) + doors(run, run.env.palette) + feature(run) + map(run) + middle + (showPuzzle === false ? "" : presses(run, play));
   }
 
-  return { MOTIF: MOTIF, backdrop: backdrop, scene: scene, map: map };
+  return { MOTIF: MOTIF, backdrop: backdrop, scene: scene, map: map, feature: feature, sokoban: sokoban, lights: lights, runes: runes, keyDoor: keyDoor }; // the last five on their own: the shared dungeon (dungeon-world/) sets them on its map
 });

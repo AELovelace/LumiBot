@@ -17,6 +17,9 @@
  * them a creature is something to run into (it comes nearer once a second). Without a view it's the MUD in words: rooms,
  * and a creature attacks at the door. Both kinds walk the same floors and fight side by side.
  *
+ * A BROWSER (`view.scene`) gets 'floor' and 'scene' events instead of 'view' (scene.js): the same place as data, to be
+ * drawn with real art. Everything else, the commands too, is the same, so both kinds walk, fight and talk together.
+ *
  * WHO: a player with a Discord id (uid) plays their Lumi-Town Lumi: every change is saved with its coins in one db.tx().
  * Without one they get a trial Lumi that lives in memory only. `silent` players (guests) can't talk.
  * One Lumi can't be in two places: trips.onTrip() closes the website's dungeon, parties and garden while she's out,
@@ -42,6 +45,7 @@ const text = require('./text');                                                 
 const tiles = require('./tiles');                                                 // the floor from above
 const book = require('./book');                                                   // her skills and stats, as pages over the map
 const menu = require('./menu');                                                   // windows worked with the arrows
+const scene = require('./scene');                                                 // the same as data, for a browser
 const desk = require('./desk');                                                    // skills, stats, moves, the shop
 
 const FIGHTERS = 4;                                                                // Lumis in one fight
@@ -359,7 +363,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
         }
       });
       for (const [kind, line] of lines) tell(p, kind, line);                       // now it counts
-      if (fainted) { depart(p, `${label(p)} is carried home.`); arriveTavern(p, `${p.name}'s Lumi is carried in, fast asleep.`); tell(p, 'bad', 'What she found is lost. She mends by herself in about ten minutes, or faster with "drink".'); } // to bed
+      if (fainted) { depart(p, `${label(p)} is carried home.`); arriveTavern(p, `${p.name}'s Lumi is carried in, fast asleep.`); tell(p, 'bad', `What she found is lost. She mends by herself in about ten minutes, or faster with ${p.view?.scene ? 'a potion from the menu' : '"drink"'}.`); } // to bed
       touch(p);
     });
     if (fight.outcome === 'ran') {                                                 // the last one ran
@@ -386,9 +390,9 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     const env = D._ENVS[id];                                                       // the place
     if (p.uid) {                                                                   // is she free? (the same questions a party asks)
       const run = D.current(p.uid);                                                // a trip on the website
-      if (run && !run.over) no('Your Lumi is out exploring on the website. Bring her home there first.');
-      if (B.current(p.uid)) no('Your Lumi is in the middle of a fight on the website. Finish it first.');
-      if (party.codeOf(p.uid)) no('Your Lumi is in a party on the website. Leave it first.');
+      if (run && !run.over) no('Your Lumi is out exploring in Dungeon Classic on the website. Bring her home there first.');
+      if (B.current(p.uid)) no('Your Lumi is in the middle of a fight in Dungeon Classic on the website. Finish it first.');
+      if (party.codeOf(p.uid)) no('Your Lumi is in a party in Dungeon Classic on the website. Leave it first.');
     }
     withPet(p, (pet) => {
       if (pet.task) no(pet.task.kind === 'nap' ? 'Your Lumi is napping. She wakes up soon.' : 'Your Lumi is busy playing at home.'); // busy
@@ -511,7 +515,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
   function reach(p, room, last) {
     if (['treasure', 'key', 'vault'].includes(room.kind) && left(p, p.at)) { take(p); return true; } // picked up at once
     if (room.kind === 'game' && left(p, p.at)) { const g = game(p); if (menu.has(p)) menu.open(api, p, 'game'); else if (g.kind === 'match') cards(p, g); else tell(p, 'help', 'Three cups, one prize. Which one?'); touch(p); return true; } // choices appear
-    if (last && (room.kind === 'stairs' || room.kind === 'start')) { tell(p, 'help', room.kind === 'stairs' ? 'Stairs lead down. Enter: go deeper.' : 'The way home. Enter: walk out with the satchel.'); touch(p); return true; }
+    if (last && (room.kind === 'stairs' || room.kind === 'start')) { tell(p, 'help', room.kind === 'stairs' ? `Stairs lead down. ${p.view?.scene ? 'Space' : 'Enter'}: go deeper.` : `The way home. ${p.view?.scene ? 'Space' : 'Enter'}: walk out with the satchel.`); touch(p); return true; }
     return false;
   }
   /** Enter alone: whatever makes sense here. */
@@ -571,7 +575,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     const { lock } = p.floor.rooms[p.facing];                                      // the lock
     if (lock.kind === 'key' && !menu.has(p)) tell(p, 'info', own.keys ? 'You have a key: "unlock".' : 'You need a key. It lies somewhere on this floor.'); // simple
     if (menu.has(p) && lock.kind === 'key') return;                                // the window says it
-    if (p.view && lock.kind !== 'key') { tell(p, 'help', { sokoban: 'Push every o onto an x with the arrows.', lights: 'Put out every lamp: the arrows choose one, Enter presses it and its neighbours.', runes: `Guess the ${D.RUNE_SLOTS} runes. ! = right, ? = in another place. Friends can guess along.` }[lock.kind]); return; } // the map shows it
+    if (p.view && lock.kind !== 'key') { tell(p, 'help', { sokoban: p.view.scene ? 'Push every crate onto a dot with the arrows.' : 'Push every o onto an x with the arrows.', lights: 'Put out every lamp: the arrows choose one, Enter presses it and its neighbours.', runes: `Guess the ${D.RUNE_SLOTS} runes. ${p.view.scene ? 'Green is right, gold belongs in another place.' : '! = right, ? = in another place.'} Friends can guess along.` }[lock.kind]); return; } // the map shows it
     if (lock.kind === 'sokoban') {
       for (const row of text.crates(level(lock).rows, own.moves).rows) tell(p, 'raw', `  ${row}`); // the crates
       tell(p, 'help', 'You are @. Push every o onto an x: "push uurdl" (up, down, left, right). "restart" begins again.');
@@ -966,6 +970,13 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
   function flush() {                                                               // send what changed
     for (const p of players.values()) {
       if (!p.send || !p.view || !(dirty.has(p) || stirred.has(p.floor))) continue; // nothing moved where they are
+      if (p.view.scene) {                                                          // a browser: data instead of characters
+        try {
+          const ground = scene.floorOf(api, p); const now_ = JSON.stringify(ground); if (now_ !== p.ground) { p.ground = now_; p.send(ground); } // seldom changes, so it goes on its own
+          const s = scene.sceneOf(api, p); const seen = JSON.stringify(s); if (seen !== p.drawn) { p.drawn = seen; p.send(s); }
+        } catch (error) { logger.error(`Lumi MUD: a scene broke: ${error.stack || error.message}`); } // she keeps the last picture; the others, and the bot, go on
+        continue;
+      }
       const v = view(p); const sign = JSON.stringify(v);
       if (sign !== p.drawn) { p.drawn = sign; p.send(v); }                         // only a new picture
     }
@@ -984,9 +995,9 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     let p = players.get(key);
     if (p) {
       if (p.send) { tell(p, 'bad', 'You opened the dungeon somewhere else. This window closes.'); p.send({ t: 'bye' }); } // one at a time
-      Object.assign(p, { send, silent, guest, view: size, cam: null, drawn: '', book: null, win: [], quit: false, goneAt: 0 });           // the same Lumi, a new line
+      Object.assign(p, { send, silent, guest, view: size, cam: null, drawn: '', ground: '', book: null, win: [], quit: false, goneAt: 0 });           // the same Lumi, a new line
     } else {
-      p = { key, uid, name: text.ascii(name, 25) || 'Somebody', guest, silent, send, pet: null, trip: null, floor: null, at: null, prev: null, facing: null, aim: 0, ignore: new Set(), said: [], choices: [], sure: 0, goneAt: 0, quit: false, view: size, cam: null, drawn: '', x: 0, y: 0, menu: null, book: null, win: [] }; // new here
+      p = { key, uid, name: text.ascii(name, 25) || 'Somebody', guest, silent, send, pet: null, trip: null, floor: null, at: null, prev: null, facing: null, aim: 0, ignore: new Set(), said: [], choices: [], sure: 0, goneAt: 0, quit: false, view: size, cam: null, drawn: '', ground: '', x: 0, y: 0, menu: null, book: null, win: [] }; // new here
       if (uid) p.trip = trips.get(uid, now()); else p.pet = { ...save.fresh(now()), potions: 2 }; // out already? / a trial Lumi with two potions
       players.set(key, p);
     }
@@ -995,7 +1006,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     else tell(p, 'info', p.guest ? 'You play a trial Lumi. She is gone when you leave.' : 'You play a trial Lumi. Link Discord (You > Discord) and your own Lumi from Lumi-Town plays, with everything she finds.'); // honest
     if (p.floor) { tell(p, 'info', 'Your Lumi is where you left her.'); all(near(p), 'info', `${label(p)} looks up again.`); if (!p.view) look(p); } // still there
     else if (p.trip) { tell(p, 'info', 'Your Lumi is still out exploring, her satchel in her paw.'); arrive(p, 'again'); } // a trip from before
-    else { arriveTavern(p, `${p.name} comes in.`); if (p.view) tell(p, 'help', 'You are the pink @. The arrows walk. Through the DOOR adventures wait.'); else look(p); } // the tavern
+    else { arriveTavern(p, `${p.name} comes in.`); if (p.view) tell(p, 'help', p.view.scene ? 'The arrows walk. Through the door adventures wait.' : 'You are the pink @. The arrows walk. Through the DOOR adventures wait.'); else look(p); } // the tavern
     touch(p); flush();
     return p;
   }
@@ -1052,7 +1063,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     }
   }
 
-  const api = { run, type, runInBook: bookRuns, roomOf, seatOf, onSpot, left, mine, game, places, online, FAMILIES, purse: (p) => sgc.balance(p.uid), ask: (p, arg) => menu.ask(api, p, arg), window: (p, id, arg) => menu.open(api, p, id, arg, true), // menu.js and book.js
+  const api = { mine, level, lamps, run, type, runInBook: bookRuns, roomOf, seatOf, onSpot, left, game, places, online, FAMILIES, purse: (p) => sgc.balance(p.uid), ask: (p, arg) => menu.ask(api, p, arg), window: (p, id, arg) => menu.open(api, p, id, arg, true), // menu.js and book.js
     stand, view, connect, disconnect, input, tick, state, players, floors, withPet, peek, tell, touch, no, now, MudError }; // desk.js uses withPet ... now; tests the rest
   return api;
 }

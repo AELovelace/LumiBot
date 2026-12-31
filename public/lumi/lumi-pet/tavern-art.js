@@ -152,5 +152,5 @@
       'data-tavern="' + (night ? "night" : "day") + '"');
   }
 
-  return { NAME: NAME, scene: scene };
+  return { NAME: NAME, scene: scene, parts: { walls: walls, bar: bar, barrels: barrels, questBoard: questBoard, sign: sign, hearth: hearth, window: window_, table: table, lantern: lantern } }; // parts: the shared dungeon's tavern (dungeon-world/) is built from the same pieces
 });
