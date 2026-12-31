@@ -10,7 +10,7 @@
 // erinne game.html: every lumi-pet kit part, in load order (city/walker/town-inside/estate included).
 const KIT_PARTS = ['house', 'closet', 'picker-ui', 'enemies', 'battle-ui', 'dungeon-ui', 'dungeon-art', 'tavern-art',
   'garden-ui', 'garden-art', 'garden-tree', 'garden-tree-art', 'skills-ui', 'skills-art', 'collection-ui',
-  'collection-art', 'party-ui', 'walker', 'town-ui', 'town-art', 'town-folk', 'estate-art', 'city-map', 'city-art',
+  'collection-art', 'party-ui', 'walker', 'town-ui', 'town-art', 'town-folk', 'estate-art', 'city-map', 'street-ui', 'city-art',
   'town-inside', 'room-ui', 'room-styles', 'room-art'];
 
 const TAB_NAMES = { care: 'Care', pantry: 'Pantry', toys: 'Toys', closet: 'Closet', home: 'Home', battle: 'Battle', // tab labels
@@ -73,6 +73,7 @@ function body(h, app) {
   <svg class="lp-house" id="lp-house" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
   <svg class="lp-dungeon" id="lp-dungeon" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="display: none"></svg>
   <svg class="lp-folk" id="lp-folk" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+  <p class="lp-street" id="lp-street" hidden></p>
   <form class="lp-chat-type" id="lp-chat-type" hidden><input id="lp-chat-input" maxlength="140" autocomplete="off" enterkeyhint="send" aria-label="Say something to everyone here" placeholder="Say something to everyone here…"><button type="submit">Say</button></form>
   <div class="lp-dhud" id="lp-dhud" hidden>
     <span id="lp-d-title"></span>

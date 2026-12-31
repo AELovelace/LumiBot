@@ -112,6 +112,10 @@
         signs.push({ id: "sign-down", chunk: ch.id, x: (ch.c0 + dw / 2) * tw, y: (layout.avenue[1] + 1.5) * th, words: down.street, town: null, block: 0 });
       }
     });
+    const spots = (layout.spots || []).map(function (s) { // the people and doors of Sad Girl Streets: dealers, Tewi, the job board, drophouses (she stands on `at`, they stand behind it)
+      const ch = chunks.find(function (x) { return x.id === s.chunk; });
+      return ch ? Object.assign({}, s, { x: (ch.c0 + s.at[0] + 0.5) * tw, y: (s.at[1] + 0.5) * th }) : null;
+    }).filter(Boolean);
     const arrive = layout.gate.arrive;                                   // [column from the outer edge, row] inside a gate
     const gates = {
       left: { town: "left", chunk: chunks[0].id, edge: x0 * tw, arrive: { x: (x0 + arrive[0] + 0.5) * tw, y: (arrive[1] + 0.5) * th },
@@ -119,7 +123,7 @@
       right: { town: "right", chunk: chunks[chunks.length - 1].id, edge: x1 * tw, arrive: { x: (x1 - arrive[0] - 0.5) * tw, y: (arrive[1] + 0.5) * th },
                x: (x1 - 0.5) * tw, y: (layout.avenue[0] + 1) * th },
     };
-    return { layout: layout, tile: [tw, th], rows: R, x0: x0, x1: x1, grid: grid, chunks: chunks, lots: lots, places: places, signs: signs, gates: gates,
+    return { layout: layout, tile: [tw, th], rows: R, x0: x0, x1: x1, grid: grid, chunks: chunks, lots: lots, places: places, signs: signs, spots: spots, gates: gates,
              towns: { left: left, right: right }, width: (x1 - x0) * tw, height: R * th };
   }
 
@@ -168,6 +172,7 @@
     map.places.forEach(function (p) { out.push({ kind: "place", id: p.id, x: p.door.x, y: p.door.y, place: p }); });
     map.lots.forEach(function (l) { out.push({ kind: "lot", id: l.id, x: l.door.x, y: l.door.y, lot: l }); });
     map.signs.forEach(function (s) { out.push({ kind: "sign", id: s.id, x: s.x, y: s.y, sign: s }); }); // (she reads it standing on the pavement at its foot)
+    map.spots.forEach(function (s) { out.push({ kind: "spot", id: s.id, x: s.x, y: s.y, spot: s }); }); // Sad Girl Streets
     ["left", "right"].forEach(function (side) { const g = map.gates[side]; out.push({ kind: "gate", id: "gate-" + side, x: g.arrive.x + (side === "left" ? -map.tile[0] : map.tile[0]), y: g.arrive.y, gate: g }); });
     return out;
   }
@@ -313,6 +318,6 @@
   }
 
   return { HALF: HALF, NEAR: NEAR, PLACES: PLACES, PACE: PACE, middle: middle, snap: snap, way: way, stride: stride, build: build, laneName: laneName, sym: sym, walkable: walkable, free: free, freeFn: freeFn, move: move,
-           chunkAt: chunkAt, district: district, blockIndex: blockIndex, streetAt: streetAt, things: things, reach: reach, nearestFree: nearestFree,
+           tileOf: tileOf, chunkAt: chunkAt, district: district, blockIndex: blockIndex, streetAt: streetAt, things: things, reach: reach, nearestFree: nearestFree,
            path: path, stops: stops, step: step, hop: hop, arrive: arrive, door: door, nearestDoor: nearestDoor, clean: clean };
 });

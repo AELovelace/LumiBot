@@ -50,7 +50,7 @@ test("◀ ▶ walk thing to thing, through to the next room at the ends, and sto
   assert.deepEqual([at.room, at.at], [Ru.START.room, Ru.START.at]);
   assert.deepEqual([at.x, at.y], [Ru.spot(at).x, Ru.FRONT], "A snap place stands her at its spot, at the front");
   assert.equal(Ru.spot(at).id, "paint");
-  at = Ru.step(at, 1); assert.equal(Ru.spot(at).id, "bed");
+  at = Ru.step(at, 1); assert.equal(Ru.spot(at).id, "safe"); at = Ru.step(at, 1); assert.equal(Ru.spot(at).id, "bed");
   at = Ru.step(at, 1); assert.deepEqual([at.room, Ru.spot(at).id], ["den", "wardrobe"], "Past the bed: straight into the den, at its first thing");
   at = Ru.step(at, -1); assert.deepEqual([at.room, Ru.spot(at).id], ["bedroom", "bed"], "And back, at the bedroom's last thing");
   at = Ru.hop(at, -1); assert.deepEqual([at.room, Ru.spot(at).id], ["kitchen", "paint"], "⏮ a whole room left: arriving from the right");
@@ -63,11 +63,11 @@ test("the room's rows reach every spot: things open their card, the way through 
   const asked = [];
   const ctx = { open: (t, i) => asked.push(["open", t.id, i]), walk: s => asked.push(["walk", s.room]), door: () => asked.push(["door"]) };
   const rows = Ru.rows({ room: "bedroom", at: 0 }, ctx);
-  assert.deepEqual(rows.map(r => r.key), ["go-kitchen", "thing-door", "thing-toychest", "thing-trophy", "thing-paint", "thing-bed", "go-den"]);
+  assert.deepEqual(rows.map(r => r.key), ["go-kitchen", "thing-door", "thing-toychest", "thing-trophy", "thing-paint", "thing-safe", "thing-bed", "go-den"]);
   rows.forEach(r => r.local());
-  assert.deepEqual(asked, [["walk", "kitchen"], ["door"], ["open", "toychest", 2], ["open", "trophy", 3], ["open", "paint", 4], ["open", "bed", 5], ["walk", "den"]]);
-  assert.equal(Ru.find("bedroom", "bed"), 5);
-  assert.equal(Ru.layout("bedroom")[Ru.nearest("bedroom", 660)].id, "bed", "A press on the floor walks her to the nearest thing");
+  assert.deepEqual(asked, [["walk", "kitchen"], ["door"], ["open", "toychest", 2], ["open", "trophy", 3], ["open", "paint", 4], ["open", "safe", 5], ["open", "bed", 6], ["walk", "den"]]);
+  assert.equal(Ru.find("bedroom", "bed"), 6);
+  assert.equal(Ru.layout("bedroom")[Ru.nearest("bedroom", 690)].id, "bed", "A press on the floor walks her to the nearest thing");
 });
 
 test("a card is the tab's rows, narrowed where the thing says, with the way back last", () => {
@@ -197,10 +197,10 @@ test("walking updates her spot (bubble and list cursor), and a thing is in reach
   let at = Ru.clean({ room: "bedroom", x: bedSpot.x, y: Ru.FRONT });
   assert.equal(at.at, bed);
   assert.equal(Ru.reach(at), bed);
-  at = Ru.clean({ room: "bedroom", x: 600, y: Ru.FRONT });
-  assert.equal(Ru.reach(at), -1, "Between the paint pots and the bed: nothing in reach");
+  at = Ru.clean({ room: "kitchen", x: 568, y: Ru.FRONT });
+  assert.equal(Ru.reach(at), -1, "Between the bowl and the potion shelf: nothing in reach");
   assert.ok(Ru.hits("bedroom", { x: bedSpot.x, y: Ru.FRONT }).includes('class="lp-rm-hit lp-rm-near" data-click="thing:bed"'), "The thing in reach glows");
-  assert.ok(!Ru.hits("bedroom", { x: 600, y: Ru.FRONT }).includes("lp-rm-near"));
+  assert.ok(!Ru.hits("kitchen", { x: 568, y: Ru.FRONT }).includes("lp-rm-near"));
 });
 
 test("she's a little smaller further back, and so is her shadow", () => {
@@ -232,7 +232,7 @@ test("a visitor's rows: the same spots, named for the host, never 'my', and the 
   const bedroom = Ru.guestRows({ room: "bedroom", at: 0 }, ctx, names);
   assert.equal(bedroom.find(r => r.key === "thing-bed").name, "bob's bed");
   bedroom.forEach(r => r.local());
-  assert.deepEqual(asked, [["walk", "kitchen"], ["door"], ["look", "toychest", 2], ["look", "trophy", 3], ["look", "paint", 4], ["look", "bed", 5], ["walk", "den"]]);
+  assert.deepEqual(asked, [["walk", "kitchen"], ["door"], ["look", "toychest", 2], ["look", "trophy", 3], ["look", "paint", 4], ["look", "safe", 5], ["look", "bed", 6], ["walk", "den"]]);
   assert.match(Ru.guestLine(Ru.room("kitchen").things[0], names), /bob's fridge/);
   assert.match(Ru.guestLine(Ru.room("bedroom").things[0], names), /town/, "their door: back out into town");
 });

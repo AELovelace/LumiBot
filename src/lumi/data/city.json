@@ -109,6 +109,15 @@
               "lanes": ["Comet Street", "Nova Street", "Orion Street", "Vega Street", "Sirius Street", "Lyra Street", "Polaris Street", "Nebula Street", "Aurora Street", "Meteor Street",
                         "Pulsar Street", "Quasar Street", "Andromeda Street", "Cassiopeia Street", "Altair Street", "Rigel Street", "Deneb Street", "Capella Street", "Spica Street", "Electra Street"]}
   },
+  "spots": [
+    {"id": "tewi", "kind": "shark", "chunk": "down", "at": [15, 6], "name": "Tewi's Loans"},
+    {"id": "jobs", "kind": "jobs", "chunk": "down", "at": [10, 6], "name": "Job board"},
+    {"id": "deal-down", "kind": "dealer", "chunk": "down", "at": [25, 6], "name": "Downtown dealer"},
+    {"id": "deal-left", "kind": "dealer", "chunk": "l1", "at": [5, 6], "name": "Petal Avenue dealer"},
+    {"id": "deal-right", "kind": "dealer", "chunk": "r1", "at": [5, 6], "name": "Starlight dealer"},
+    {"id": "drop-left", "kind": "drop", "chunk": "l1", "at": [5, 12], "name": "Daisy Lane drophouse"},
+    {"id": "drop-right", "kind": "drop", "chunk": "r2", "at": [5, 12], "name": "Nova Street drophouse"}
+  ],
   "start_blocks": 2,
   "price": {"base": 5000, "decay": 0.88, "floor": 1500, "avenue": 1.2, "round": 50, "sell_office": 0.5, "list_min": 0.5, "list_max": 3.0}
 }

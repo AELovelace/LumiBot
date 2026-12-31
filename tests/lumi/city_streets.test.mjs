@@ -1,0 +1,158 @@
+// Sad Girl Streets in Lumi City (src/lumi/city/streets.js, police.js, routes/streets.js): the debt, the safe, the dealers,
+// Tewi's cut, the daily limits, the casino's money, jobs, drophouses, the police and the routes. Made-up people, coins in memory.
+import { test, after, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { boot, setBalance, resetLumi } from "./lumi_env.mjs";
+import { serve, client } from "./pet_http.mjs";
+
+const require = createRequire(import.meta.url);
+const { eco, lumi, db } = boot();
+const S = require("../../src/lumi/city/streets.js"), { Police } = require("../../src/lumi/city/police.js");
+const { HOUSES } = require("../../src/lumi/pet/lumihouse.js"), users = require("../../src/lumi/users.js"), C = require("../../public/lumi/lumi-pet/city-map.js");
+const srv = await serve(lumi);
+let clock = Date.now();
+after(() => { db.setClock(null); lumi.stopLumiGames(); srv.close(); });
+beforeEach(() => { clock = Date.now(); db.setClock(() => clock); S.forget(); S.setRand(null); resetLumi(eco); setBalance(eco, eco.LUMI_TOWN_BANK_USER_ID, 200_000); eco.getEconomyDb().exec("DELETE FROM lumi_streets; DELETE FROM lumi_streets_market;"); });
+
+let next = 0;
+const person = (coins = 1000) => { const id = String(444444444444444000n + BigInt(next++)); setBalance(eco, id, coins); users.remember(id, `S${next}`); return id; };
+const total = () => eco.getEconomyDb().prepare("SELECT SUM(balance) AS n FROM accounts").get().n; // every coin there is
+const stand = (uid, id) => { const p = id && S.map().spots.concat(S.map().lots.map((l) => ({ id: l.id, ...l.door }))).find((s) => s.id === id); HOUSES.leave(uid); S.here(uid, { at: "city", inside: false, x: p.x, y: p.y }); return uid; };
+const home = (uid, room = "bedroom", host = uid, kind = "flat") => { S.forget(); HOUSES.visit(uid, host, room, 500, 400, 1, kind); };
+const act = (uid, action, opts = {}) => db.tx(() => S.act(uid, action, { username: "S", ...opts }));
+const view = (uid) => db.tx(() => S.view(uid));
+const bagOf = (uid) => Object.fromEntries(view(uid).bag.map((b) => [b.id, b.n]));
+const give = (uid, good, n, cost) => db.tx(() => { const me = S.load(uid); me.bag[good] = { n, cost }; S.save(me); });
+const some = (uid, dealer) => { stand(uid, dealer); return view(uid).stall.find((g) => g.traded && g.most > 3); };
+const refused = (fn, re) => assert.throws(fn, (e) => (re.test(e.message) ? true : assert.fail(e.message)));
+
+test("everybody starts 2,000 in debt, with empty pockets and the first goods in the bedroom safe; no coins are touched", () => {
+  const p = person(7), before = total(), v = view(p);
+  assert.equal(v.debt, 2000); assert.equal(v.carrying, 0); assert.equal(v.coins, 7); assert.equal(total(), before);
+  home(p); const safe = view(p).store; assert.equal(safe.id, "flat"); assert.deepEqual(Object.fromEntries(safe.goods.map((g) => [g.id, g.n])), S.RULES.start_stash);
+  act(p, "fetch", { good: "tea", n: 3 }); assert.deepEqual(bagOf(p), { tea: 3 });
+  act(p, "stash", { good: "tea", n: 3 }); assert.equal(view(p).carrying, 0);
+});
+
+test("the safe is only in her own bedroom: not in the den, not at a friend's, not once she has gone out", () => {
+  const p = person(), friend = person(); view(p);
+  home(p, "den"); refused(() => act(p, "fetch", { good: "tea", n: 1 }), /aren't that many/);
+  home(p, "bedroom", friend); refused(() => act(p, "fetch", { good: "tea", n: 1 }), /aren't that many/);
+  home(p, "bedroom", p, "house"); assert.equal(view(p).store, undefined);  // no plot: no house, no safe in it
+  home(p); clock += 1000; S.here(p, { at: "city", inside: false, x: 0, y: 0 }); assert.equal(view(p).store, undefined);
+});
+
+test("buying pays Lumi-Town, selling comes out of its bank; not one coin is made or lost", () => {
+  const p = person(1000), before = total(), g = some(p, "deal-down");
+  const r = act(p, "buy", { good: g.id, n: 3 }), paid = 1000 - r.coins;
+  assert.equal(paid, S.cost("deal-down", g.id, 3, clock) > 0 ? r.bag[0].cost : -1); assert.ok(paid >= g.buys); assert.equal(total(), before);
+  const s = act(p, "sell", { good: g.id, n: 3 });
+  assert.ok(s.coins < 1000); assert.equal(s.debt, 2000); assert.equal(total(), before); assert.equal(s.carrying, 0); // straight back always loses a little, and Tewi takes nothing of a loss
+});
+
+test("buying and selling at once never wins, whatever the good, the number or the time", () => {
+  for (let i = 0; i < 40; i++) for (const g of S.GOODS) for (const n of [1, 2, 7, 30, 150]) {
+    const t = clock + i * 777_000; assert.ok(S.gain("deal-left", g.id, n, t) < S.cost("deal-left", g.id, n, t), `${g.id} ${n}`);
+  }
+});
+
+test("a market is everybody's: what one buys gets dearer for the next, and settles again", () => {
+  const a = person(100_000), g = some(a, "deal-right"), was = S.price("deal-right", g.id, clock);
+  act(a, "buy", { good: g.id, n: 20 }); const now = S.price("deal-right", g.id, clock); assert.ok(now > was * 1.03);
+  assert.equal(S.price("deal-left", g.id, clock), S.price("deal-left", g.id, clock)); assert.ok(eco.getBalance(a) > 0);
+});
+
+test("Tewi keeps a quarter of the profit, only until she is paid", () => {
+  const p = person(0), g = "tea"; while (!S.traded("deal-down", g, clock)) clock += 600_000; give(p, g, 20, 0); stand(p, "deal-down");
+  const n = 20, all = S.gain("deal-down", g, n, clock), cut = Math.floor(all / 4);
+  const r = act(p, "sell", { good: g, n }); assert.equal(r.coins, all - cut); assert.equal(r.debt, 2000 - cut);
+  db.tx(() => { const me = S.load(p); me.debt = 0; S.save(me); }); give(p, g, 20, 0);
+  const more = S.gain("deal-down", g, 5, clock), had = eco.getBalance(p); assert.equal(act(p, "sell", { good: g, n: 5 }).coins, had + more);
+});
+
+test("she can pay Tewi from any coins, never more than she owes, and then owes nothing", () => {
+  const p = person(2500), before = total(); stand(p, "tewi");
+  assert.equal(act(p, "repay", { n: 300 }).debt, 1700); const r = act(p, "repay", { n: 9999 });
+  assert.equal(r.debt, 0); assert.equal(r.coins, 500); assert.equal(total(), before); refused(() => act(p, "repay", { n: 1 }), /owe Tewi nothing/);
+  const poor = person(5); stand(poor, "tewi"); assert.throws(() => act(poor, "repay", { n: 10 }), (e) => e.status === 402); assert.equal(view(poor).debt, 2000);
+});
+
+test("no debt grows and there is no deadline", () => { const p = person(); view(p); clock += 400 * 86400e3; assert.equal(view(p).debt, 2000); });
+
+test("a day's profit has an end, for one person and for all together; what the goods cost always comes back", () => {
+  const p = person(0); give(p, "dust", 30, 0); stand(p, "deal-down");
+  while (!S.traded("deal-down", "dust", clock)) clock += 600_000; stand(p, "deal-down");
+  const row = view(p).stall.find((g) => g.id === "dust"); const most = row.sell.length ? row.sell.at(-1)[0] : 0; assert.ok(most < 30 && row.sell.every((o) => o[1] <= 500)); refused(() => act(p, "sell", { good: "dust", n: most + 1 }), /Sell fewer/);
+  if (most) assert.equal(act(p, "sell", { good: "dust", n: most }).coins, row.sell.at(-1)[1] - Math.floor(row.sell.at(-1)[2] / 4)); // exactly what the menu said, less Tewi's
+  db.tx(() => { const me = S.load(p); me.profit = 500; S.save(me); }); refused(() => act(p, "sell", { good: "dust", n: 1 }), /tomorrow/);
+  give(p, "dust", 2, 100_000); const r = act(p, "sell", { good: "dust", n: 2 }); assert.ok(r.coins > 0);   // at a loss: always allowed
+  const others = Array.from({ length: 5 }, () => person()); for (const o of others) db.tx(() => { const me = S.load(o); me.profit = 500; S.save(me); });
+  assert.equal(view(person()).left, 0); clock += 26 * 3600e3; assert.equal(view(p).left, 500);
+});
+
+test("the mob pays when the bank runs low, and keeps its own floor", () => {
+  const casino = eco.MOMIJI_CASINO_USER_ID, bank = eco.LUMI_TOWN_BANK_USER_ID;
+  const sell = () => { const p = person(0); give(p, "tea", 30, 0); stand(p, "deal-left"); while (!S.traded("deal-left", "tea", clock)) { clock += 600_000; stand(p, "deal-left"); } return act(p, "sell", { good: "tea", n: 30 }).coins; };
+  setBalance(eco, casino, 900_000); let before = total(); sell(); assert.equal(eco.getBalance(casino), 900_000); assert.equal(total(), before); // the bank is rich: not needed
+  setBalance(eco, bank, 10); before = total(); const got = sell(); assert.ok(got > 0); assert.equal(eco.getBalance(casino), 900_000 - got); assert.equal(eco.getBalance(bank), 10); assert.equal(total(), before);
+  setBalance(eco, casino, 250_000); setBalance(eco, bank, 10_000); sell(); assert.equal(eco.getBalance(casino), 250_000);
+});
+
+test("coats and drophouses get dearer; a drophouse is hers alone and keeps her things", () => {
+  const p = person(50_000), q = person(50_000); stand(p, "tewi"); const c1 = view(p).coat_price; assert.equal(act(p, "coat").coat, 50); assert.ok(view(p).coat_price > c1);
+  stand(p, "drop-left"); const d1 = view(p).drop.price; act(p, "drop"); refused(() => act(p, "drop"), /already mine/);
+  give(p, "brew", 10, 90); act(p, "stash", { good: "brew", n: 10 }); assert.equal(view(p).carrying, 0); stand(p, "drop-right"); assert.ok(view(p).drop.price > d1); refused(() => act(p, "fetch", { good: "brew", n: 1 }), /aren't that many/);
+  stand(q, "drop-left"); refused(() => act(q, "fetch", { good: "brew", n: 1 }), /aren't that many/); act(q, "drop"); assert.deepEqual(view(q).store.goods, []);
+  stand(p, "drop-left"); assert.deepEqual(act(p, "fetch", { good: "brew", n: 10 }).bag, [{ id: "brew", name: "Oni Brew", n: 10, cost: 90 }]);
+});
+
+test("a coat and a store have an end", () => {
+  const p = person(100_000); give(p, "tea", 30, 0); stand(p, "deal-down"); assert.ok(view(p).stall.every((g) => !g.traded || g.most === 0));
+  const g = view(p).stall.find((x) => x.traded).id; refused(() => act(p, "buy", { good: g, n: 1 }), /room for 0/);
+  db.tx(() => { const me = S.load(p); me.stash.flat = { ash: { n: 55, cost: 0 } }; S.save(me); }); home(p); refused(() => act(p, "stash", { good: "tea", n: 6 }), /room for 5/); act(p, "stash", { good: "tea", n: 5 });
+});
+
+test("a job: a parcel to a door, paid once, at walking speed, with a daily end; the police don't mind", () => {
+  const p = person(0); stand(p, "jobs"); const job = act(p, "job").job; assert.ok(job.pay >= 2); assert.equal(S.wanted(p), false); refused(() => act(p, "job"), /still have a parcel/);
+  stand(p, job.lot); refused(() => act(p, "deliver"), /faster than anyone/); clock += 60_000; stand(p, "jobs"); refused(() => act(p, "deliver"), /This parcel is for/);
+  stand(p, job.lot); assert.equal(act(p, "deliver").coins, job.pay); refused(() => act(p, "deliver"), /no parcel/);
+  for (let i = 0; i < 80; i++) { stand(p, "jobs"); const j = act(p, "job").job; clock += 60_000; stand(p, j.lot); act(p, "deliver"); }
+  assert.ok(eco.getBalance(p) <= 2 * S.RULES.job.day); assert.ok(eco.getBalance(p) >= S.RULES.job.day); // (the clock may have passed midnight once)
+});
+
+test("the police leave an empty coat alone, chase a full one, lose her indoors, and catch who stands still", () => {
+  const p = person(1000), m = S.map(), cop = new Police({ rand: () => 0.5 }), at = m.spots.find((s) => s.id === "deal-down"), t = C.tileOf(m, at.x, at.y);
+  const near = () => { cop.officers.length = 1; Object.assign(cop.officers[0], { c: t.c - 5, r: t.r, way: [], chasing: null }); };
+  view(p); near(); stand(p, "deal-down"); for (let i = 0; i < 6; i++) assert.deepEqual(cop.tick(), []);
+  give(p, "tea", 20, 40); near(); assert.deepEqual(cop.tick(), [["chase", p]]); S.here(p, { at: "arcade", inside: true, x: 1, y: 1 }); assert.deepEqual(cop.tick(), [["lost", p]]);
+  near(); stand(p, "deal-down"); let seen = []; for (let i = 0; i < 12 && !seen.includes("caught"); i++) seen = seen.concat(cop.tick().map((h) => h[0])); assert.deepEqual(seen, ["chase", "caught"]);
+  assert.ok(view(p).cop.bribe >= 5); refused(() => act(p, "sell", { good: "tea", n: 1 }), /answer first/);
+  const had = eco.getBalance(p), v = act(p, "face", { how: "bribe" }); assert.equal(v.cop, null); assert.ok(v.coins < had); assert.equal(v.carrying, 20);
+  assert.equal(S.wanted(p), false); clock += 31_000; assert.equal(S.wanted(p), true);              // a moment of peace
+});
+
+test("run, drop, say nothing, or close the page: each has its price", () => {
+  const p = person(0), grab = () => { give(p, "tea", 20, 40); db.tx(() => S.caught(p, "Officer Komachi")); };
+  grab(); refused(() => { try { act(p, "face", { how: "bribe" }); } catch (e) { if (e.status === 402) throw new Error("402"); throw e; } }, /402/); assert.ok(view(p).cop); // no coins: still held
+  S.setRand(() => 0.1); act(p, "face", { how: "run" }); assert.equal(view(p).carrying, 20);
+  S.setRand(() => 0.9); grab(); act(p, "face", { how: "run" }); assert.equal(view(p).carrying, 10);
+  grab(); act(p, "face", { how: "drop" }); assert.equal(view(p).carrying, 0);
+  grab(); clock += 31_000; assert.equal(view(p).cop, null); assert.equal(view(p).carrying, 13);     // 7 of 20 gone
+  give(p, "tea", 20, 40); db.tx(() => S.vanished(p)); assert.equal(view(p).carrying, 13);
+});
+
+test("what isn't there can't be done: wrong spots, wrong numbers, wrong goods, a silent page", () => {
+  const p = person(); stand(p, "tewi"); refused(() => act(p, "buy", { good: "tea", n: 1 }), /nobody selling/); stand(p, "deal-down");
+  for (const n of [0, -1, 1.5, NaN, null, "3"]) refused(() => act(p, "buy", { good: "tea", n }), /At least one/); refused(() => act(p, "buy", { good: "__proto__", n: 1 }), /don't know those/); refused(() => act(p, "toString"), /don't know how/);
+  clock += 21_000; refused(() => act(p, "buy", { good: "tea", n: 1 }), /nobody selling/);
+});
+
+test("over HTTP: standing somewhere, looking and trading; a stranger is sent away", async () => {
+  db.setClock(null); const p = person(500), c = client(srv.port, p, "Streety"), spot = S.map().spots.find((s) => s.id === "deal-down");
+  const town = await c.post("lumi-pet/town", { at: "city", inside: false, district: "down", x: spot.x, y: spot.y, face: 1 }); assert.equal(town.status, 200); assert.ok(Array.isArray(town.json.police));
+  const v = await c.get("lumi-pet/streets"); assert.equal(v.status, 200); assert.equal(v.json.spot.kind, "dealer"); const g = v.json.stall.find((x) => x.traded && x.most);
+  const r = await c.post("lumi-pet/streets", { action: "buy", good: g.id, n: 1 }); assert.equal(r.status, 200); assert.equal(r.json.carrying, 1); assert.match(r.json.said, /Bought 1/);
+  assert.equal((await c.post("lumi-pet/streets", { action: "buy", good: "gold", n: 1 })).status, 422); assert.equal((await c.post("lumi-pet/streets", { action: "sell", good: g.id, n: 5 })).status, 409);
+  assert.equal((await fetch(`http://127.0.0.1:${srv.port}/lumipet/api/lumi-pet/streets`)).status, 401);
+});

@@ -243,6 +243,39 @@ three, the arena. Same Lumi, same skills and coins; she is in one of the two at 
 memory, this PC only, with two made-up friends. `/try/login?n=5&name=Anna` in another browser is another player.
 Tests: `tests/lumi/dungeon_world.test.mjs`.
 
+## Sad Girl Streets in Lumi City
+
+The streets of Lumi City are a trading game (Doll, 2026-12-31, SLB-17). Everything is in SadGirlCoins.
+
+* **The debt.** Everyone owes Tewi 2,000 SGC from a bad deal. There is no deadline and no interest, and nobody's balance is
+  touched for it. She takes coins from anywhere (jobs, minigames, the dungeon, voice chat) at her spot Downtown, and keeps a
+  quarter of every street profit until the debt is gone.
+* **The safe** in the bedroom of the apartment holds the first goods: 8 Sad Girl Tea and 4 Fairy Fizz. A house on a plot has a
+  safe too, a bigger one. **Drophouses** are bought on the street, each one dearer than the last.
+* **Dealers** (one Downtown, one in each town) buy and sell. All players share the prices: buying makes a good dearer for
+  everybody, selling makes it cheaper, and it settles again. The news can move a price a lot. Not everything is traded all the time.
+* **The police** only chase a Lumi who carries goods. They are slower than she is; any door shakes them off. Caught: bribe, drop
+  it all, or run (55%; else half of it is gone). No answer in 30 seconds, or closing the page in a chase, costs a third.
+* **Jobs:** the board Downtown gives out parcels for somebody's door. They pay by the length of the walk, up to 120 SGC a day.
+
+**Where the coins come from.** Nothing is minted. Purchases go to Lumi-Town, sales are paid by Lumi-Town Bank. A pile of goods
+remembers what it cost: a sale gives that back, and only the rest is profit. Profit is limited to 500 SGC a person and 2,500 for
+everybody a day (Los Angeles days), so a day can cost the bank 2,500 at most. When the bank would fall below 50,000, **Momiji
+Casino** pays for the sale (the mob finances the street trade), as long as it keeps 250,000 itself: ledger `lumi_streets_bailout`.
+
+| What | Where |
+|---|---|
+| Every number (prices, limits, police, jobs) | `src/lumi/data/streets.json` |
+| Where dealers, Tewi, the board and the drophouses stand | `spots` in `src/lumi/data/city.json` (`at` = the tile she stands on, in that chunk) |
+| The rules / the officers | `src/lumi/city/streets.js` / `src/lumi/city/police.js` |
+| The menus and drawings | `public/lumi/lumi-pet/street-ui.js` |
+| Tables | `lumi_streets` (one row a person), `lumi_streets_market` (how far trades moved each price, and the seed) |
+| Switch it off | game `streets` (and `jobs`) on the Lumi admin page: buying, coats, drophouses and paying stop |
+
+**Trying it:** the same test server as below in Lumi-Dungeons' section, then `/lumipet/lumi-town?at=garden`.
+`/try/street?n=1&bag=tea:20&debt=50` sets goods and debt, `/try/cop?n=1&dx=-5` puts an officer five tiles away.
+Tests: `tests/lumi/city_streets.test.mjs`. Still to come: the other five cities, and the BBS's door into the same world.
+
 ## Where the money goes
 
 ```

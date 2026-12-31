@@ -99,6 +99,8 @@
   const START_AT = TOWN ? new URLSearchParams(location.search).get("at") || "" : "", townPicks = TOWN ? G.store.get("town-picks", {}) : {}; // where the page opens; each place's last cabinet
   let townAt = null, townSpace = null, insideAt = null;           // the place she's inside (null: out in the city), its room (town-inside.js), her feet in it
   let cityMap = null, cityData = null, cityAt = null, cityTowns = ""; // the city (city-map.js), GET city's answer, her feet out in it, the towns it was built for
+  // Sad Girl Streets (SLB-17): the server's last answer, the officers on the streets, whether one is after her, and the safe's open list at home.
+  const St = window.LumiStreetUi; let street = null, streetBusy = false, officers = [], hunted = false, safeList = null;
   let route = null, routeThen = null, townList = null;            // a walk she's on (points), what she does at its end, a list open in the panel
   let cityStep = null, cityTap = null, cityAxis = "";             // out in the city she goes tile by tile: the step she's on ({from, to, gone}), a quick press not walked yet, and the axis she last went along
   let hallDoors = null, nearThing = null, townStarted = false;    // a floor's eight doors (GET heights), what's in reach, whether she's been placed yet
@@ -301,10 +303,12 @@
     }
     if (t.kind === "lot") {
       const data = lotData(t.id), lot = t.lot;
+      if (street && street.job && street.job.lot === t.id) { streetAsk({ action: "deliver" }); return; } // the parcel first
       if (data && data.owner && data.owner.id === meId()) { townOpen("lumi-pet", "plot-" + t.id, "Home to my house! 🏡", "house-" + data.owner.id); return; }
       if (data && data.owner) { visit("house", data.owner.id, "plot-" + t.id, data.owner.name); return; }
       say(lot.address + " is for sale: " + money(plotSgc(data)) + " SGC. Ask at Lumi Realty, Downtown! 🏡"); return;
     }
+    if (t.kind === "spot") { street = street && street.spot.id === t.id ? street : null; townList = { kind: "street" }; picks[tab] = 0; streetAsk(); return; } // a dealer, Tewi, the job board, a drophouse
     if (t.kind === "sign") { const s = t.sign; say(s.town ? "This is " + s.words + ", " + TI.TOWN_NAME[s.town] + ". Block " + s.block + "." : "Lumi Way, right in the middle of Downtown!"); return; }
     if (t.kind === "gate") { townList = { kind: "leave", side: t.gate.town }; picks[tab] = 0; say("The " + TI.TOWN_NAME[t.gate.town] + " gate. Off somewhere?"); }
   }
@@ -314,10 +318,12 @@
     if (t.kind === "place") { const p = t.place; return { icon: p.icon, name: p.name, hint: p.id === "cafe" && !RETRO_ON ? "Closed until Retro is turned on" : p.hint }; }
     if (t.kind === "lot") {
       const data = lotData(t.id) || {}, lot = t.lot;
+      if (street && street.job && street.job.lot === t.id) return { icon: "📦", name: "Deliver the parcel", hint: lot.address + " · " + money(street.job.pay) + " SGC" };
       if (data.owner && data.owner.id === meId()) return { icon: "🏡", name: "My house", hint: lot.address + " · home, sweet second home" };
       if (data.owner) return { icon: "🏠", name: data.owner.name + "'s house", hint: lot.address + (data.list_price ? " · for sale: " + money(data.list_price) + " SGC" : " · knock, or walk in where it's open") };
       return { icon: "🪧", name: "Plot for sale", hint: lot.address + " · " + money(plotSgc(data)) + " SGC at Lumi Realty" };
     }
+    if (t.kind === "spot") { const w = St.word(t.spot.kind); return { icon: w.icon, name: t.spot.name, hint: w.hint }; }
     if (t.kind === "sign") return { icon: "🪧", name: t.sign.words, hint: t.sign.town ? TI.TOWN_NAME[t.sign.town] + " · block " + t.sign.block : "Downtown" };
     return { icon: "🚪", name: TI.TOWN_NAME[t.gate.town] + " gate", hint: "The way out of the city" };
   }
@@ -628,6 +634,8 @@
     go("go-home", "🏢", "Home: " + (town === "right" ? "Lumi Heights East" : "Lumi Heights West"), "My apartment building" + (cityData.me.apt ? " · flat " + cityData.me.apt.label : ""), placeThing(TI.lobbyId(town)));
     if (mineLot) go("go-house", "🏡", "My house", mineLot.address, C.things(map).find(function (t) { return t.kind === "lot" && t.id === mineLot.id; }));
     map.places.forEach(function (p) { if (p.id !== TI.lobbyId(town)) go("go-" + p.id, p.icon, p.name, p.hint, placeThing(p.id)); });
+    if (street && street.job) { const t = C.things(map).find(function (x) { return x.kind === "lot" && x.id === street.job.lot; }); if (t) go("go-job", "📦", "Deliver the parcel", street.job.address, t); }
+    map.spots.forEach(function (s) { const w = St.word(s.kind); go("go-" + s.id, w.icon, s.name, w.hint, C.things(map).find(function (t) { return t.kind === "spot" && t.id === s.id; })); }); // Sad Girl Streets
     (cityData.lots || []).filter(function (l) { return l.owner && l.owner.id !== meId(); }).forEach(function (l) { // everyone's houses
       const lot = lotOnMap(l.id);
       if (lot) go("go-lot-" + l.id, "🏠", l.owner.name + "'s house", lot.address, C.things(map).find(function (t) { return t.kind === "lot" && t.id === l.id; }));
@@ -666,12 +674,70 @@
     }).catch(function (refused) { say(refused.message); }).then(function () { busy = false; lastList = ""; render(); });
   }
 
+  // ---- Sad Girl Streets --------------------------------------------------------------------------------------------
+  function streetAsk(send) { // Look at (or do something on) the street. The server hears where she stands first, or it would answer for the last spot.
+    if (streetBusy) return;
+    streetBusy = true; pendingConfirm = null;
+    (TOWN ? townHere() : housePing() || Promise.resolve()).then(function () { return G.api(API + "streets", send); }).then(function (data) {
+      const had = street ? street.debt : null; streetTake(data);
+      if (data.said) say(data.said);
+      if (send) { G.sound.unlock(); G.sound.tone(data.debt === 0 && had ? 1174.66 : 783.99, .1, 0, .12); if (send.action === "deliver") effect("cuddle", "📦"); }
+    }).catch(function (refused) { say(refused.message); if (send && !(refused.status === 402)) setTimeout(streetAsk, 50); }) // refused: look again, something has changed
+      .then(function () { streetBusy = false; lastList = ""; render(); });
+  }
+
+  function streetTake(data) { // Keep the server's answer: the coins, the line over the picture, and whether an officer holds her.
+    street = data; snap.coins = data.coins; $("lp-coins").textContent = money(data.coins);
+    if (TOWN && data.cop && !townAt) { route = null; routeThen = null; if (!townList || townList.kind !== "street-cop") { townList = { kind: "street-cop" }; picks[tab] = 0; } }
+    else if (townList && townList.kind === "street-cop") townList = null;
+    streetLine();
+  }
+
+  function streetLine() { // What she owes and carries, over the picture (Lumi City, and at her safe).
+    const line = $("lp-street");
+    if (!line) return;
+    line.hidden = !street || !(TOWN || safeList);
+    if (street) line.textContent = St.status(street) + (hunted ? "  ·  🚨 RUN!" : "");
+    line.dataset.hot = String(hunted);
+  }
+
+  function streetRows(list) { // The rows of a street list, in town or at her safe.
+    const open = function (next) { if (TOWN) deeper(townList, next); else { next.back = safeList; safeList = next; picks[ROOM] = 0; } };
+    return St.rows(street, list, {
+      act: streetAsk, open: open, back: function () { return TOWN ? backRow(null, list.back) : { key: "safe-back", icon: "‹", name: "Back", hint: "Escape, Back or B does it too", local: safeBack }; },
+      sure: function (key, ask, send) { return function () { if (pendingConfirm !== key) { pendingConfirm = key; say(ask); return; } streetAsk(send); }; }, // coins: the first press asks
+    });
+  }
+
+  function safeOpen() { safeList = { kind: "street" }; street = null; chatOn = bookOn = false; picks[ROOM] = 0; streetAsk(); } // her bedroom's safe
+  function safeBack() { safeList = safeList && safeList.back ? safeList.back : null; picks[ROOM] = 0; streetLine(); }
+
+  function streetEvent(what) { // An officer is after her, has lost her, or has her by the coat (GET town/stream).
+    hunted = what === "chase";
+    if (what === "chase") { say("Eek! The police! Run, or slip through a door! 🚨"); G.sound.unlock(); G.sound.tone(880, .16, 0, .2); G.sound.tone(660, .16, .18, .2); }
+    if (what === "lost") say("Phew... they lost me.");
+    if (what === "caught") { say("Caught! What now?"); G.sound.tone(220, .3, 0, .2); }
+    streetLine(); if (what !== "chase") streetAsk();
+  }
+
+  function drawOfficers() { // The police, each on their tile, among everyone else in the picture.
+    const slot = houseArt.querySelector(".lp-cw-folk"); if (!slot || townAt || !cityMap) return;
+    officers.forEach(function (o) {
+      const id = "cop-" + o.id; let g = houseArt.querySelector('[data-id="' + id + '"]');
+      const was = g ? Number(g.dataset.x) : o.x;
+      if (!g) { g = cityFigure(id, { glow: "lagoon", outfit: {}, name: o.name }, o.name, 60); g.classList.add("lp-cw-cop"); g.firstChild.insertAdjacentHTML("beforeend", St.officer()); }
+      g.classList.toggle("chasing", Boolean(o.chasing)); g.dataset.x = o.x;
+      cityPut(g, o.x, o.y, o.x === was ? g.firstChild.dataset.flip === "true" : o.x < was);
+    });
+  }
+
   function sure(key, ask, send, words) { // A row that spends coins (or gives up a plot): the first press asks, the second does it.
     return function () { if (pendingConfirm !== key) { pendingConfirm = key; say(ask); return; } estate(send, words); };
   }
 
   function listRows(list) { // The rows of a list open in the town's panel.
     const me = cityData ? cityData.me : null, cat = cityData ? cityData.catalog : null, mineLot = myLot(), mineData = mineLot ? lotData(mineLot.id) : null;
+    if (list.kind.indexOf("street") === 0) return streetRows(list);
     if (list.kind === "goto") return goPlaces();
     if (list.kind === "home-town") return ["left", "right"].map(function (side) {
       return { key: "town-" + side, icon: side === "left" ? "🌷" : "⭐", name: "Live in " + TI.TOWN_NAME[side], hint: side === "left" ? "Flower lanes off Petal Avenue · Lumi Heights West" : "Star streets off Starlight Boulevard · Lumi Heights East",
@@ -852,14 +918,16 @@
   const heardIds = new Set(), mine = new Set(), muted = new Set(G.store.get("town-muted", [])); // lines already shown; my own lines; who this device has muted
 
   function townHere() { // Tell the server where she stands (unless "Show me in town" is off), and hear who else is near, and what's been said here.
-    if (!TOWN || !snap) return;
+    if (!TOWN || !snap) return Promise.resolve();
     const inside = Boolean(townAt), spot = inside ? insideAt : cityFoot(); // (out in the city: always the middle of a tile)
-    if (!spot || (!inside && !cityMap)) return;                           // not placed yet
+    if (!spot || (!inside && !cityMap)) return Promise.resolve();         // not placed yet
     townPolled = Date.now(); townPinged = Date.now();
     townListen();
     const body = { at: inside ? townAt : "city", inside: inside, x: Math.round(spot.x), y: Math.round(spot.y), face: facing < 0 ? -1 : 1 }; // (Lumi City: where she stands, not just which place)
     if (!inside) body.district = C.district(cityMap, spot.x);             // which block she's in: who's near, and who hears her
-    G.api(API + "town", body).then(function (data) {
+    return G.api(API + "town", body).then(function (data) {
+      if (data.police) officers = data.police;
+      if (!street && !streetBusy) streetAsk();                               // the first look: what she owes and carries
       if (data.place && data.place !== chatPlace) { chatPlace = data.place; chatLog = []; drawLog(); } // A new place: its own chatter.
       if (data.phrases) phrases = data.phrases;
       if (data.emotes) emoteList = data.emotes;
@@ -899,6 +967,8 @@
         p.x = step.x; p.y = step.y; p.face = step.face; placeFolk(p);
       } catch (e) { /* a garbled step is skipped */ }
     });
+    townFeed.addEventListener("police", function (event) { try { officers = JSON.parse(event.data).officers || []; drawOfficers(); } catch (e) { /* skipped */ } });
+    townFeed.addEventListener("street", function (event) { try { streetEvent(JSON.parse(event.data).what); } catch (e) { /* skipped */ } });
     townFeed.addEventListener("knock", function () { housePing(); }); // Someone at her door: the check-in brings who.
     townFeed.addEventListener("guestbook", function () { refresh().then(function () { say("Someone signed my guestbook! 📖"); }); }); // her own: look again
     townFeed.addEventListener("emote", function (event) { try { const e = JSON.parse(event.data); folkEmote(e.uid, e.emote); } catch (x) { /* skipped */ } });
@@ -1166,7 +1236,7 @@
     if (!snap || TOWN || !roomOn() || (VISIT && !visitView)) return;
     housePinged = Date.now();
     townListen();
-    G.api(API + "houses/here", { host: VISIT, room: roomAt.room, x: roomAt.x, y: roomAt.y, face: facing, home: AT_HOUSE ? "house" : "flat" }).then(function (data) {
+    return G.api(API + "houses/here", { host: VISIT, room: roomAt.room, x: roomAt.x, y: roomAt.y, face: facing, home: AT_HOUSE ? "house" : "flat" }).then(function (data) {
       if (data.place && data.place !== chatPlace) { chatPlace = data.place; chatLog = []; drawLog(); }
       if (data.phrases) phrases = data.phrases;
       if (data.emotes) emoteList = data.emotes;
@@ -1276,7 +1346,8 @@
       if (!g) g = cityFigure(id, v.look, (v.look.name || "Lumi") + " · " + v.name, 62);
       const at = C.snap(cityMap, v); cityPut(g, at.x, at.y, v.face < 0); // (an older page may still say a spot between two tiles)
     });
-    houseArt.querySelectorAll(".lp-cw-lumi").forEach(function (g) { if (g.dataset.id !== "me" && !want.has(g.dataset.id)) g.remove(); }); // gone home, or out of range
+    houseArt.querySelectorAll(".lp-cw-lumi").forEach(function (g) { if (g.dataset.id !== "me" && g.dataset.id.indexOf("cop-") !== 0 && !want.has(g.dataset.id)) g.remove(); }); // gone home, or out of range
+    drawOfficers();
   }
 
   function folkWander() { // Once a second in the city: a townsfolk Lumi whose pause is over strolls on, and now and then one says something.
@@ -1379,6 +1450,7 @@
     // bar: for the lower bar, which never shows the phrases.
     if (chatOn && !bar) return Tw.chatRows(chatCtx());
     if (bookOn && !bar) return bookRows();
+    if (safeList && !bar) return streetRows(safeList);
     if (VISIT) {
       if (!visitView) return doorRows(); // Still on the doorstep.
       return Ru.guestRows(roomAt, { look: guestLook, walk: roomWalk, door: leaveVisit }, visitNames()).concat(sayRows());
@@ -1489,7 +1561,7 @@
     const on = roomOn();
     if (!on) { roomCard = null; if (tab === ROOM) changeTab(0); }
     else if (!roomCard && tab !== ROOM) changeTab(ROOM); // Switched on (from Settings' list), or a card closed.
-    if (on && !chatOn && !bookOn && !(VISIT && !visitView)) picks[ROOM] = roomAt.at; // The room's cursor is where she stands (in a list of phrases, or on a doorstep, it's the list's own).
+    if (on && !chatOn && !bookOn && !safeList && !(VISIT && !visitView)) picks[ROOM] = roomAt.at; // The room's cursor is where she stands (in a list of phrases, or on a doorstep, it's the list's own).
     $("gm").dataset.rooms = String(on || TOWN); // game.css folds the tabs away (Lumi City is laid out like her flat: the lower bar, and the panel only for a list).
     return on;
   }
@@ -1508,6 +1580,7 @@
   function openCard(thing, at) { // Use a thing: she walks to it and its card opens (that tab's rows).
     if (VISIT) { guestLook(thing, at); return; } // Someone else's: she only looks (and their door leads out).
     if (typeof at === "number") roomMove({ room: roomAt.room, at: at });
+    if (thing.act === "safe") { safeOpen(); return; } // Sad Girl Streets: what's hidden at home
     if (thing.act === "door") { adventure(); return; } // The front door: straight out into town, as ever.
     const to = TABS.indexOf(thing.tab);
     if (to < 0) return; // Not a tab this app has (can't happen in Lumi Pet; kept safe).
@@ -1530,7 +1603,7 @@
   }
 
   function roomKey(action, arrow, meta) { // The keys in room mode. True when used here; false lets the usual handling run (a card's list, Enter, Play).
-    if (chatOn || bookOn || (VISIT && !visitView)) return false; // The phrases, the guestbook, or a doorstep: the arrows go through the list.
+    if (chatOn || bookOn || safeList || (VISIT && !visitView)) return false; // The phrases, the guestbook, or a doorstep: the arrows go through the list.
     if (tab === ROOM) {
       if (arrow && meta && meta.held) return true; // A held key, pad or panel button: free walking (onHold) moves her, not a snap step.
       if (arrow) { roomMove(Ru.step(roomAt, action === "left" || action === "up" ? -1 : 1)); lastList = ""; render(); return true; }
@@ -1588,7 +1661,7 @@
     return size > 1 ? { x: x / size, y: y / size } : { x: x, y: y };
   }
 
-  function canWalk() { return roomOn() && tab === ROOM && !roomCard && !chatOn && !bookOn && !(VISIT && !visitView) && room.dataset.leaving !== "true"; } // The room is showing, no menu open, not going out of the door.
+  function canWalk() { return roomOn() && tab === ROOM && !roomCard && !chatOn && !bookOn && !safeList && !(VISIT && !visitView) && room.dataset.leaving !== "true"; } // The room is showing, no menu open, not going out of the door.
 
   function startWalk() { if (!walkFrame) { walkLast = 0; walkFrame = requestAnimationFrame(walkTick); } } // Start the loop (once).
 
@@ -1677,7 +1750,7 @@
       lastHouse = signature;
       room.dataset.open = String(backdrop && house.view === "view-city"); // Her windows open onto the page's scenery in every room.
       houseArt.innerHTML = (here.id === "bedroom" ? H.render(house, backdrop, { boxes: boxes, shift: RA.BEDROOM_SHIFT }) : H.render(house, backdrop, { only: RA.SHELL })) + // her furniture spread out (room-art.js)
-        RA.scene(here.id, house) + Ru.hits(here.id, roomAt); // All authored in house.js, room-art.js and room-ui.js; nothing a person typed.
+        RA.scene(here.id, house) + (here.id === "bedroom" ? St.safe() : "") + Ru.hits(here.id, roomAt); // All authored in house.js, room-art.js and room-ui.js; nothing a person typed.
     }
     placeLumi(); // A narrow screen follows her across the room (the pan); a wide one shows it all.
     drawHouseFolk(); // Whoever else is in this room of the flat.
@@ -1688,7 +1761,7 @@
     bar.hidden = !on;
     if (!on) { lastThings = ""; return; }
     const list = roomRows(true); // The same rows the room's list has (never the phrases).
-    const current = roomCard ? Ru.find(roomAt.room, roomCard.id) : (VISIT && !visitView) || chatOn || bookOn ? picks[ROOM] : roomAt.at; // Her spot, the thing whose menu is open, or (a doorstep, the phrases) the list's cursor.
+    const current = roomCard ? Ru.find(roomAt.room, roomCard.id) : (VISIT && !visitView) || chatOn || bookOn || safeList ? picks[ROOM] : roomAt.at; // Her spot, the thing whose menu is open, or (a doorstep, the phrases) the list's cursor.
     const signature = roomAt.room + "|" + list.map(function (row) { return row.key; }).join("|");
     if (signature !== lastThings) { // Rebuilt only when she changes room, so a button being pressed is never swapped mid-press.
       lastThings = signature;
@@ -1713,7 +1786,7 @@
 
   function drawRoomBits(on) { // Room mode's extras around the picture: her speech bubble, the lower bar, the arrows to the next rooms.
     const guide = $("lp-guide"), ways = on && !roomCard && !(VISIT && !visitView) ? Ru.neighbours(roomAt) : { left: null, right: null };
-    $("gm").dataset.card = String(on && (Boolean(roomCard) || chatOn || bookOn)); // game.css shows the right-hand panel only for an open menu (or the phrases, with the chat log).
+    $("gm").dataset.card = String(on && (Boolean(roomCard) || chatOn || bookOn || Boolean(safeList))); // game.css shows the right-hand panel only for an open menu (or the phrases, with the chat log).
     if (!on) { delete room.dataset.rooms; guide.hidden = true; $("lp-place").textContent = PLACE; if (houseArt.getAttribute("viewBox") !== "0 0 1000 500") houseArt.setAttribute("viewBox", "0 0 1000 500"); } // unpanned again
     else { guide.hidden = false; guide.textContent = $("lp-message").textContent; } // Her bubble says what she last said.
     drawThings(on);
@@ -2689,6 +2762,8 @@
   }
   G.onAction(onKey, { directEnter: function () { return true; } });
   function backStep() { // Escape, Backspace, a pad's B: one step back inside the game (true), or nothing to go back from (false: leave the game).
+    if (TOWN && townList && townList.kind === "street-cop") { say("I have to answer first!"); return true; } // no slipping out of an officer's hands
+    if (safeList) { safeBack(); lastList = ""; render(); return true; }          // the safe: one list up, then shut
     if (chatOn || flatsOn || bookOn || (TOWN && townList)) { chatOn = false; flatsOn = false; bookOn = false; bookPending = null; if (TOWN && townList) { pendingConfirm = null; townList = townList.back || null; if (!townList) { marketStall = null; marketDrawer = null; } } picks[tab] = 0; lastList = ""; render(); return true; } // The phrases, or the list of flats: back to the places (or the room); a town list opened from another goes back up to it.
     return roomOn() && closeCard(); // Room mode: a card closes.
   }

@@ -47,15 +47,16 @@ function checkIds(fn, uid, game, kind) {
  * @param {number} native    erinne's price (e.g. 25 for an arcade entry); 0 = free
  * @param {string} game      tuning game id ('pet', 'prism', 'breakout', 'city' ...)
  * @param {string} kind      what it is ('snacks', 'boutique', 'capsule', 'entry', 'continue', 'shop' ...)
- * @param {{key?: string, note?: string}} [opts] key: tuning override key (default: kind); note: ledger note
+ * @param {{key?: string, note?: string, exact?: boolean}} [opts] key: tuning override key (default: kind); note: ledger note; exact: `native` is already whole SGC
  * @returns {number} the SGC actually charged (0 for a free item)
  * @throws LumiError 402 'not_enough_sgc' {need, have} | 403 'game_off'
  */
-function spend(uid, username, native, game, kind, { key, note } = {}) {
+function spend(uid, username, native, game, kind, { key, note, exact = false } = {}) {
   mustBeInTx('spend');                                                              // must commit with the game change
   checkIds('spend', uid, game, kind);                                               // sane ids
   if (!tuning.enabled(game)) throw new LumiError(403, 'game_off', 'This game is closed for now. Please try again later.'); // switched off by an admin
-  const amount = tuning.scalePrice(game, key === undefined ? kind : key, native);   // erinne coins -> SGC
+  if (exact && (!Number.isSafeInteger(native) || native < 0)) throw new Error(`sgc.spend: an exact price must be a whole SGC >= 0 (got ${native}).`); // exact = already SGC
+  const amount = exact ? native : tuning.scalePrice(game, key === undefined ? kind : key, native); // exact: no scaling; else erinne coins -> SGC
   if (amount === 0) return 0;                                                       // free: nothing moves
   ensureAccount(uid, username || '');                                               // first-time players get an account
   const target = treasury.categoryAccount(game, kind).accountId;                    // which themed shop gets it

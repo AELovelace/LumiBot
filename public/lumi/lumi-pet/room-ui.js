@@ -55,6 +55,8 @@
         x: 430, wall: true, box: [370, 95, 75, 55], tab: "collection" },
       { id: "paint", icon: "🎨", name: "My paint pots", hint: "Decorate my room", say: "My paint pots! Let's make my room pretty.", open: "What shall we change?",
         x: 505, box: [465, 385, 75, 50], tab: "home", skip: ELSEWHERE },
+      { id: "safe", icon: "🔒", name: "My safe", hint: "Things nobody has to see", say: "My safe! What's in here is nobody's business.", open: "Click, click, click... open!", // Sad Girl Streets (SLB-17)
+        x: 609, wall: true, box: [576, 268, 66, 60], act: "safe" },
       { id: "bed", icon: "🛏", name: "My bed", hint: "Cuddles and naps", say: "My bed. Cuddles and naps happen here.", open: "A cuddle? Or a little nap?",
         x: 726, box: [665, 290, 125, 140], tab: "care" },
     ] },
