@@ -3,6 +3,7 @@
   "cities": [
     {
       "id": "bamboo",
+      "talk": ["The path was somewhere else yesterday.", "Mind the pitfalls. A rabbit dug them.", "The moon looks bigger from in here.", "Fresh dango by the lantern!"],
       "name": "Bamboo Bottoms",
       "small": true,
       "look": {"ground": {"=": "#15241c", ".": "#24382a", "|": "#1d3022", "_": "#1d3022", ":": "#2a4030", "~": "#12301f", "T": "#0a1c12", "w": "#0d2a33"}, "neon": ["#8be9a8", "#ffdc83", "#c9f7a0", "#70ebc0", "#f7e6a1", "#a0e8ff"], "kerb": ["#8be9a8", "#ffdc83"], "sky": "#06120b", "tree": "bamboo", "wall": "#23351f", "roof": "#3f5a2c"},
@@ -51,9 +52,10 @@
     },
     {
       "id": "scarlet",
+      "talk": ["The clock is late again.", "Don't touch the roses. They touch back.", "Somebody stopped time on my lunch break.", "The lady wakes at sunset. Be gone by then."],
       "name": "Scarlet Heights",
       "small": true,
-      "look": {"ground": {"=": "#240d18", ".": "#3f1a28", "|": "#351522", "_": "#351522", ":": "#4a1f30", "~": "#2a0f16", "T": "#1c080e", "w": "#2a0a14"}, "neon": ["#ff4d6d", "#ffc2d1", "#ff8ecb", "#ffdc83", "#ff6b6b", "#e8a0ff"], "kerb": ["#ff4d6d", "#ffc2d1"], "sky": "#12040a", "tree": "maple", "wall": "#4a1220", "roof": "#260810"},
+      "look": {"ground": {"=": "#240d18", ".": "#3f1a28", "|": "#351522", "_": "#351522", ":": "#4a1f30", "~": "#2a0f16", "T": "#1c080e", "w": "#2a0a14"}, "neon": ["#ff4d6d", "#ffc2d1", "#ff8ecb", "#ffdc83", "#ff6b6b", "#e8a0ff"], "kerb": ["#ff4d6d", "#ffc2d1"], "sky": "#12040a", "tree": "maple", "hedge": ["#3a1220", "#5a1c30"], "wall": "#4a1220", "roof": "#260810"},
       "cheap": ["ash"],
       "dear": ["tea", "brew"],
       "officers": ["Officer Sakuya", "Officer Koakuma"],
@@ -98,6 +100,7 @@
     },
     {
       "id": "docks",
+      "talk": ["Cucumbers came in on the night boat.", "That crate just hummed at me.", "The lighthouse sees everything. Almost.", "Smells like rain and engine oil."],
       "name": "Kappa Docks",
       "small": true,
       "look": {"ground": {"=": "#101f33", ".": "#1f3550", "|": "#1a2d45", "_": "#3a3340", ":": "#26405e", "~": "#122638", "T": "#0b1a2a", "w": "#0b3a5c"}, "neon": ["#4dc3ff", "#70ebea", "#a0e8ff", "#ffdc83", "#8be9d8", "#c9d8ff"], "kerb": ["#4dc3ff", "#70ebea"], "sky": "#040c16", "tree": "crate", "wall": "#1f3a52", "roof": "#122436"},
@@ -145,9 +148,10 @@
     },
     {
       "id": "forest",
+      "talk": ["Don't eat the ones that glow.", "Something in that tree blinked.", "A witch borrowed my hat. Forever, she said.", "The path likes you. That's rare."],
       "name": "Magic Forest",
       "small": true,
-      "look": {"ground": {"=": "#1b1430", ".": "#2e2350", "|": "#271d42", "_": "#271d42", ":": "#2b2f4a", "~": "#17203a", "T": "#0d1220", "w": "#1b2a50"}, "neon": ["#c9a8ff", "#8be9a8", "#ff9ae0", "#70ebea", "#ffdc83", "#a8b8ff"], "kerb": ["#c9a8ff", "#8be9a8"], "sky": "#080614", "tree": "shroom", "wall": "#33244f", "roof": "#5a2f6e"},
+      "look": {"ground": {"=": "#1b1430", ".": "#2e2350", "|": "#271d42", "_": "#271d42", ":": "#2b2f4a", "~": "#17203a", "T": "#0d1220", "w": "#1b2a50"}, "neon": ["#c9a8ff", "#8be9a8", "#ff9ae0", "#70ebea", "#ffdc83", "#a8b8ff"], "kerb": ["#c9a8ff", "#8be9a8"], "sky": "#080614", "tree": "shroom", "hedge": ["#1f1a3a", "#322a5c"], "wall": "#33244f", "roof": "#5a2f6e"},
       "cheap": ["shroom"],
       "dear": ["juice", "ash"],
       "officers": ["Officer Narumi", "Officer Eternity"],
@@ -192,9 +196,10 @@
     },
     {
       "id": "hell",
+      "talk": ["Mind the edge. It's warm down there.", "The hot spring cures everything but debts.", "The oni are singing again. Badly.", "She read my mind and laughed."],
       "name": "Old Hell Alley",
       "small": true,
-      "look": {"ground": {"=": "#241410", ".": "#40241a", "|": "#361e16", "_": "#361e16", ":": "#4a2a1c", "~": "#2a1610", "T": "#1a0d08", "w": "#a83a10"}, "neon": ["#ff9a4d", "#ff4d4d", "#ffdc83", "#ff8ecb", "#ffb86a", "#c9a8ff"], "kerb": ["#ff9a4d", "#ff4d4d"], "sky": "#140704", "tree": "lantern", "wall": "#4a2214", "roof": "#241008"},
+      "look": {"ground": {"=": "#241410", ".": "#40241a", "|": "#361e16", "_": "#361e16", ":": "#4a2a1c", "~": "#2a1610", "T": "#1a0d08", "w": "#8a2e0d"}, "neon": ["#ff9a4d", "#ff4d4d", "#ffdc83", "#ff8ecb", "#ffb86a", "#c9a8ff"], "kerb": ["#ff9a4d", "#ff4d4d"], "sky": "#140704", "tree": "lantern", "hedge": ["#33180d", "#4f2714"], "wall": "#4a2214", "roof": "#241008"},
       "cheap": ["brew", "ash"],
       "dear": ["kush", "fizz"],
       "officers": ["Judge Eiki", "Officer Yamame"],

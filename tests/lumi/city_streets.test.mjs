@@ -186,3 +186,15 @@ test("over HTTP: standing somewhere, looking and trading; a stranger is sent awa
   assert.equal((await c.post("lumi-pet/streets", { action: "buy", good: "gold", n: 1 })).status, 422); assert.equal((await c.post("lumi-pet/streets", { action: "sell", good: g.id, n: 5 })).status, 409);
   assert.equal((await fetch(`http://127.0.0.1:${srv.port}/lumipet/api/lumi-pet/streets`)).status, 401);
 });
+
+test("every city is drawn whole in its own colours, day and night, and the station lists the other five", () => {
+  const Art = require("../../public/lumi/lumi-pet/city-art.js"), Ui = require("../../public/lumi/lumi-pet/street-ui.js"), skies = new Set();
+  for (const id of cities.IDS) for (const night of [false, true]) {
+    const m = cities.map(id), svg = Art.scene(m, m.chunks.map((c) => Art.chunk(m, c, {}, night)), { x: 0, w: 1600 }, night);
+    assert.doesNotMatch(svg, /undefined|NaN|\[object/, id); for (const s of m.spots) assert.ok(svg.includes(`data-thing="spot:${s.id}"`)); for (const p of m.places) assert.ok(svg.includes(`data-thing="place:${p.id}"`));
+    skies.add(/fill="(#[0-9a-f]{6})"/.exec(svg)[1]);
+  }
+  assert.equal(skies.size, 6);
+  const p = person(100), sent = []; stand(p, "train"); const rows = Ui.rows(view(p), { kind: "street" }, { act: (x) => sent.push(x), back: () => ({ key: "back" }) });
+  assert.deepEqual(rows.map((r) => r.key), ["train-bamboo", "train-scarlet", "train-docks", "train-forest", "train-hell", "back"]); rows[2].local(); assert.deepEqual(sent, [{ action: "train", to: "docks" }]);
+});

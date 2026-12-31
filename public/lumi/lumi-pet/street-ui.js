@@ -15,6 +15,7 @@
   const SPOT = { // each kind of spot: its icon and what the first row says
     dealer: { icon: "🧥", hint: "Buy low, sell high" }, shark: { icon: "🐇", hint: "Pay Tewi back, or buy a bigger coat" },
     jobs: { icon: "📦", hint: "Honest work: carry a parcel to somebody's door" }, drop: { icon: "🏚", hint: "A quiet place to keep things" },
+    train: { icon: "🚆", hint: "Off to another city" },
   };
   const money = function (n) { return Number(n || 0).toLocaleString() + " SGC"; };
   const steps = function (most) { return [1, 5, 10, 25].filter(function (n) { return n < most; }).concat(most > 0 ? [most] : []); }; // 1, 5, 10, 25 and everything there is
@@ -38,9 +39,17 @@
     if (d.spot.kind === "dealer") return dealer(d, ctx);
     if (d.spot.kind === "shark") return shark(d, ctx);
     if (d.spot.kind === "jobs") return jobs(d, ctx);
+    if (d.spot.kind === "train") return trains(d, ctx);
     if (d.spot.kind === "drop" && d.drop) return [
       { key: "drop-buy", icon: "🗝", name: "Buy this drophouse", hint: money(d.drop.price) + " · room for " + d.drop.room + " · mine for good", local: ctx.sure("drop-buy", "A drophouse for " + money(d.drop.price) + "? Press again!", { action: "drop" }) }, ctx.back()];
+    if (ctx.home && d.city !== "lumi") return [note("street-away", "🚆", "My safe is in Lumi City", "I was last in " + d.city_name + ". The train brings me home: walk out of the door"), ctx.back()];
     return [note("street-none", "🌙", "Nothing here just now", "Step up to the spot again"), ctx.back()];
+  }
+
+  function trains(d, ctx) { // The station: every other city, and what is worth carrying there.
+    return d.trains.map(function (t) {
+      return { key: "train-" + t.id, icon: t.id === "lumi" ? "🏠" : "🚆", name: t.name, hint: money(t.fare) + " · cheap: " + t.cheap.join(", ") + " · dear: " + t.dear.join(", ") + (t.drops ? " · 🗝 " + t.drops : ""), local: function () { ctx.act({ action: "train", to: t.id }); } };
+    }).concat([ctx.back()]);
   }
 
   function cop(d, ctx) { // An officer has her by the coat.
@@ -124,6 +133,8 @@
     if (s.kind === "dealer") return cat(cx, base, "#1f4a4e", "#70ebea", rect(cx - 16, base - 57, 32, 5, "#0b0618", 'rx="2"') + rect(cx - 10, base - 67, 20, 11, "#0b0618", 'rx="3"')); // a hat pulled low
     if (s.kind === "jobs") return rect(cx - 20, base - 58, 40, 40, "#3a2a1a", 'rx="3"') + rect(cx - 17, base - 18, 4, 18, "#5a4630") + rect(cx + 13, base - 18, 4, 18, "#5a4630") +
       rect(cx - 15, base - 53, 13, 15, "#f6efe0") + rect(cx + 2, base - 51, 13, 17, "#ffdc83") + rect(cx - 12, base - 34, 15, 12, "#c9f3ff") + board(cx, base, "JOBS", "#ffdc83", 82); // notes pinned on a board
+    if (s.kind === "train") return rect(cx - 27, base - 62, 54, 5, "#3f3762") + rect(cx - 24, base - 57, 4, 57, "#5a5280") + rect(cx + 20, base - 57, 4, 57, "#5a5280") + rect(cx - 16, base - 14, 32, 4, "#5a4630") + rect(cx - 13, base - 10, 3, 10, "#5a4630") + rect(cx + 10, base - 10, 3, 10, "#5a4630") +
+      circle(cx, base - 38, 11, "#0b0618") + glow(circle(cx, base - 38, 9, "#fff6e0", 'opacity=".85"')) + path("M" + cx + " " + (base - 44) + " V" + (base - 38) + " H" + (cx + 5), "none", 'stroke="#2a1f3a" stroke-width="2"') + board(cx, base, "TRAIN", "#8be9a8", 84); // a platform shelter with a clock
     return rect(cx - 24, base - 66, 48, 66, "#1a1424") + path("M" + (cx - 29) + " " + (base - 66) + " L" + cx + " " + (base - 86) + " L" + (cx + 29) + " " + (base - 66) + " Z", "#120c1c") + rect(cx - 10, base - 36, 20, 36, "#3a1a2e") +
       tube(box(cx - 10, base - 36, 20, 36), "#c9a8ff", 1.2) + circle(cx + 6, base - 18, 1.6, "#ffdc83") + rect(cx - 20, base - 56, 12, 10, "#0b0618") + rect(cx + 8, base - 56, 12, 10, "#ffb86a", 'opacity=".5"'); // a drophouse: one window lit
   }
