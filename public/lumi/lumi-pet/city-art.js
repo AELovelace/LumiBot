@@ -12,10 +12,10 @@
    reaches the picture. */
 (function (root, make) {
   const node = typeof module === "object" && module.exports;
-  const art = node ? make(require("./town-art.js"), (function () { try { return require("./estate-art.js"); } catch (e) { return null; } })(), require("./street-ui.js"))
-    : make(root.LumiPetTownArt, root.LumiPetEstateArt || null, root.LumiStreetUi);              // the town's kit, and the houses (estate-art.js)
+  const art = node ? make(require("./town-art.js"), (function () { try { return require("./estate-art.js"); } catch (e) { return null; } })(), require("./street-ui.js"), require("./career-ui.js"))
+    : make(root.LumiPetTownArt, root.LumiPetEstateArt || null, root.LumiStreetUi, root.LumiCareerUi);              // the town's kit, and the houses (estate-art.js)
   if (node) module.exports = art; else root.LumiCityArt = art;
-})(typeof self !== "undefined" ? self : this, function (TwA, Es, St) {
+})(typeof self !== "undefined" ? self : this, function (TwA, Es, St, Cu) {
   "use strict";
   const K = TwA.KIT, rect = K.rect, circle = K.circle, oval = K.oval, path = K.path, line = K.line, text = K.text, group = K.group, glow = K.glow,
     esc = K.esc, tube = K.tube, box = K.box, neon = K.neon, reflect = K.reflect, NEON = K.NEON, HOT = K.HOT, INK = K.INK, STEEL = K.STEEL, r1 = K.r1;
@@ -205,7 +205,7 @@
     });
     map.spots.filter(function (s) { return s.chunk === ch.id; }).forEach(function (s) { // Sad Girl Streets: a dealer, Tewi, the job board, a drophouse, on the tile behind where she stands
       const r = s.at[1] - 1, base = (r + 1) * th - 4;
-      put(r, thing("spot:" + s.id, St.spot(s, s.x, base), [s.x - 32, base - 86, 64, 90], { x: s.x, y: s.y }));
+      put(r, thing("spot:" + s.id, s.kind === "work" ? Cu.spot(s, s.x, base) : St.spot(s, s.x, base), [s.x - 32, base - (s.kind === "work" ? Cu.height(s) : 86), 64, s.kind === "work" ? Cu.height(s) + 4 : 90], { x: s.x, y: s.y }));
     });
     if (ch.kind === "gate") { // the gate's pylons and the way out
       const g = map.gates[ch.town], town = map.layout.towns[ch.town], colour = ch.town === "right" ? "#70ebea" : "#ff8ecb";

@@ -20,7 +20,7 @@
   const DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };            // the mop's steps
   const FLOORS = [[5, 4, 0.8], [6, 5, 0.8], [7, 5, 0.82]];                  // each floor: width, height, how much of it is free floor
   const STEP_MS = 45;                                                       // nobody mops faster than this
-  const DRINKS = ["Coffee", "Matcha", "Cocoa", "Milk tea"], MILKS = ["no milk", "moon milk", "oat milk"], TOPS = ["plain", "stardust", "whipped cream", "cinnamon"]; // the menu
+  const DRINKS = ["Coffee", "Matcha", "Cocoa", "Rose tea"], MILKS = ["no milk", "moon milk", "oat milk"], TOPS = ["plain", "stardust", "whipped cream", "cinnamon"]; // the menu
   const CUSTOMERS = 5, POUR_OK = 0.03, POUR_OFF = 0.16;                     // a pour this close to the line is perfect; this far off is worth nothing
   const LINES = ["Clinic", "Casino", "Shrine", "Library", "Kitchen", "Garden"]; // the switchboard's lines
   const SAYS = [                                                            // what callers say, for each line

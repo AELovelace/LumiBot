@@ -30,6 +30,7 @@ const TRY = {
   gather: (q) => { const me = find(q.n || 1); quiet = true; [[me, 19, 5], [friends[0], 16, 5], [friends[1], 22, 5]].forEach(([p, x, y]) => { world.stand(p, [x, y]); world.touch(p); world.input(p, "look"); }); return {}; }, // everybody on the rug, for a picture
   spend: (q) => { setPet(idOf(q.n || 1), { level: 20, skills: [], stat_points: {} }); return {}; },
   street: (q) => { const me = idOf(q.n || 1); return env.db.tx(() => { const s = streets.load(me); if (q.bag !== undefined) s.bag = Object.fromEntries(q.bag.split(",").filter(Boolean).map((x) => { const [g, k] = x.split(":"); return [g, { n: +k, cost: 0 }]; })); if (q.debt) s.debt = +q.debt; s.calm = 0; streets.save(s); return s; }); }, // Lumi City: her goods (bag=tea:20,dust:1) and debt
+  work: (q) => { const me = idOf(q.n || 1), W = require("../../src/lumi/city/career.js"); return env.db.tx(() => { const s = W.load(me); for (const k of ["smarts", "charm", "hustle", "rank", "shifts", "today"]) if (q[k] !== undefined) s[k] = +q[k]; W.save(me, s); return s; }); }, // Lumi City: her stats, rank (0-3) and shifts
   cop: (q) => { const p = streets.outside(q.city || "lumi").find((x) => x.uid === idOf(q.n || 1)); if (p) Object.assign(police.STATIONS[q.city || "lumi"].officers[0], { c: p.c + (+q.dx || 0), r: p.r, way: [], chasing: null }); return { at: p }; }, // an officer steps out of an alley beside her
   where: (q) => { const p = find(q.n || 1); return p ? { x: p.x, y: p.y, at: p.at } : {}; },
 };

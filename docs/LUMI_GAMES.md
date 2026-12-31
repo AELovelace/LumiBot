@@ -288,7 +288,40 @@ Homes, plots, the Arcade and the dungeon are in Lumi City only. In the other fiv
   officers, spots and buildings. A building's `build` is `hut`, `shed`, `tower` or `manor`.
 * `src/lumi/city/cities.js` checks them at start: every door and spot must be reachable from the station, or the bot says what is wrong.
 * `GET /api/lumi-pet/cities` gives the page the five maps; `city-map.js` and `city-art.js` build and draw all six.
-* All work (parcels, and shifts later) is paid by `streets.wage()`: one daily limit of 1,000 SGC a person.
+* All work (parcels and shifts) is paid by `streets.wage()`: one daily limit of 1,000 SGC a person.
+
+### Work and a career
+
+The legal way to pay Tewi back (Doll, 2026-12-31, SLB-18). A workplace is a spot of kind `work`: the **Lumi Holdings** tower
+between the real-estate office and the casino, and the **Moonbeam Coffee** cart left of Lumi Heights West. A shift is a minigame:
+
+| Job | Where | The game | Teaches | Pay, bad to perfect, before the raise |
+|---|---|---|---|---|
+| Janitor | Lumi Holdings | Mop every tile of three floors without stepping on a wet one | Hustle | 30 to 60 |
+| Barista | Moonbeam Coffee | Remember five orders, and stop each pour at the line | Charm | 32 to 65 |
+| Switchboard operator | Lumi Holdings, from Mail room up | Plug fourteen callers into the line they need | Smarts, some Charm | 45 to 90 |
+
+* **4 shifts a day.** A shift counts when she clocks in. Under 40% of the points pays nothing. Shifts and parcels share the
+  1,000 SGC a day (`streets.wage()`), and she can't clock in with goods in her coat.
+* **The ladder:** Visitor, Mail room (pay × 1.2), Receptionist (× 1.5), Accountant (× 2). Each step needs shifts and stats, and is
+  asked for at the tower. When an officer has found goods on her, the next step waits for 3 days.
+* **Nobody can claim a score.** The server gives the shift a seed, the page sends what was pressed, and the server plays it again
+  with the same rules file. A shift that is impossible, faster than time or far too late isn't paid.
+* Keys, a TV remote and a gamepad: arrows and Enter; ⏮ ⏭ (`[` `]`) pick another caller, or skip a floor. Mouse and touch: press things.
+
+| What | Where |
+|---|---|
+| Every number (pay, shifts, what a rank needs) | `src/lumi/data/career.json` |
+| The rules / the route | `src/lumi/city/career.js` / `src/lumi/routes/career.js` (`/api/lumi-pet/career`) |
+| The minigames: rules, screens, styles | `job-rules.js`, `job-play.js`, `job-play.css` in `public/lumi/lumi-pet/` |
+| Menus and drawings | `public/lumi/lumi-pet/career-ui.js` |
+| Table / ledger | `lumi_career` (one row a person) / `lumi_jobs_shift` |
+| Switch it off | game `jobs` on the Lumi admin page |
+
+**A new workplace:** a spot in `city.json` or `cities.json` with `"kind": "work", "place": "<name>"`, and a job with that `place` in
+`career.json`. A new minigame also needs its rules in `job-rules.js` and its screen in `job-play.js`.
+**Trying it:** `/try/work?n=1&hustle=4&shifts=3&rank=0&today=0` sets stats, rank and shifts on the test server.
+Tests: `tests/lumi/city_career.test.mjs`. Still to come: the ranks up to CEO, and more jobs.
 
 ## Where the money goes
 

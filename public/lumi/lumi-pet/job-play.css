@@ -1,7 +1,8 @@
-/* Shifts at work in Lumi City (job-play.js, SLB-18): the minigame lies over the city's picture. */
-.lp-work { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px 12px; background: #0b0618f2; color: #ffe9f5; text-align: center; touch-action: manipulation; user-select: none; overflow: auto; }
+/* Shifts at work in Lumi City (job-play.js, SLB-18): the minigame covers the whole page. */
+.lp-work { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px 12px; background: #0b0618f7; color: #ffe9f5; text-align: center; touch-action: manipulation; user-select: none; overflow: auto; }
 .lp-work[hidden] { display: none; }
 .lp-work p { margin: 0; }
+.lp-work button { text-transform: none !important; letter-spacing: normal !important; } /* people speak in their own words, not in capitals */
 .lj-top { width: min(100%, 460px); display: grid; gap: 2px; }
 .lj-top b { font-size: 1.05rem; }
 .lj-top span, .lj-line { font-size: .82rem; opacity: .85; min-height: 1.2em; }
@@ -13,7 +14,7 @@
 .lp-work button { position: relative; min-height: 44px; padding: 8px 14px; border: 1px solid #c9a8ff66; border-radius: 12px; background: #241e52; color: inherit; font: inherit; font-size: .92rem; cursor: pointer; overflow: hidden; }
 .lp-work button.on { border-color: #ffdc83; box-shadow: 0 0 0 2px #ffdc8366; background: #3b3170; }          /* where the arrows are */
 .lj-foot button { min-height: 36px; font-size: .8rem; opacity: .8; }
-.lj-floor { --t: min(48px, calc((100cqw - 48px) / var(--w))); display: grid; grid-template-columns: repeat(var(--w), var(--t)); gap: 3px; } /* the floor to mop */
+.lj-floor { --t: min(48px, calc((100vw - 48px) / var(--w))); display: grid; grid-template-columns: repeat(var(--w), var(--t)); gap: 3px; } /* the floor to mop */
 .lj-floor i { width: var(--t); height: var(--t); display: grid; place-items: center; border-radius: 7px; font-style: normal; font-size: calc(var(--t) * .55); cursor: pointer; }
 .lj-floor .dry { background: #6b5a86; }
 .lj-floor .wet { background: linear-gradient(135deg, #2f8fa3, #70ebea 50%, #2f8fa3); }

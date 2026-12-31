@@ -102,6 +102,8 @@
   // Sad Girl Streets (SLB-17): the server's last answer, the officers on the streets, whether one is after her, and the safe's open list at home.
   const St = window.LumiStreetUi; let street = null, streetBusy = false, officers = [], hunted = false, safeList = null;
   let cityId = "lumi", cityLayouts = null, hiding = null;         // which of the six cities she's in (the server says), the five small ones' maps (GET cities), and the door she has ducked into ({id, x, y})
+  // Work in Lumi City (SLB-18): the server's last answer about jobs, and the shift that lies over the picture (job-play.js) while it's being played.
+  const Cu = window.LumiCareerUi, JP = window.LumiJobPlay; let work = null, workBusy = false, shiftOn = null;
   let route = null, routeThen = null, townList = null;            // a walk she's on (points), what she does at its end, a list open in the panel
   let cityStep = null, cityTap = null, cityAxis = "";             // out in the city she goes tile by tile: the step she's on ({from, to, gone}), a quick press not walked yet, and the axis she last went along
   let hallDoors = null, nearThing = null, townStarted = false;    // a floor's eight doors (GET heights), what's in reach, whether she's been placed yet
@@ -331,6 +333,7 @@
       if (data && data.owner) { visit("house", data.owner.id, "plot-" + t.id, data.owner.name); return; }
       say(lot.address + " is for sale: " + money(plotSgc(data)) + " SGC. Ask at Lumi Realty, Downtown! 🏡"); return;
     }
+    if (t.kind === "spot" && t.spot.kind === "work") { work = null; townList = { kind: "work" }; picks[tab] = 0; workAsk(); return; } // a workplace
     if (t.kind === "spot") { street = street && street.spot.id === t.id ? street : null; townList = { kind: "street" }; picks[tab] = 0; streetAsk(); return; } // a dealer, Tewi, the job board, a drophouse
     if (t.kind === "sign") { const s = t.sign; say(s.town ? "This is " + s.words + ", " + TI.TOWN_NAME[s.town] + ". Block " + s.block + "." : "Lumi Way, right in the middle of Downtown!"); return; }
     if (t.kind === "gate") { townList = { kind: "leave", side: t.gate.town }; picks[tab] = 0; say("The " + TI.TOWN_NAME[t.gate.town] + " gate. Off somewhere?"); }
@@ -347,7 +350,7 @@
       if (data.owner) return { icon: "🏠", name: data.owner.name + "'s house", hint: lot.address + (data.list_price ? " · for sale: " + money(data.list_price) + " SGC" : " · knock, or walk in where it's open") };
       return { icon: "🪧", name: "Plot for sale", hint: lot.address + " · " + money(plotSgc(data)) + " SGC at Lumi Realty" };
     }
-    if (t.kind === "spot") { const w = St.word(t.spot.kind); return { icon: w.icon, name: t.spot.name, hint: w.hint }; }
+    if (t.kind === "spot") { const w = spotWord(t.spot); return { icon: w.icon, name: t.spot.name, hint: w.hint }; }
     if (t.kind === "sign") return { icon: "🪧", name: t.sign.words, hint: t.sign.town ? TI.TOWN_NAME[t.sign.town] + " · block " + t.sign.block : "Downtown" };
     return { icon: "🚪", name: TI.TOWN_NAME[t.gate.town] + " gate", hint: "The way out of the city" };
   }
@@ -660,7 +663,7 @@
     if (mineLot) go("go-house", "🏡", "My house", mineLot.address, C.things(map).find(function (t) { return t.kind === "lot" && t.id === mineLot.id; }));
     map.places.forEach(function (p) { if (p.id !== TI.lobbyId(town)) go("go-" + p.id, p.icon, p.name, p.hint, placeThing(p.id)); });
     if (street && street.job) { const t = C.things(map).find(parcelFor); if (t) go("go-job", "📦", "Deliver the parcel", street.job.address, t); }
-    map.spots.forEach(function (s) { const w = St.word(s.kind); go("go-" + s.id, w.icon, s.name, w.hint, C.things(map).find(function (t) { return t.kind === "spot" && t.id === s.id; })); }); // Sad Girl Streets
+    map.spots.forEach(function (s) { const w = spotWord(s); go("go-" + s.id, w.icon, s.name, w.hint, C.things(map).find(function (t) { return t.kind === "spot" && t.id === s.id; })); }); // Sad Girl Streets
     (cityData.lots || []).filter(function (l) { return l.owner && l.owner.id !== meId(); }).forEach(function (l) { // everyone's houses
       const lot = lotOnMap(l.id);
       if (lot) go("go-lot-" + l.id, "🏠", l.owner.name + "'s house", lot.address, C.things(map).find(function (t) { return t.kind === "lot" && t.id === l.id; }));
@@ -735,6 +738,32 @@
     });
   }
 
+  // ---- Work (SLB-18) ---------------------------------------------------------------------------------------------------
+  function spotWord(s) { return s.kind === "work" ? Cu.word(s) : St.word(s.kind); } // a street spot's icon and hint
+
+  function workAsk(send, tries) { // Look at (or do something at) a workplace: clock in, clock out, ask for a promotion. The server hears where she stands first.
+    if (workBusy) return;
+    workBusy = true;
+    townHere().then(function () { return G.api(API + "career", send); }).then(function (data) {
+      work = data; snap.coins = data.coins; $("lp-coins").textContent = money(data.coins);
+      if (data.said) say(data.said);
+      if (!send) return;
+      G.sound.unlock();
+      if (send.action === "start" && data.shift) shiftPlay(data.shift);
+      else if (data.promoted || (data.done && data.done.stars === 3)) { effect("play", "✧ ✦ ✧"); [659.25, 880, 1174.66].forEach(function (f, i) { G.sound.tone(f, .12, i * .1, .14); }); }
+    }).catch(function (refused) {
+      if (send && send.action === "finish" && !refused.status && (tries || 0) < 5) { say("The time clock is stuck. Trying again..."); setTimeout(function () { workAsk(send, (tries || 0) + 1); }, 2000); return; } // no answer at all: a finished shift is worth another try
+      say(refused.message); if (send) setTimeout(function () { workAsk(); }, 50);             // refused: look again, something has changed
+    })
+      .then(function () { workBusy = false; lastList = ""; render(); });
+  }
+
+  function shiftPlay(shift) { // The minigame, over the city's picture. What she pressed goes to the server, which works out the pay.
+    chatOn = false; if (chatTyping) chatTyping(false);
+    shiftOn = JP.open({ box: $("lp-work"), shift: shift, sound: function (tone, length) { G.sound.tone(tone, length, 0, .12); },
+      done: function (log) { shiftOn = null; workBusy = false; workAsk({ action: "finish", id: shift.id, log: log }); } });
+  }
+
   function safeOpen() { safeList = { kind: "street" }; street = null; chatOn = bookOn = false; picks[ROOM] = 0; streetAsk(); } // her bedroom's safe
   function safeBack() { safeList = safeList && safeList.back ? safeList.back : null; picks[ROOM] = 0; streetLine(); }
 
@@ -764,6 +793,7 @@
   function listRows(list) { // The rows of a list open in the town's panel.
     const me = cityData ? cityData.me : null, cat = cityData ? cityData.catalog : null, mineLot = myLot(), mineData = mineLot ? lotData(mineLot.id) : null;
     if (list.kind.indexOf("street") === 0) return streetRows(list);
+    if (list.kind === "work") return Cu.rows(work, { act: workAsk, back: backRow });
     if (list.kind === "goto") return goPlaces();
     if (list.kind === "home-town") return ["left", "right"].map(function (side) {
       return { key: "town-" + side, icon: side === "left" ? "🌷" : "⭐", name: "Live in " + TI.TOWN_NAME[side], hint: side === "left" ? "Flower lanes off Petal Avenue · Lumi Heights West" : "Star streets off Starlight Boulevard · Lumi Heights East",
@@ -2743,6 +2773,7 @@
 
   function onKey(action, controller, remote, meta) { // Keyboard, TV remote, gamepad, and the on-screen arrow pad. Everywhere: ◀ ▶ change tab, ▲ ▼ or ⏮ ⏭ move through the list, Enter chooses.
     // meta.held: a direction that free walking (onHold) is also moving her by (common.js, gamepad.js).
+    if (shiftOn) { shiftOn.key(action); return; }                        // at work: every press goes to the minigame (job-play.js)
     if (couching()) { couchKey(action, controller, remote); return; } // A couch party: every remote is its own person.
     if (picking) { pickPlayer(action, controller); return; } // Who's playing? waits for someone's OK.
     if (player && Date.now() - player.at > player.idle * 1000) { forgetPlayer("Nobody pressed anything for a while. Who's playing?"); return; } // A long-idle TV asks again.
@@ -2790,6 +2821,7 @@
   }
   G.onAction(onKey, { directEnter: function () { return true; } });
   function backStep() { // Escape, Backspace, a pad's B: one step back inside the game (true), or nothing to go back from (false: leave the game).
+    if (shiftOn) { shiftOn.back(); return true; }                         // at work: the minigame asks whether she means it
     if (TOWN && townList && townList.kind === "street-cop") { say("I have to answer first!"); return true; } // no slipping out of an officer's hands
     if (safeList) { safeBack(); lastList = ""; render(); return true; }          // the safe: one list up, then shut
     if (chatOn || flatsOn || bookOn || (TOWN && townList)) { chatOn = false; flatsOn = false; bookOn = false; bookPending = null; if (TOWN && townList) { pendingConfirm = null; townList = townList.back || null; if (!townList) { marketStall = null; marketDrawer = null; } } picks[tab] = 0; lastList = ""; render(); return true; } // The phrases, or the list of flats: back to the places (or the room); a town list opened from another goes back up to it.
@@ -2813,7 +2845,7 @@
     $("lp-chat-input").addEventListener("keydown", function (event) { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); chatTyping(false); } });
   }
   document.addEventListener("keydown", function (event) { // T in Lumi Town opens the typing box (never while typing already).
-    if ((event.key !== "t" && event.key !== "T") || event.ctrlKey || event.metaKey || event.altKey || !snap || !(TOWN || roomOn())) return;
+    if ((event.key !== "t" && event.key !== "T") || event.ctrlKey || event.metaKey || event.altKey || !snap || shiftOn || !(TOWN || roomOn())) return;
     if (event.target && event.target.matches && event.target.matches("input, select, textarea")) return;
     event.preventDefault(); chatTyping(true);
   });

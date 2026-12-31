@@ -43,10 +43,10 @@
   function sign(cx, y, words, colour) { const w = words.length * 6.4 + 12; return rect(cx - w / 2, y, w, 15, "#0b0618", 'rx="4"') + tube(box(cx - w / 2, y, w, 15), colour, 1.1) + neon(cx, y + 11, words, 8.5, colour, 'font-family="monospace" font-weight="bold" letter-spacing=".5"'); }
 
   function tower(cx, base) { // Lumi Holdings Inc.: a slim skyscraper between two shops, a star on its tip.
-    let out = rect(cx - 24, base - 190, 48, 190, "#1b1740") + rect(cx - 18, base - 214, 36, 26, "#241e52") + rect(cx - 2, base - 236, 4, 24, "#8d7bd6"); // the shaft, its crown, the mast
-    for (let r = 0; r < 11; r++) for (let c = 0; c < 4; c++) out += rect(cx - 20 + c * 11, base - 182 + r * 13, 7, 8, (r * 5 + c * 3) % 7 < 4 ? "#ffdc83" : "#3b3470", 'opacity=".85"'); // lit offices
-    return out + tube(box(cx - 24, base - 190, 48, 190), "#c9a8ff", 1.2) + rect(cx - 9, base - 24, 18, 24, "#0b0618") + tube(box(cx - 9, base - 24, 18, 24), "#70ebea", 1.1) +
-      glow(path("M" + cx + " " + (base - 250) + " l3 9 l9 3 l-9 3 l-3 9 l-3 -9 l-9 -3 l9 -3 Z", "#ffdc83")) + sign(cx, base - 42, "HOLDINGS", "#ffdc83");
+    let out = rect(cx - 24, base - 160, 48, 160, "#1b1740") + rect(cx - 18, base - 180, 36, 22, "#241e52") + rect(cx - 2, base - 196, 4, 18, "#8d7bd6"); // the shaft, its crown, the mast
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 4; c++) out += rect(cx - 20 + c * 11, base - 152 + r * 13, 7, 8, (r * 5 + c * 3) % 7 < 4 ? "#ffdc83" : "#3b3470", 'opacity=".85"'); // lit offices
+    return out + tube(box(cx - 24, base - 160, 48, 160), "#c9a8ff", 1.2) + rect(cx - 9, base - 24, 18, 24, "#0b0618") + tube(box(cx - 9, base - 24, 18, 24), "#70ebea", 1.1) +
+      glow(path("M" + cx + " " + (base - 212) + " l3 9 l9 3 l-9 3 l-3 9 l-3 -9 l-9 -3 l9 -3 Z", "#ffdc83")) + sign(cx, base - 42, "HOLDINGS", "#ffdc83");
   }
 
   function cart(cx, base) { // Moonbeam Coffee: a little cart under a striped roof.
@@ -57,7 +57,7 @@
   }
 
   function spot(s, cx, base) { return s.place === "holdings" ? tower(cx, base) : cart(cx, base); } // one workplace's picture
-  function height(s) { return s.place === "holdings" ? 256 : 86; }          // how far up the picture (and its press) reaches
+  function height(s) { return s.place === "holdings" ? 214 : 86; }          // how far up the picture (and its press) reaches
 
   return { word: word, rows: rows, spot: spot, height: height };
 });

@@ -10,7 +10,7 @@
 // erinne game.html: every lumi-pet kit part, in load order (city/walker/town-inside/estate included).
 const KIT_PARTS = ['house', 'closet', 'picker-ui', 'enemies', 'battle-ui', 'dungeon-ui', 'dungeon-art', 'tavern-art',
   'garden-ui', 'garden-art', 'garden-tree', 'garden-tree-art', 'skills-ui', 'skills-art', 'collection-ui',
-  'collection-art', 'party-ui', 'walker', 'town-ui', 'town-art', 'town-folk', 'estate-art', 'city-map', 'street-ui', 'city-art',
+  'collection-art', 'party-ui', 'walker', 'town-ui', 'town-art', 'town-folk', 'estate-art', 'city-map', 'street-ui', 'career-ui', 'job-rules', 'job-play', 'city-art',
   'town-inside', 'room-ui', 'room-styles', 'room-art'];
 
 const TAB_NAMES = { care: 'Care', pantry: 'Pantry', toys: 'Toys', closet: 'Closet', home: 'Home', battle: 'Battle', // tab labels
@@ -146,7 +146,8 @@ function body(h, app) {
   <div class="lp-actions" id="lp-list" aria-label="Choices"></div>
   <div class="lp-couch" id="lp-couch" aria-label="Everyone's choices" aria-live="polite" hidden></div>
   <p class="gm-keys" id="lp-keys">⏮ ⏭ change tab · ▲ ▼ choose<br>◀ ▶ flip a row's choices · Enter does it<br>Keyboard: Page Up / Page Down or [ ]<br>Escape / Back returns to the Lumi hub</p>
-</section>`;                                                                        // erinne's markup, with SGC labels
+</section>
+<div class="lp-work" id="lp-work" role="dialog" aria-modal="true" aria-label="At work" hidden></div>`;               // (SLB-18: a shift covers the whole page) // erinne's markup, with SGC labels
 }
 
 /** Register the four Lumi Pet kit pages (index.js calls this at start). */
@@ -161,7 +162,7 @@ function register(pages) {
       icon: app.svg,                                                                // favicon
       touchIcon: app.touchIcon,                                                     // home-screen icon
       aliases: app.aliases,                                                         // short URLs
-      css: ['common.css', 'lumi-pet/game.css'],                                     // erinne: common.css, kit game.css (no extra .css)
+      css: ['common.css', 'lumi-pet/game.css', 'lumi-pet/job-play.css'],            // erinne: common.css, kit game.css (no extra .css)
       scripts: ['common.js', 'lumi-pet/rules.js', ...KIT_PARTS.map((p) => `lumi-pet/${p}.js`), ...app.extras, 'lumi-pet/game.js'], // exact erinne order
       card: app.hidden ? null : { icon: app.icon, name: app.title, description: app.description, order: app.order }, // hub card (City: none)
       body: (h) => body(h, app),                                                    // the markup
