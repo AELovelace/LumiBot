@@ -40,6 +40,14 @@ test("the safe, a dealer, a parcel and a train: the website's own rules, and no 
   a.type("book"); a.choose("Deliver the parcel"); a.run(60_000); assert.match(a.words, /Delivered/); assert.equal(total(), before); a.at("train"); a.type("use"); a.choose("Kappa Docks"); assert.equal(a.p.city, "docks"); assert.match(a.words, /Next stop/); assert.equal(total(), before);
 });
 
+test("houses on the BBS: walk to a plot, buy it, use its own safe, and the next house has another one", () => {
+  const a = caller("Hana", WIDE, 50_000), before = total(); db.tx(() => { const me = S.load(a.uid); me.city = "bamboo"; S.save(me); }); a.run(3200); a.type("book"); a.choose("A plot for sale"); a.run(60_000); assert.match(a.state.place, /Lost Path|Dango Lane/);
+  assert.match(a.state.choices[0], /Buy this plot/); a.choose("Buy this plot"); assert.match(a.words, /Enter again: yes/); a.choose("Buy this plot"); assert.match(a.words, /A home of my own on Dango Lane/); assert.equal(total(), before); const house = a.p.d.stores[1].id; assert.match(house, /^b-1-/);
+  db.tx(() => { const me = S.load(a.uid); me.bag.tea = { n: 9, cost: 9 }; S.save(me); }); while (a.state.choices.length) a.type("esc"); a.type("use"); assert.equal(a.state.place, "Her bedroom"); a.choose("Put away Sad Girl Tea"); a.choose("Put away 9"); assert.equal(a.p.d.stores[1].used, 9); for (let i = 0; i < 4 && a.p.home; i += 1) a.type("esc"); assert.equal(a.p.home, null);
+  a.type("book"); assert.ok(a.state.choices.some((c) => /^My house/.test(c))); while (a.state.choices.length) a.type("esc"); const next = cities.map("bamboo").lots.find((l) => l.id !== house); a.p.hiding = false; a.p.at = C.snap(cities.map("bamboo"), next.door); city.refresh(a.p); a.type("use"); a.choose("Buy this plot"); a.choose("Buy this plot");
+  assert.match(a.words, /Another house/); assert.deepEqual(a.p.d.stores.map((s) => s.used), [12, 9, 0]);
+});
+
 test("caught: the fight fills the screen, Esc can't leave it, and her moves are the choices", () => {
   const a = caller("Dora"); db.tx(() => { const me = S.load(a.uid); me.bag.tea = { n: 20, cost: 40 }; S.save(me); S.caught(a.uid, "Officer Komachi"); }); events.publish(CHANNEL, "street", { uid: a.uid, what: "caught" }); a.run(200);
   assert.match(a.words, /Caught! Officer Komachi/); assert.deepEqual(a.state.choices.slice(0, 3), ["Pounce", "Glow Spark", "Defend"]); assert.match(a.state.line, /^She #+-* \d+\/\d+ MP \d+\/\d+ {3}Police #+ /); a.type("esc"); assert.match(a.words, /answer first/); a.type("walk s"); a.type("book"); assert.ok(a.p.d.cop);

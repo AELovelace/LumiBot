@@ -200,10 +200,10 @@
       put(9, K.vending((ch.c0 + 0.5) * tw, 10 * th - 4, "#70ebea") + K.vending((ch.c1 - 0.5) * tw, 10 * th - 4, "#ffdc83"));
     }
     map.signs.filter(function (s) { return s.chunk === ch.id; }).forEach(function (s) { // street signs at the corners
-      const colour = s.town === "right" ? "#70ebea" : s.town === "left" ? "#ff8ecb" : "#ffdc83";
+      const colour = s.town === "right" ? "#70ebea" : s.town === "left" ? "#ff8ecb" : s.town ? look.neon[0] : "#ffdc83"; // (another city: its own neon)
       put(Math.floor(s.y / th) - 1, thing("sign:" + s.id, signpost(s.x + (s.town ? -16 : 0), Math.floor(s.y / th) * th, s.words, colour), [s.x - 60, s.y - 110, 120, 110], { x: s.x, y: s.y - 6 }));
     });
-    map.spots.filter(function (s) { return s.chunk === ch.id; }).forEach(function (s) { // Sad Girl Streets: a dealer, Tewi, the job board, a drophouse, on the tile behind where she stands
+    map.spots.filter(function (s) { return s.chunk === ch.id; }).forEach(function (s) { // Sad Girl Streets: a dealer, Tewi, the job board, the station, on the tile behind where she stands
       const r = s.at[1] - 1, base = (r + 1) * th - 4;
       put(r, thing("spot:" + s.id, s.kind === "work" ? Cu.spot(s, s.x, base) : St.spot(s, s.x, base), [s.x - 32, base - (s.kind === "work" ? Cu.height(s) : 86), 64, s.kind === "work" ? Cu.height(s) + 4 : 90], { x: s.x, y: s.y }));
     });

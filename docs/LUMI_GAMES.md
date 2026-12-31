@@ -39,13 +39,14 @@ those rooms are seen from the front. The rules are in `public/lumi/lumi-pet/city
 
 ### Decorating your plot (Lumi City)
 
-Once you own a plot (buy one at the **Land for sale** counter in Lumi Realty, Downtown):
+Once you own a plot (buy it on the spot at its FOR SALE board, or at the **Land for sale** counter in Lumi Realty, Downtown):
 
 - **Decorate my house** 🎨 is on the lower bar anywhere out in Lumi City. It opens one list:
   - the **House** style (30 styles)
   - the five yard spots: fence, mailbox, path, lamp, ornament
   - the Keepsake Capsule.
-- The same list is in the office too: Land for sale → **My plot** → **Decorate my house**.
+- The same list is in the office too: Land for sale → **Mine: …** → **Decorate my house**. With more than one house,
+  the lower bar's button asks which one (at a house's own door it means that one).
 - **Preview card** (added 2026-11-20): in the Realty lists, the highlighted row is drawn on your own plot in a card:
   - top-left on a wide screen, top-middle on a phone
   - for house styles, yard pieces (🔒 capsule-only ones too), land for sale (a new plot comes with the Starter
@@ -258,8 +259,11 @@ The streets of Lumi City are a trading game (Doll, 2026-12-31, SLB-17). Everythi
 * **The debt.** Everyone owes Tewi 2,000 SGC from a bad deal. There is no deadline and no interest, and nobody's balance is
   touched for it. She takes coins from anywhere (jobs, minigames, the dungeon, voice chat) at her spot Downtown, and keeps a
   quarter of every street profit until the debt is gone.
-* **The safe** in the bedroom of the apartment holds the first goods: 8 Sad Girl Tea and 4 Fairy Fizz. A house on a plot has a
-  safe too, a bigger one. **Drophouses** are bought on the street, each one dearer than the last.
+* **The safe** in the bedroom of the apartment holds the first goods: 8 Sad Girl Tea and 4 Fairy Fizz. It holds 60.
+* **Houses are storage** (Doll, 2026-12-31: "that's the incentive to buying more houses"). Anyone may own as many plots as they like, in
+  all six cities, and **every house has a safe of its own for 250**. It opens at the house's front door and in its bedroom, and what lies
+  in it stays in that house. There are no separate drophouses. A house can't be listed or sold while its safe has something in it, and a
+  listed house takes nothing in. All of a player's houses share one furnished inside; each has its own style and yard.
 * **Dealers** (one Downtown, one in each town) buy and sell. All players share the prices: buying makes a good dearer for
   everybody, selling makes it cheaper, and it settles again. The news can move a price a lot. Not everything is traded all the time.
 * **The police** only chase a Lumi who carries goods. They are slower than she is; any door shakes them off. Whoever is
@@ -300,11 +304,11 @@ test accounts. It isn't taxed. Below 1,000,000 it writes a warning into the bot'
 | What | Where |
 |---|---|
 | Every number (prices, limits, police, jobs) | `src/lumi/data/streets.json` |
-| Where dealers, Tewi, the board and the drophouses stand | `spots` in `src/lumi/data/city.json` (`at` = the tile she stands on, in that chunk) |
+| Where dealers, Tewi, the board and the stations stand | `spots` in `src/lumi/data/city.json` (`at` = the tile she stands on, in that chunk) |
 | The rules / the officers / the fight with one | `src/lumi/city/streets.js` / `police.js` / `arrest.js` |
 | The menus and drawings | `public/lumi/lumi-pet/street-ui.js` |
 | Tables | `lumi_streets` (one row a person), `lumi_streets_market` (how far trades moved each price, and the seed) |
-| Switch it off | game `streets` (and `jobs`) on the Lumi admin page: buying, coats, drophouses and paying stop |
+| Switch it off | game `streets` (and `jobs`) on the Lumi admin page: buying, coats and paying stop (plots belong to the game `city`) |
 
 **Trying it:** the same test server as below in Lumi-Dungeons' section, then `/lumipet/lumi-town?at=garden`.
 `/try/street?n=1&bag=tea:20&debt=50` sets goods and debt, `/try/cop?n=1&dx=-5` puts an officer five tiles away.
@@ -315,7 +319,7 @@ Tests: `tests/lumi/city_streets.test.mjs`.
 The same city in plain characters, for callers with a linked Discord account (`src/lumi/mud/city.js`). It is one more way to look and walk:
 rules, prices, limits, police and people are the website's, and both see each other. Its menus come from the page's own `street-ui.js`,
 so a new row there appears on the BBS by itself. Buildings show their name and `[]` for the door; `$$` dealer, `Tw` Tewi, `??` job board,
-`==` train, `P` police, `@` Lumis (your own is pink). Arrows walk, Enter uses what is near, Esc opens the menu, Tab lists places to walk to.
+`==` train, `P` police, a plot nobody has says `for sale`, `@` Lumis (your own is pink). Arrows walk, Enter uses what is near, Esc opens the menu, Tab lists places to walk to.
 A step takes as long as on the website however fast the keys come, or a held key would outrun the police. Shifts at work are only on the website.
 
 * The door is the dungeon's: `POST /api/mud/door` with `game: "city"` (403 without a linked account). The answer names the game, so the
@@ -330,10 +334,16 @@ A step takes as long as on the website however fast the keys come, or a held key
 ### The six cities
 
 Lumi City, Bamboo Bottoms, Scarlet Heights, Kappa Docks, Magic Forest and Old Hell Alley. Every city has a station, a job board,
-dealers, two drophouses and two officers; Tewi has a desk in Lumi City, Bamboo Bottoms and Old Hell Alley. A train costs 10 SGC
+dealers, a street of houses and two officers; Tewi has a desk in Lumi City, Bamboo Bottoms and Old Hell Alley. A train costs 10 SGC
 (without coins she hops over the gate, so nobody gets stuck). Some goods cost 35% less in one city and 50% more in another:
 that is what the trains are for. Which city she is in is kept on the server (`lumi_streets`), so she wakes up where she stopped.
-Homes, plots, the Arcade and the dungeon are in Lumi City only. In the other five, a building's door hides her from the police.
+Apartments, Lumi Realty, the Arcade and the dungeon are in Lumi City only. In the other five, a building's door hides her from the police.
+
+**Plots.** Each of the five has one block of eight plots at its right-hand end, built from Lumi City's own block (`template` in
+`city.json`), and a new block grows when the last plot is sold. The first block costs (main street: a fifth more; every block further out 12% less):
+Magic Forest 2,500, Bamboo Bottoms 3,000, Kappa Docks 3,500, Old Hell Alley 4,000, Scarlet Heights 4,500, Lumi City 5,000. Numbers and
+lane names: `land` in `cities.json`. A plot's id starts with its town's first letter (`b-1-2`), so no two towns with land may share one.
+The tables `lumi_plots` and `lumi_city_towns` were rebuilt once for this (`widenPlots` in `src/lumi/schema.js`, by itself at the first start).
 
 * `src/lumi/data/cities.json`: the five maps (17 rows of letters each), colours (`look`), gossip (`talk`), `cheap` and `dear` goods,
   officers, spots and buildings. A building's `build` is `hut`, `shed`, `tower` or `manor`.

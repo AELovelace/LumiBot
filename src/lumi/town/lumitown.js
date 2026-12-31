@@ -237,9 +237,14 @@ function forgetLook(uid) {
 
 const TOWN = new Town();                                                            // the one in this process
 
+/** A plot was bought, sold or built on: every page that shows the city fetches it again. */
+function cityNews() {
+  require('../events').publish(CHANNEL, 'city', { kind: 'city' });
+}
+
 module.exports = {
   SEEN_SECONDS, MAX_PEOPLE, CHANNEL, TEXT_MAX, LINES_KEPT, LINE_SECONDS, LINES_SHOWN, SAY_GAP, SAY_BURST, SAY_WINDOW,
   EMOTE_GAP, PHRASES, EMOTES,                                                       // constants
   Town, TOWN, place, block, near, cityOf, clean, line, emotes, phrases, count, resetCounters, // the API
-  LOOK_SECONDS, lookOf, forgetLook,                                                 // the look cache
+  LOOK_SECONDS, lookOf, forgetLook, cityNews,                                                 // the look cache
 };

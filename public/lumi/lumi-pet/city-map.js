@@ -63,19 +63,20 @@
   }
 
   /* The whole city for the current number of blocks in each town: towns = {left: n, right: n}. Returns:
+     A small city has its own number, towns[its id]: blocks of houses at its right-hand end.
      {layout, tile [w, h], rows, x0, x1 (columns x0 .. x1-1), grid (row strings, column c at grid[r][c - x0]),
       chunks [{id, kind: downtown|block|gate, town, block, c0, c1}], lots [...], places [...], signs [...], gates {left, right}} */
   function build(layout, towns) {
     const tw = layout.tile[0], th = layout.tile[1], R = layout.rows;
-    const small = Boolean(layout.small);                                 // one of the five other cities (data/cities.json): one piece, no plots, no gates
-    const left = small ? 0 : Math.max(1, towns && towns.left || layout.start_blocks), right = small ? 0 : Math.max(1, towns && towns.right || layout.start_blocks);
-    const down = layout.downtown, dw = down.rows[0].length, bw = small ? 0 : layout.template.rows[0].length, gw = small ? 0 : layout.gate.rows[0].length;
+    const small = Boolean(layout.small);                                 // one of the five other cities (data/cities.json): one piece, then its blocks of houses; no gates
+    const left = small ? 0 : Math.max(1, towns && towns.left || layout.start_blocks), side = small ? layout.id : "right", right = Math.max(1, towns && towns[side] || layout.start_blocks); // (side: the town on the right-hand side)
+    const down = layout.downtown, dw = down.rows[0].length, bw = layout.template.rows[0].length, gw = small ? 0 : layout.gate.rows[0].length;
     const chunks = [];                                                   // left to right
     const lx = down.x0 - left * bw - gw;                                 // the city's first column: LefTown's gate
     if (!small) chunks.push({ id: "l" + (left + 1), kind: "gate", town: "left", block: left + 1, c0: lx, c1: lx + gw });
     for (let b = left; b >= 1; b--) { const c0 = down.x0 - b * bw; chunks.push({ id: "l" + b, kind: "block", town: "left", block: b, c0: c0, c1: c0 + bw }); }
     chunks.push({ id: "down", kind: "downtown", town: null, block: 0, c0: down.x0, c1: down.x0 + dw });
-    for (let b = 1; b <= right; b++) { const c0 = down.x0 + dw + (b - 1) * bw; chunks.push({ id: "r" + b, kind: "block", town: "right", block: b, c0: c0, c1: c0 + bw }); }
+    for (let b = 1; b <= right; b++) { const c0 = down.x0 + dw + (b - 1) * bw; chunks.push({ id: "r" + b, kind: "block", town: side, block: b, c0: c0, c1: c0 + bw }); }
     const rx = down.x0 + dw + right * bw;                                // Right-City's gate
     if (!small) chunks.push({ id: "r" + (right + 1), kind: "gate", town: "right", block: right + 1, c0: rx, c1: rx + gw });
     const x0 = lx, x1 = rx + gw;
@@ -88,8 +89,8 @@
       }).join(""));
     }
     const lots = [], places = [], signs = [];
-    const lotKeys = small ? [] : layout.template.lots.map(function (l) { return l.key; });
-    const lotRects = small ? {} : rects(layout.template.rows, lotKeys);
+    const lotKeys = layout.template.lots.map(function (l) { return l.key; });
+    const lotRects = rects(layout.template.rows, lotKeys);
     chunks.forEach(function (ch) {
       if (ch.kind === "block") {
         const lane = laneName(layout, ch.town, ch.block), townName = layout.towns[ch.town].name;
@@ -113,7 +114,7 @@
         signs.push({ id: "sign-down", chunk: ch.id, x: (ch.c0 + dw / 2) * tw, y: (layout.avenue[1] + 1.5) * th, words: down.street, town: null, block: 0 });
       }
     });
-    const spots = (layout.spots || []).map(function (s) { // the people and doors of Sad Girl Streets: dealers, Tewi, the job board, drophouses (she stands on `at`, they stand behind it)
+    const spots = (layout.spots || []).map(function (s) { // the people and doors of Sad Girl Streets: dealers, Tewi, the job board, the station (she stands on `at`, they stand behind it)
       const ch = chunks.find(function (x) { return x.id === s.chunk; });
       return ch ? Object.assign({}, s, { x: (ch.c0 + s.at[0] + 0.5) * tw, y: (s.at[1] + 0.5) * th }) : null;
     }).filter(Boolean);
@@ -168,7 +169,7 @@
   function streetAt(map, x, y) { // The street she's on, in words: "Petal Avenue, LefTown", "Daisy Lane, LefTown", "Lumi Way, Downtown".
     const ch = chunkAt(map, x), row = Math.floor(y / map.tile[1]), L = map.layout;
     const onAvenue = row >= L.avenue[0] - 1 && row <= L.avenue[1] + 1; // the road and its two pavements
-    if (map.small) return (onAvenue ? L.downtown.street + ", " : "") + L.name;
+    if (map.small) return (onAvenue ? L.downtown.street + ", " : ch.kind === "block" ? laneName(L, ch.town, ch.block) + ", " : "") + L.name;
     if (ch.kind === "downtown") return (onAvenue ? L.downtown.street : "the plaza") + ", Downtown";
     const town = L.towns[ch.town];
     if (ch.kind === "gate") return town.name + " gate, " + town.avenue;
@@ -300,7 +301,7 @@
     const town = home === "right" ? "right" : "left";
     let id = at || "";
     if (id === "home") id = town === "right" ? "lobby-r" : "lobby-l";
-    const m = /^plot-([lr]-\d{1,3}-[1-8])$/.exec(id);
+    const m = /^plot-([a-z]-\d{1,3}-[1-8])$/.exec(id);
     if (m) { const lot = map.lots.find(function (l) { return l.id === m[1]; }); if (lot) return { x: lot.door.x, y: lot.door.y }; }
     if (id === "gate-left" || id === "gate-right") { const g = map.gates[id.slice(5)]; return { x: g.arrive.x, y: g.arrive.y }; }
     const place = map.places.find(function (p) { return p.id === id; });

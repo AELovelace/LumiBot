@@ -13,9 +13,10 @@ const tuning = require('../tuning');
 const streets = require('../city/streets');
 const { KIT } = require('../dungeon/lumibattle');                                   // the fight items
 const cities = require('../city/cities');
+const lumitown = require('../town/lumitown');
 const { form } = require('../town/forms');
 
-tuning.define(streets.GAME, { label: 'Sad Girl Streets (Lumi City)', priceKeys: { fare: null, goods: null, debt: null, coat: null, drop: null, bribe: null }, payoutKeys: { sale: null } }); // exact SGC; its limits are in streets.json
+tuning.define(streets.GAME, { label: 'Sad Girl Streets (Lumi City)', priceKeys: { fare: null, goods: null, debt: null, coat: null, bribe: null }, payoutKeys: { sale: null } }); // exact SGC; its limits are in streets.json
 tuning.define('jobs', { label: 'Lumi City jobs', payoutKeys: { delivery: null, shift: null, salary: null }, defaults: { dailyCap: streets.RULES.job.day } }); // honest work: no daily limit (Doll, 2026-12-31), unless an admin sets one
 
 const FORM = {
@@ -33,7 +34,9 @@ function register(router) {
   router.post('/api/lumi-pet/streets', (ctx) => {
     const body = form(ctx.body, FORM);
     if (body.action === 'face' && !body.how) body.how = 'run';                      // no answer is an answer
-    return tx(() => streets.act(ctx.user.id, body.action, { good: body.good, n: body.n, how: body.how, to: body.to, username: ctx.user.name }));
+    const done = tx(() => streets.act(ctx.user.id, body.action, { good: body.good, n: body.n, how: body.how, to: body.to, username: ctx.user.name }));
+    if (body.action === 'house') { lumitown.cityNews(); lumitown.forgetLook(ctx.user.id); } // a new house: every page fetches the city again
+    return done;
   }, { money: true });                                                              // one money action at a time
 }
 

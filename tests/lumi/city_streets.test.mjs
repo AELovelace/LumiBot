@@ -1,5 +1,5 @@
 // Sad Girl Streets in Lumi City (src/lumi/city/streets.js, police.js, routes/streets.js): the debt, the safe, the dealers,
-// Tewi's cut, the daily limits, the casino's money, jobs, drophouses, the police and the routes. Made-up people, coins in memory.
+// Tewi's cut, the daily limits, the casino's money, jobs, houses and their safes, the police and the routes. Made-up people, coins in memory.
 import { test, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -8,7 +8,7 @@ import { serve, client } from "./pet_http.mjs";
 
 const require = createRequire(import.meta.url);
 const { eco, lumi, db } = boot();
-const S = require("../../src/lumi/city/streets.js"), cities = require("../../src/lumi/city/cities.js"), { Police } = require("../../src/lumi/city/police.js");
+const S = require("../../src/lumi/city/streets.js"), cities = require("../../src/lumi/city/cities.js"), lumicity = require("../../src/lumi/city/lumicity.js"), { Police } = require("../../src/lumi/city/police.js");
 const { HOUSES } = require("../../src/lumi/pet/lumihouse.js"), users = require("../../src/lumi/users.js"), tuning = require("../../src/lumi/tuning.js"), C = require("../../public/lumi/lumi-pet/city-map.js");
 const srv = await serve(lumi);
 let clock = Date.now();
@@ -97,12 +97,30 @@ test("the mob pays when the bank runs low, and keeps its own floor", () => {
   setBalance(eco, casino, 250_000); setBalance(eco, bank, 10_000); sell(); assert.equal(eco.getBalance(casino), 250_000);
 });
 
-test("coats and drophouses get dearer; a drophouse is hers alone and keeps her things", () => {
-  const p = person(50_000), q = person(50_000); stand(p, "tewi"); const c1 = view(p).coat_price; assert.equal(act(p, "coat").coat, 50); assert.ok(view(p).coat_price > c1);
-  stand(p, "drop-left"); const d1 = view(p).drop.price; act(p, "drop"); refused(() => act(p, "drop"), /already mine/);
-  give(p, "brew", 10, 90); act(p, "stash", { good: "brew", n: 10 }); assert.equal(view(p).carrying, 0); stand(p, "drop-right"); assert.ok(view(p).drop.price > d1); refused(() => act(p, "fetch", { good: "brew", n: 1 }), /aren't that many/);
-  stand(q, "drop-left"); refused(() => act(q, "fetch", { good: "brew", n: 1 }), /aren't that many/); act(q, "drop"); assert.deepEqual(view(q).store.goods, []);
-  stand(p, "drop-left"); assert.deepEqual(act(p, "fetch", { good: "brew", n: 10 }).bag, [{ id: "brew", name: "Oni Brew", n: 10, cost: 90 }]);
+test("coats get dearer; a house bought at its plot has a safe of its own, hers alone, and more houses are more storage", () => {
+  const p = person(100_000), q = person(100_000); stand(p, "tewi"); const c1 = view(p).coat_price; assert.equal(act(p, "coat").coat, 50); assert.ok(view(p).coat_price > c1);
+  const before = total(); stand(p, "l-1-7"); const land = view(p).land; assert.equal(land.room, 250); assert.equal(land.more, false); const coins = view(p).coins, v = act(p, "house");
+  assert.match(v.said, /A home of my own/); assert.equal(v.coins, coins - land.price); assert.equal(total(), before); assert.equal(v.store.id, "l-1-7"); assert.equal(v.spot.door, "l-1-7"); refused(() => act(p, "house"), /no plot for sale/);
+  give(p, "brew", 10, 90); act(p, "stash", { good: "brew", n: 10 }); assert.equal(view(p).carrying, 0);
+  stand(q, "l-1-7"); assert.equal(view(q).store, undefined); assert.equal(view(q).spot.kind, "door"); refused(() => act(q, "fetch", { good: "brew", n: 1 }), /aren't that many/); refused(() => act(q, "house"), /no plot for sale/);
+  stand(p, "l-1-8"); assert.equal(view(p).land.more, true); assert.match(act(p, "house").said, /Another house/); assert.deepEqual(view(p).store.goods, []); // a second safe, empty
+  assert.deepEqual(view(p).stores.map((x) => [x.id, x.room, x.used]), [["flat", 60, 12], ["l-1-7", 250, 10], ["l-1-8", 250, 0]]);
+  stand(p, "l-1-7"); assert.deepEqual(act(p, "fetch", { good: "brew", n: 10 }).bag, [{ id: "brew", name: "Oni Brew", n: 10, cost: 90 }]);
+});
+
+test("inside a house its own safe stands in the bedroom; goods keep a house from being sold or listed, and a listed house takes none", () => {
+  const p = person(100_000), realty = (action, more) => db.tx(() => lumicity.act(p, action, more)); // Lumi Realty's counter
+  for (const plot of ["r-1-7", "r-1-8"]) { stand(p, plot); act(p, "house"); }
+  stand(p, "r-1-8"); view(p); clock += 1000; S.upstairs(p); HOUSES.visit(p, p, "bedroom", 0, 0, 1, "house"); assert.equal(view(p).store.id, "r-1-8"); give(p, "tea", 5, 5); act(p, "stash", { good: "tea", n: 5 });
+  HOUSES.leave(p); stand(p, "r-1-7"); assert.deepEqual(view(p).store.goods, []);
+  assert.throws(() => realty("sell", { plot: "r-1-8" }), /still 5 things/); assert.throws(() => realty("list", { plot: "r-1-8", price: lumicity.suggestedSgc("right", 1, 8) }), /still 5 things/);
+  realty("list", { plot: "r-1-7", price: lumicity.suggestedSgc("right", 1, 7) }); give(p, "tea", 2, 2); refused(() => act(p, "stash", { good: "tea", n: 2 }), /on the market/);
+  stand(p, "r-1-8"); act(p, "fetch", { good: "tea", n: 5 }); assert.equal(realty("sell", { plot: "r-1-8" }).said.sold, "r-1-8"); assert.equal(view(p).store, undefined); assert.equal(view(p).stores.length, 2);
+});
+
+test("things from the time of one safe for \"the house\" move to her first house", () => {
+  const p = person(100_000); stand(p, "l-2-7"); act(p, "house"); db.tx(() => { const me = S.load(p); me.stash.house = { tea: { n: 3, cost: 6 } }; me.drops = []; S.save(me); });
+  assert.throws(() => db.tx(() => lumicity.act(p, "sell", {})), /still 3 things/); assert.deepEqual(view(p).store.goods, [{ id: "tea", name: "Sad Girl Tea", n: 3, cost: 6 }]);
 });
 
 test("a coat and a store have an end", () => {
@@ -168,9 +186,9 @@ test("an officer is fought with Lumi's own skills: level, moves, MP, items and s
   assert.match(v.said, /empties half my coat: 25 things/); assert.equal(v.carrying, 25); assert.equal(pet((it) => it.losses), 1); assert.equal(total(), before); // and never a coin made
 });
 
-test("six cities, each whole: every door, dealer, board and drophouse can be walked to from the station", () => {
+test("six cities, each whole: every door, dealer, board and plot can be walked to from the station", () => {
   assert.deepEqual(cities.IDS, ["lumi", "bamboo", "scarlet", "docks", "forest", "hell"]);
-  for (const id of cities.IDS) { const m = cities.map(id), kinds = m.spots.map((s) => s.kind); assert.equal(cities.check(cities.LAYOUTS[id], m), cities.LAYOUTS[id]); for (const k of ["train", "jobs"]) assert.equal(kinds.filter((x) => x === k).length, 1, id); assert.ok(kinds.filter((x) => x === "dealer").length >= 2 && kinds.filter((x) => x === "drop").length === 2, id);
+  for (const id of cities.IDS) { const m = cities.map(id), kinds = m.spots.map((s) => s.kind); assert.equal(cities.check(cities.LAYOUTS[id], m), cities.LAYOUTS[id]); for (const k of ["train", "jobs"]) assert.equal(kinds.filter((x) => x === k).length, 1, id); assert.ok(kinds.filter((x) => x === "dealer").length >= 2 && !kinds.includes("drop") && m.lots.length >= 8, id);
     for (const g of [...cities.LAYOUTS[id].cheap, ...cities.LAYOUTS[id].dear]) assert.ok(S.GOODS.some((x) => x.id === g), g); }
   const names = cities.IDS.flatMap((id) => cities.LAYOUTS[id].officers); assert.equal(new Set(names).size, 12);
   const broken = structuredClone(cities.LAYOUTS.docks); broken.downtown.rows[13] = "w".repeat(35); assert.throws(() => cities.check(broken, C.build(broken, {})), /Kappa Docks/);
@@ -184,10 +202,13 @@ test("the train: a fare, another city, and nothing works in a city she isn't in;
   setBalance(eco, p, 3); stand(p, "doc-train", "docks"); const w = act(p, "train", { to: "lumi" }); assert.equal(w.city, "lumi"); assert.equal(w.coins, 3); home(p); assert.equal(view(p).store.id, "flat");
 });
 
-test("goods are cheap here and dear there, drophouses in every city, and a parcel stays in its city", () => {
+test("goods are cheap here and dear there, houses in every city, and a parcel stays in its city", () => {
   const avg = (d, g) => { let sum = 0; for (let i = 0; i < 300; i++) sum += S.price(d, g, clock + i * 400_000); return sum / 300; }; assert.ok(avg("for-deal-1", "shroom") * 1.7 < avg("doc-deal-1", "shroom"));
-  const p = person(90_000); let last = 0;
-  for (const [city, spot] of [["bamboo", "bam-drop-1"], ["hell", "hel-drop-2"]]) { db.tx(() => { const me = S.load(p); me.city = city; S.save(me); }); stand(p, spot, city); const price = view(p).drop.price; assert.ok(price > last); last = price; act(p, "drop"); give(p, "tea", 5, 5); act(p, "stash", { good: "tea", n: 5 }); assert.equal(view(p).store.goods[0].n, 5); }
+  const p = person(90_000);
+  for (const [city, plot, lane] of [["bamboo", "b-1-2", "Dango Lane"], ["hell", "h-1-5", "Ember Lane"]]) {
+    db.tx(() => { const me = S.load(p); me.city = city; S.save(me); }); stand(p, plot, city); assert.match(act(p, "house").said, new RegExp(lane)); give(p, "tea", 5, 5); act(p, "stash", { good: "tea", n: 5 }); assert.equal(view(p).store.goods[0].n, 5);
+  }
+  stand(p, "hel-train", "hell"); assert.equal(view(p).trains.find((t) => t.id === "bamboo").houses, 1); assert.equal(view(p).stores.length, 3);
   stand(p, "hel-jobs", "hell"); const job = act(p, "job").job; assert.match(job.address, /Old Hell Alley/); clock += 60_000; stand(p, job.door, "hell"); assert.match(act(p, "deliver").said, /Delivered/);
 });
 

@@ -20,7 +20,7 @@ const events = require('../events');
 const save = require('../pet/save');
 const users = require('../users');
 const { HOUSES } = require('../pet/lumihouse');
-const { TOWN, CHANNEL } = require('../town/lumitown');
+const { TOWN, CHANNEL, cityNews } = require('../town/lumitown');
 const lumipet = require('../pet/lumipet');
 const lumicity = require('../city/lumicity');
 const streets = require('../city/streets');
@@ -38,8 +38,8 @@ const FRAME_MS = 100;                                                           
 // How each city looks. Letters of ink: sgc_dungeon.js on the BBS (INK). [sign for a tree, its ink, water's ink, walls, names]
 const LOOK = { lumi: ['^^', 'e', 'U', 'm', 't'], bamboo: ['||', 'e', 'U', 'e', 'g'], scarlet: ['^^', 'R', 'R', 'R', 'r'], docks: ['##', 'o', 'U', 'C', 'c'], forest: ['Oo', 'm', 'U', 'm', 't'], hell: ['::', 'o', 'R', 'o', 'y'] };
 const GROUND = { '=': ['  ', 'k'], '.': ['. ', 'k'], '|': ['. ', 'k'], _: ['. ', 'k'], ':': ['. ', 'k'], '~': ['" ', 'e'], w: ['~~', 'U'] };
-const SPOT = { dealer: ['$$', 'y'], shark: ['Tw', 't'], jobs: ['??', 'g'], train: ['==', 'c'], drop: ['[]', 'n'], work: ['Wk', 'c'] }; // who or what stands there
-const LEGEND = '$$ dealer   Tw Tewi   ?? jobs   == train   [] drophouse   P police';
+const SPOT = { dealer: ['$$', 'y'], shark: ['Tw', 't'], jobs: ['??', 'g'], train: ['==', 'c'], work: ['Wk', 'c'] }; // who or what stands there
+const LEGEND = '$$ dealer   Tw Tewi   ?? jobs   == train   [] door   P police';
 
 const petOf = (uid) => save.peek(uid) || {};                                        // her save, if she has one already
 const money = (n) => `${Number(n || 0).toLocaleString('en-US')} SGC`;
@@ -85,6 +85,7 @@ function createCity({ now = nowMs } = {}) {
   function act(p, send) {
     ping(p);                                                                       // the rules ask where she stands
     const { said } = tx(() => streets.act(p.uid, send.action, { ...send, username: nameOf(p) }));
+    if (send.action === 'house') { cityNews(); p.asked = 0; }                      // her new house stands there for everybody
     refresh(p); tell(p, 'good', said);
   }
 
@@ -99,9 +100,12 @@ function createCity({ now = nowMs } = {}) {
     if (t.kind === 'sign') { tell(p, 'info', `This is ${t.sign.words}.`); return; }
     if (t.kind === 'gate') { tell(p, 'info', 'The way out of the city. "Leave" is in the menu (Esc).'); return; }
     if (job && job.door === t.id && job.city === p.city) { p.hiding = false; act(p, { action: 'deliver' }); return; } // the parcel first
-    if (t.id === lobby(p) || (t.kind === 'lot' && t.id === lumicity.plotOf(p.uid))) { // home: the safe in her bedroom
+    const own = t.kind === 'lot' && lumicity.plotsOf(p.uid).includes(t.id);
+    if (t.kind === 'lot' && !own && !lumicity.deed(t.id).owner) { p.hiding = false; ping(p); refresh(p); if (!p.d.cop) menu.open(world, p, 'street', { kind: 'street' }); return; } // a plot for sale
+    if (own) { p.hiding = false; ping(p); refresh(p); if (p.d.cop) return; }       // at this door: the rules remember which of her houses it is
+    if (t.id === lobby(p) || own) {                                                // home: the safe in her bedroom
       p.hiding = true; ping(p); p.home = t.kind === 'lot' ? 'house' : 'flat'; ping(p); p.hunted = false; refresh(p);
-      tell(p, 'story', p.home === 'flat' ? 'Up the stairs, into the bedroom. The safe hums softly.' : 'Home, into the bedroom. The big safe hums softly.');
+      tell(p, 'story', p.home === 'flat' ? 'Up the stairs, into the bedroom. The safe hums softly.' : 'Home, into the bedroom. This house has a safe of its own.');
       menu.open(world, p, 'street', { kind: 'street' }); return;
     }
     p.hiding = true; p.hunted = false; ping(p); p.dirty = true;                    // any other door: out of sight
@@ -151,7 +155,7 @@ function createCity({ now = nowMs } = {}) {
     },
     main: (w, p) => ({ title: p.d.city_name, about: 2, items: [
       { label: 'Go to ...', about: 'She walks there by herself.', to: ['places'] },
-      { label: 'My coat', about: 'What she carries, and what waits in her safes and drophouses.', to: ['coat'] },
+      { label: 'My coat', about: 'What she carries, and what waits in her safes.', to: ['coat'] },
       { label: 'Say something', about: 'Everybody near you hears it, on the website too.', run: () => p.send && p.send({ t: 'type', x: 'say ' }) },
       { label: 'How it works', about: 'Debt, dealers, police, trains.', to: ['help'] },
       { label: 'Leave', about: `Back to the BBS. She waits for you in ${p.d.city_name}.`, run: 'quit' }] }),
@@ -160,21 +164,21 @@ function createCity({ now = nowMs } = {}) {
       const go = (label, about, t) => { if (t) rows.push({ label, about, run: () => goTo(p, t) }); };
       if (job && job.city === p.city) go('Deliver the parcel', job.address, things(p).find((t) => t.id === job.door));
       go('Home', 'Her apartment, with the safe in the bedroom.', things(p).find((t) => t.id === lobby(p)));
-      const plot = lumicity.plotOf(p.uid); if (plot && p.city === cities.HOME) go('My house', 'With the big safe.', things(p).find((t) => t.id === plot));
+      for (const plot of lumicity.plotsOf(p.uid)) go(`My house, ${lumicity.address(plot).split(',')[0]}`, 'With a safe of its own.', things(p).find((t) => t.id === plot)); // only the ones in this city
+      if (!lumicity.plotsOf(p.uid).some((plot) => lumicity.cityOf(plot) === p.city)) go('A plot for sale', 'A house here, with a safe of its own.', things(p).find((t) => t.kind === 'lot' && !lumicity.deed(t.id).owner));
       for (const t of things(p)) if (t.kind === 'spot' && t.spot.kind !== 'work') go(t.spot.name, St.word(t.spot.kind).hint, t);
       for (const t of things(p)) if (t.kind === 'place' && t.id !== lobby(p)) go(t.place.name, t.place.hint || '', t);
       return { title: 'Go to ...', about: 1, items: rows };
     },
     coat(w, p) {
       const rows = p.d.bag.map((g) => ({ label: g.name, value: `${g.n}, paid ${Math.round(g.cost / g.n)} each` }));
-      for (const s of p.d.stores) rows.push({ label: s.id === 'flat' ? 'The safe at home' : s.id === 'house' ? 'The safe in my house' : spotName(s.id), value: `${s.used} of ${s.room}` });
+      for (const s of p.d.stores) rows.push({ label: s.name.replace('The safe in my apartment', 'My apartment').replace('My safe at ', ''), value: `${s.used} of ${s.room}` });
       return { title: `Coat ${p.d.carrying}/${p.d.coat}`, items: rows.length ? rows : [{ label: 'Nothing at all' }] };
     },
     tavern: () => ({ title: 'The tavern', about: 2, items: [
       { label: 'Into the tavern', about: 'The fire, the shop, and the stairs to Lumi-Dungeons.', run: 'dungeon' }, { label: 'Just hide in here', about: 'Nobody on the street sees her.', back: true }] }),
-    help: () => ({ title: 'How it works', items: ['Your Lumi owes Tewi 2,000 SGC. No hurry.', 'Goods wait in the safe in her bedroom.', 'Buy low, sell high: other cities, other', 'prices. Trains (==) go everywhere.', 'Police (P) only chase who carries goods.', 'Any door hides her from them. Caught?', 'Then she fights, with her own moves.', 'Honest work: parcels from the board (??).', 'It is the same city as on the website.'].map((label) => ({ label })) }),
+    help: () => ({ title: 'How it works', items: ['Your Lumi owes Tewi 2,000 SGC. No hurry.', 'Goods wait in the safe in her bedroom.', 'Buy a plot in any city: every house', 'has a safe of its own.', 'Buy low, sell high: other cities, other', 'prices. Trains (==) go everywhere.', 'Police (P) only chase who carries goods.', 'Any door hides her from them. Caught?', 'Then she fights, with her own moves.', 'Honest work: parcels from the board (??).', 'It is the same city as on the website.'].map((label) => ({ label })) }),
   };
-  const spotName = (id) => { for (const c of cities.IDS) { const s = cities.LAYOUTS[c].spots.find((x) => x.id === id); if (s) return `${s.name}, ${cities.name(c)}`; } return id; };
   const world = { windows, no, run: (p, line) => command(p, line) };               // what menu.js needs of a world
 
   // ------------------------------------------------------------------------------ the picture
@@ -197,7 +201,7 @@ function createCity({ now = nowMs } = {}) {
       const d = C.tileOf(map, door.x, door.y); put(Math.max(c, Math.min(c + cw - 1, d.c)), d.r < r ? r : r + ch - 1, '[]', 'n');
     };
     for (const b of map.places) house(b.rect, b.name, look[3], look[4], b.door);
-    if (map.lots.length) { const owners = p.owners; for (const l of map.lots) house(l.rect, owners.get(l.id) || 'for sale', owners.has(l.id) ? 'o' : 'e', owners.has(l.id) ? 'n' : 'k', l.door); } // plots
+    { const owners = p.owners; for (const l of map.lots) house(l.rect, owners.get(l.id) || 'for sale', owners.has(l.id) ? 'o' : 'e', owners.has(l.id) ? 'n' : 'k', l.door); } // plots
     for (const s of map.spots) { const t = C.tileOf(map, s.x, s.y); put(t.c, t.r - 1, ...SPOT[s.kind]); }
     const people = p.home || p.hiding ? [] : TOWN.here(p.uid, TOWN.where(p.uid)).filter((o) => !o.inside && Number.isFinite(o.x) && Number.isFinite(o.y));
     for (const o of people) { const t = C.tileOf(map, o.x, o.y); put(t.c, t.r, '@', 'c'); }
@@ -212,7 +216,7 @@ function createCity({ now = nowMs } = {}) {
   function state(p) {
     const { d } = p, t = p.near, job = d.job, wide = p.view.w >= 66, open = menu.top(world, p);
     const here = !t ? '' : t.kind === 'spot' ? t.spot.name : t.kind === 'place' ? t.place.name : t.kind === 'lot' ? t.lot.address : t.kind === 'sign' ? 'the sign' : 'the gate';
-    const does = !t ? 'menu' : job && job.door === t.id && job.city === p.city ? 'deliver the parcel' : t.id === lobby(p) ? 'home, to the safe' : here;
+    const does = !t ? 'menu' : job && job.door === t.id && job.city === p.city ? 'deliver the parcel' : t.id === lobby(p) || (t.kind === 'lot' && lumicity.plotsOf(p.uid).includes(t.id)) ? 'home, to the safe' : here;
     return {
       t: 'state', place: text.ascii(p.home ? 'Her bedroom' : C.streetAt(mapOf(p), p.at.x, p.at.y), 40), level: petOf(p.uid).level || 1, trial: false, sgc: d.coins, here: p.others.length, foes: [], turn: d.cop ? Math.max(0, Math.ceil(d.cop.until / 1000)) : 0,
       hp: 1, hpMax: 1, mp: 0, mpMax: 0, bag: '',                                   // (an older BBS program wants them)
@@ -224,7 +228,7 @@ function createCity({ now = nowMs } = {}) {
 
   function flush(p) { // Sends her what changed.
     if (!p.send || now() - p.sent < FRAME_MS) return;
-    if (now() - p.asked > 5000) { p.asked = now(); p.owners = new Map(p.city === cities.HOME ? lumicity.view(p.uid).lots.filter((l) => l.owner).map((l) => [l.id, l.owner.name]) : []); } // who lives where: seldom changes
+    if (now() - p.asked > 5000) { p.asked = now(); p.owners = new Map(lumicity.view(p.uid).lots.filter((l) => l.owner).map((l) => [l.id, l.owner.name])); } // who lives where: seldom changes
     const base = picture(p), v = menu.top(world, p) ? menu.draw(world, p, base, p.view) : base, sign = JSON.stringify(v);
     if (sign !== p.drawn) { p.drawn = sign; p.sent = now(); p.send(v); p.dirty = true; }
     if (p.dirty) { const s = state(p), said = JSON.stringify(s); p.dirty = false; if (said !== p.told) { p.told = said; p.send(s); } }

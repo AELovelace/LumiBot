@@ -172,7 +172,11 @@
   function meId() { return cityData && cityData.me ? cityData.me.id : null; } // her account's id (the server's)
   function lotData(id) { return cityData ? cityData.lots.find(function (l) { return l.id === id; }) || null : null; } // GET city's word on a lot
   function lotOnMap(id) { return cityMap ? cityMap.lots.find(function (l) { return l.id === id; }) || null : null; } // where a lot is
-  function myLot() { const id = cityData && cityData.me && cityData.me.plot; return id ? lotOnMap(id) : null; } // her own plot, or null
+  let chosenPlot = null;                                                // which of her houses the lists are about (Lumi Realty, decorating)
+  function myPlots() { return (cityData && cityData.me && cityData.me.plots || []).map(lotData).filter(Boolean); } // every plot she owns, the oldest first (GET city's word on each)
+  function plotHere() { return !townAt && nearThing && nearThing.kind === "lot" ? myPlots().find(function (l) { return l.id === nearThing.id; }) || null : null; } // the one whose door she stands at
+  function myLot() { const all = myPlots(); return all.find(function (l) { return l.id === chosenPlot; }) || all[0] || null; } // the house a list is about: the chosen one, else her first; null without any
+  function townName(town) { return TI.TOWN_NAME[town] || (cityMap && cityMap.layout.towns[town] ? cityMap.layout.towns[town].name : ""); } // LefTown, Right-City, or the other cities' own streets of houses
   function coinsNow() { return snap ? snap.coins : 0; }
   function money(n) { return Number(n || 0).toLocaleString(); }
   function price(game, key, native) { return typeof window.LumiPrice === "function" ? window.LumiPrice(game, key, native) : native; } // LumiBot: SGC this costs (lumi-tuning.js, same formula as the server)
@@ -190,7 +194,7 @@
 
   function cityBuild() { // The map of the city she's in.
     const small = cityId !== "lumi" && cityLayouts && cityLayouts[cityId];
-    cityMap = small ? C.build(small, {}) : C.build(cityData.layout, cityData.towns);
+    cityMap = C.build(small ? small : cityData.layout, cityData.towns);
   }
 
   function cityArrive(id) { // The train has brought her to another city: its map, and her on the platform.
@@ -221,7 +225,7 @@
     cityAt = C.arrive(cityMap, START_AT, homeTown());                     // a doorstep, a plot, or (fresh into town) her own town's gate
     nearThing = townReach();
     if (cityMap.small) say("We're still in " + cityMap.layout.name + "! The train brings us home. 🚆");
-    else if (!START_AT && !cityData.me.home_town && !myLot()) { townList = { kind: "home-town" }; picks[tab] = 0; say("Welcome to Lumi City! Where shall we live? 🏡"); } // (only walking in fresh: back from a game she just carries on; the list's "Choose where to live" row is always there)
+    else if (!START_AT && !cityData.me.home_town) { townList = { kind: "home-town" }; picks[tab] = 0; say("Welcome to Lumi City! Where shall we live? 🏡"); } // (only walking in fresh: back from a game she just carries on; the list's "Choose where to live" row is always there)
     else say(START_AT ? "Back out in Lumi City! " + streetName() + "." : "Through the gate into " + TI.TOWN_NAME[homeTown()] + "! ✨");
     townHere();
   }
@@ -329,15 +333,17 @@
     }
     if (t.kind === "lot") {
       const data = lotData(t.id), lot = t.lot;
-      if (data && data.owner && data.owner.id === meId()) { townOpen("lumi-pet", "plot-" + t.id, "Home to my house! 🏡", "house-" + data.owner.id); return; }
+      if (data && data.owner && data.owner.id === meId()) { chosenPlot = t.id; streetOpen(t); return; } // her own: the safe, and the way in
       if (data && data.owner) { visit("house", data.owner.id, "plot-" + t.id, data.owner.name); return; }
-      say(lot.address + " is for sale: " + money(plotSgc(data)) + " SGC. Ask at Lumi Realty, Downtown! 🏡"); return;
+      say(lot.address + " is for sale: " + money(plotSgc(data)) + " SGC! 🏡"); streetOpen(t); return; // bought right here (or at Lumi Realty)
     }
     if (t.kind === "spot" && t.spot.kind === "work") { work = null; townList = { kind: "work" }; picks[tab] = 0; workAsk(); return; } // a workplace
-    if (t.kind === "spot") { street = street && street.spot.id === t.id ? street : null; townList = { kind: "street" }; picks[tab] = 0; streetAsk(); return; } // a dealer, Tewi, the job board, a drophouse
-    if (t.kind === "sign") { const s = t.sign; say(s.town ? "This is " + s.words + ", " + TI.TOWN_NAME[s.town] + ". Block " + s.block + "." : "Lumi Way, right in the middle of Downtown!"); return; }
+    if (t.kind === "spot") { streetOpen(t); return; }                       // a dealer, Tewi, the job board, the station
+    if (t.kind === "sign") { const s = t.sign; say(s.town ? "This is " + s.words + ", " + townName(s.town) + ". Block " + s.block + "." : cityMap.small ? "This is " + s.words + "." : "Lumi Way, right in the middle of Downtown!"); return; }
     if (t.kind === "gate") { townList = { kind: "leave", side: t.gate.town }; picks[tab] = 0; say("The " + TI.TOWN_NAME[t.gate.town] + " gate. Off somewhere?"); }
   }
+
+  function streetOpen(t) { street = street && street.spot.id === t.id ? street : null; townList = { kind: "street" }; picks[tab] = 0; streetAsk(); } // what the street offers where she stands
 
   function thingWords(t) { // What the first row says about whatever's in reach (city or inside): {icon, name, hint}.
     if (townAt) return { icon: t.icon, name: t.name, hint: t.hint };
@@ -346,12 +352,12 @@
     if (t.kind === "lot") {
       const data = lotData(t.id) || {}, lot = t.lot;
       if (parcelFor(t)) return { icon: "📦", name: "Deliver the parcel", hint: lot.address + " · " + money(street.job.pay) + " SGC" };
-      if (data.owner && data.owner.id === meId()) return { icon: "🏡", name: "My house", hint: lot.address + " · home, sweet second home" };
+      if (data.owner && data.owner.id === meId()) return { icon: "🏡", name: "My house", hint: lot.address + " · my safe, and my front door" };
       if (data.owner) return { icon: "🏠", name: data.owner.name + "'s house", hint: lot.address + (data.list_price ? " · for sale: " + money(data.list_price) + " SGC" : " · knock, or walk in where it's open") };
-      return { icon: "🪧", name: "Plot for sale", hint: lot.address + " · " + money(plotSgc(data)) + " SGC at Lumi Realty" };
+      return { icon: "🪧", name: "Plot for sale", hint: lot.address + " · " + money(plotSgc(data)) + " SGC · a house with a safe of its own" };
     }
     if (t.kind === "spot") { const w = spotWord(t.spot); return { icon: w.icon, name: t.spot.name, hint: w.hint }; }
-    if (t.kind === "sign") return { icon: "🪧", name: t.sign.words, hint: t.sign.town ? TI.TOWN_NAME[t.sign.town] + " · block " + t.sign.block : "Downtown" };
+    if (t.kind === "sign") return { icon: "🪧", name: t.sign.words, hint: t.sign.town ? townName(t.sign.town) + " · block " + t.sign.block : "Downtown" };
     return { icon: "🚪", name: TI.TOWN_NAME[t.gate.town] + " gate", hint: "The way out of the city" };
   }
 
@@ -651,11 +657,11 @@
     } else if (cityMap) {
       if (nearThing) { const w = thingWords(nearThing); out.push({ key: "use", icon: w.icon, name: w.name, hint: w.hint, local: useNear }); } // out in the city: whatever's in reach first
       if (myLot()) out.push({ key: "decorate", icon: "🎨", name: "Decorate my house", hint: "House style and yard things · a preview shows before you buy", // (Doll, 2026-11-20: it used to hide three lists deep in Lumi Realty)
-        local: function () { townList = { kind: "decorate" }; picks[tab] = 0; say("Ooh, let's make it pretty! Pick something and I'll show you. 🎨"); } }); // opens the decorate list from anywhere in the city
+        local: function () { const here = plotHere(), many = !here && myPlots().length > 1; if (here) chosenPlot = here.id; townList = { kind: many ? "which" : "decorate" }; picks[tab] = 0; say(many ? "Which house shall we make pretty?" : "Ooh, let's make it pretty! Pick something and I'll show you. 🎨"); } }); // opens the decorate list from anywhere in the city
       out.push({ key: "goto", icon: "🧭", name: "Go to…", hint: "Home, the office, a place, a friend's house: she walks there", local: function () { townList = { kind: "goto" }; picks[tab] = 0; say("Where shall we go?"); } });
-      out.push({ key: "where", icon: "📍", name: "Where am I?", hint: streetName(), local: function () { say("We're on " + streetName() + "." + (myLot() ? " Home is " + myLot().address + "." : "")); } });
+      out.push({ key: "where", icon: "📍", name: "Where am I?", hint: streetName(), local: function () { say("We're on " + streetName() + "." + (myPlots().length ? " My " + (myPlots().length > 1 ? "houses: " : "house: ") + myPlots().map(function (l) { return l.address; }).join("; ") + "." : "")); } });
       if (cityMap.small) out.push({ key: "leave-games", icon: "🚪", name: "Stop here for now", hint: "Back to her page. She waits for me in " + cityMap.layout.name, local: function () { if (framed) G.close(); else location.href = window.LUMI_PAGES + "lumi-pet"; } }); // no gates in the small cities
-      else if (cityData && !cityData.me.home_town && !myLot()) out.push({ key: "home-town", icon: "🏡", name: "Choose where to live", hint: "LefTown or Right-City", local: function () { townList = { kind: "home-town" }; picks[tab] = 0; } });
+      else if (cityData && !cityData.me.home_town) out.push({ key: "home-town", icon: "🏡", name: "Choose where to live", hint: "LefTown or Right-City", local: function () { townList = { kind: "home-town" }; picks[tab] = 0; } });
     }
     out.push({ key: "seen", icon: "👀", name: "Show me in town: " + (snap.pet.town_seen === false ? "off" : "on"),
       hint: snap.pet.town_seen === false ? "Nobody sees your Lumi here, and you still see theirs" : "Others in Lumi City see your Lumi, in her clothes, with her name", send: { action: "town_seen" } });
@@ -664,11 +670,11 @@
   }
 
   function goPlaces() { // "Go to…": home, her house, the office and every place, friends' houses, the gates.
-    const out = [], map = cityMap, mineLot = myLot(), town = homeTown();
+    const out = [], map = cityMap, town = homeTown();
     const go = function (key, icon, name, hint, t) { out.push({ key: key, icon: icon, name: name, hint: hint, local: function () { say("Off we go! 🧭"); goTo(t, true); } }); };
     const placeThing = function (id) { return C.things(map).find(function (t) { return t.kind === "place" && t.id === id; }); };
     if (!map.small) go("go-home", "🏢", "Home: " + (town === "right" ? "Lumi Heights East" : "Lumi Heights West"), "My apartment building" + (cityData.me.apt ? " · flat " + cityData.me.apt.label : ""), placeThing(TI.lobbyId(town)));
-    if (mineLot) go("go-house", "🏡", "My house", mineLot.address, C.things(map).find(function (t) { return t.kind === "lot" && t.id === mineLot.id; }));
+    myPlots().forEach(function (l) { const t = C.things(map).find(function (x) { return x.kind === "lot" && x.id === l.id; }); if (t) go("go-house-" + l.id, "🏡", "My house", l.address, t); }); // the ones in this city
     map.places.forEach(function (p) { if (p.id !== TI.lobbyId(town)) go("go-" + p.id, p.icon, p.name, p.hint, placeThing(p.id)); });
     if (street && street.job) { const t = C.things(map).find(parcelFor); if (t) go("go-job", "📦", "Deliver the parcel", street.job.address, t); }
     map.spots.forEach(function (s) { const w = spotWord(s); go("go-" + s.id, w.icon, s.name, w.hint, C.things(map).find(function (t) { return t.kind === "spot" && t.id === s.id; })); }); // Sad Girl Streets
@@ -700,6 +706,7 @@
 
   function estate(send, words) { // Ask Lumi Realty (POST estate): the city's new state comes back, with what she says about it.
     if (busy) return;
+    if (["list", "unlist", "sell", "style_set", "yard_set"].indexOf(send.action) >= 0 && myLot()) send = Object.assign({ plot: myLot().id }, send); // which of her houses
     busy = true; pendingConfirm = null;
     G.api(API + "estate", send).then(function (data) {
       cityTake(data);
@@ -717,6 +724,7 @@
     (TOWN ? townHere() : housePing() || Promise.resolve()).then(function () { return G.api(API + "streets", send); }).then(function (data) {
       const had = street ? street.debt : null; streetTake(data);
       if (data.said) say(data.said);
+      if (send && send.action === "house") { cityLoad(); effect("play", "✧ ✦ ✧"); setTimeout(refresh, 50); } // a new house: it stands there now
       if (send) { G.sound.unlock(); G.sound.tone(data.debt === 0 && had ? 1174.66 : 783.99, .1, 0, .12); if (send.action === "deliver") effect("cuddle", "📦"); }
     }).catch(function (refused) { say(refused.message); if (send && !(refused.status === 402)) setTimeout(streetAsk, 50); }) // refused: look again, something has changed
       .then(function () { streetBusy = false; lastList = ""; render(); });
@@ -741,6 +749,7 @@
   function streetRows(list) { // The rows of a street list, in town or at her safe.
     const open = function (next) { if (TOWN) deeper(townList, next); else { next.back = safeList; safeList = next; picks[ROOM] = 0; } };
     return St.rows(street, list, {
+      enter: TOWN && street && street.spot.door ? function () { townOpen("lumi-pet", "plot-" + street.spot.door, "Home to my house! 🏡", "house-" + meId()); } : null, // through her own front door
       act: streetAsk, open: open, home: !TOWN, back: function () { return TOWN ? backRow(null, list.back) : { key: "safe-back", icon: "‹", name: "Back", hint: "Escape, Back or B does it too", local: safeBack }; },
       sure: function (key, ask, send) { return function () { if (pendingConfirm !== key) { pendingConfirm = key; say(ask); return; } streetAsk(send); }; }, // coins: the first press asks
     });
@@ -838,31 +847,36 @@
     }
     if (list.kind === "stall") return stallRows(marketStall).concat([backRow("Back to the stalls")]);
     if (!cityData) return [backRow()];
-    if (list.kind === "land") { // office land: cheapest first; her own plot first if she has one
-      const out = [];
-      if (mineLot) out.push({ key: "my-plot", icon: "🏡", name: "My plot: " + mineLot.address, hint: mineData && mineData.list_price ? "For sale at " + money(mineData.list_price) + " SGC" : "List it, sell it, or decorate it", local: function () { deeper(list, { kind: "plot", price: null }); }, estate: { mine: true } }); // (previews her plot as it stands)
-      const free = cityData.lots.filter(function (l) { return !l.owner; }).sort(function (a, b) { return plotSgc(a) - plotSgc(b) || (a.id < b.id ? -1 : 1); });
-      free.slice(0, 40).forEach(function (l) {
-        const lot = lotOnMap(l.id);
-        if (!lot) return;
-        const row = { key: "buy-" + l.id, icon: l.frontage === "avenue" ? "🌟" : "🪧", name: lot.address, hint: money(plotSgc(l)) + " SGC" + (l.frontage === "avenue" ? " · on the avenue" : "") + (mineLot ? " · you have a home already" : ""),
-                      estate: { fresh: true, caption: "Comes with the free Starter Cottage" } }; // preview: what a new plot looks like on day one
-        if (mineLot) row.note = "One plot each: sell yours first to buy another.";
-        else row.local = sure(row.key, "Buy " + lot.address + " for " + money(plotSgc(l)) + " SGC? Choose it again to buy.", { action: "buy", plot: l.id });
-        out.push(row);
+    if (list.kind === "which") return myPlots().map(function (l) { return { key: "which-" + l.id, icon: "🏡", name: l.address, hint: "Decorate this one", local: function () { chosenPlot = l.id; deeper(list, { kind: "decorate" }); } }; }).concat([backRow()]); // more than one house: which?
+    if (list.kind === "land" && !list.city) { // Lumi Realty's counter: her own houses first, then every city with its cheapest plot
+      const out = myPlots().map(function (l) {
+        return { key: "my-plot-" + l.id, icon: "🏡", name: "Mine: " + l.address, hint: l.list_price ? "For sale at " + money(l.list_price) + " SGC" : "List it, sell it, or decorate it", local: function () { chosenPlot = l.id; deeper(list, { kind: "plot", price: null }); }, estate: { style: l.style, yard: l.yard, caption: l.address } }; // (previews that house as it stands)
       });
-      if (!free.length) out.push({ key: "land-none", icon: "🏗", name: "Every plot is taken", hint: "The town grows a new block soon", note: "Every plot is taken just now." });
+      ["lumi"].concat(Object.keys(cityLayouts || {})).forEach(function (id) {
+        const free = cityData.lots.filter(function (l) { return !l.owner && l.city === id; });
+        if (!free.length) return;                                         // (a full street has a new block at once, so this can't last)
+        out.push({ key: "land-" + id, icon: id === "lumi" ? "🏙" : "🚆", name: "Plots in " + (id === "lumi" ? "Lumi City" : cityLayouts[id].name), hint: "From " + money(Math.min.apply(null, free.map(plotSgc))) + " SGC · " + free.length + " for sale · every house has its own safe",
+                   local: function () { deeper(list, { kind: "land", city: id }); } });
+      });
       return out.concat([backRow()]);
+    }
+    if (list.kind === "land") { // one city's free plots, cheapest first
+      const free = cityData.lots.filter(function (l) { return !l.owner && l.city === list.city; }).sort(function (a, b) { return plotSgc(a) - plotSgc(b) || (a.id < b.id ? -1 : 1); });
+      return free.slice(0, 40).map(function (l) {
+        const key = "buy-" + l.id;
+        return { key: key, icon: l.frontage === "avenue" ? "🌟" : "🪧", name: l.address, hint: money(plotSgc(l)) + " SGC" + (l.frontage === "avenue" ? " · on the main street" : "") + (street && street.house_room ? " · a safe for " + street.house_room : ""),
+                 estate: { fresh: true, caption: "Comes with the free Starter Cottage" }, // preview: what a new plot looks like on day one
+                 local: sure(key, "Buy " + l.address + " for " + money(plotSgc(l)) + " SGC? Choose it again to buy.", { action: "buy", plot: l.id }) };
+      }).concat([backRow(null, list.back)]);
     }
     if (list.kind === "listings") {
       const out = [], sold = cityData.lots.filter(function (l) { return l.owner && l.list_price; }).sort(function (a, b) { return a.list_price - b.list_price; });
       sold.forEach(function (l) {
-        const lot = lotOnMap(l.id), mine = l.owner.id === meId();
-        if (!lot) return;
-        const row = { key: "listing-" + l.id, icon: mine ? "🏡" : "📌", name: lot.address, hint: money(l.list_price) + " SGC from " + (mine ? "you" : l.owner.name) + " · suggested " + money(plotSgc(l)),
+        const mine = l.owner.id === meId();
+        const row = { key: "listing-" + l.id, icon: mine ? "🏡" : "📌", name: l.address, hint: money(l.list_price) + " SGC from " + (mine ? "you" : l.owner.name) + " · suggested " + money(plotSgc(l)),
                       estate: mine ? { mine: true } : { fresh: true, caption: "Yours with the Starter Cottage (their house and yard things stay theirs)" } }; // buying a listing resets the house (lumicity buy_listing)
-        if (mine) row.note = "That's your own listing."; else if (mineLot) row.note = "One plot each: sell yours first to buy another.";
-        else row.local = sure(row.key, "Buy " + lot.address + " from " + l.owner.name + " for " + money(l.list_price) + " SGC? Choose it again to buy.", { action: "buy_listing", plot: l.id, price: l.list_price, version: l.version });
+        if (mine) row.note = "That's your own listing.";
+        else row.local = sure(row.key, "Buy " + l.address + " from " + l.owner.name + " for " + money(l.list_price) + " SGC? Choose it again to buy.", { action: "buy_listing", plot: l.id, price: l.list_price, version: l.version });
         out.push(row);
       });
       if (!sold.length) out.push({ key: "listing-none", icon: "📌", name: "Nothing on the board", hint: "Neighbours' plots for sale show here", note: "Nobody is selling just now." });
@@ -1891,7 +1905,7 @@
   let lastEstate = ""; // what the preview card last drew (one string), so it's only redrawn when the highlighted thing changes
   function estateLook(change) { // Her plot as the preview card shows it: {style, yard} now, with the highlighted row's change put on top. Pure.
     const mine = myLot() ? lotData(myLot().id) : null;                     // her plot's row from GET city (null: no plot yet)
-    const look = change.fresh || !mine ? { style: "starter-cottage", yard: {} } : { style: mine.style || "starter-cottage", yard: Object.assign({}, mine.yard || {}) }; // a new plot is bare with the starter; else hers as it stands
+    const look = change.yard ? { style: change.style, yard: Object.assign({}, change.yard) } : change.fresh || !mine ? { style: "starter-cottage", yard: {} } : { style: mine.style || "starter-cottage", yard: Object.assign({}, mine.yard || {}) }; // a new plot is bare with the starter; else hers as it stands
     if (change.style) look.style = change.style;                          // a house style being looked at
     if (change.slot) { if (change.item) look.yard[change.slot] = change.item; else delete look.yard[change.slot]; } // a yard piece being looked at ("" = the spot cleared)
     return look;                                                          // {style, yard}

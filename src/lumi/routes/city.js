@@ -32,7 +32,7 @@ const CITY_NEWS = ['buy', 'buy_listing', 'list', 'unlist', 'sell', 'style_set', 
 // erinne EstateAction.
 const ESTATE_FORM = {
   action: { type: 'str', choices: ['home_town', 'buy', 'buy_listing', 'list', 'unlist', 'sell', 'style_buy', 'style_set', 'yard_buy', 'yard_set', 'capsule'] }, // what
-  plot: { type: 'str', pattern: /^[lr]-\d{1,3}-[1-8]$/u, nullable: true, default: null }, // "l-3-5"
+  plot: { type: 'str', pattern: lumicity.PLOT_RE, nullable: true, default: null }, // "l-3-5": which plot (left out: her first one)
   price: { type: 'int', min: 1, max: 10_000_000, nullable: true, default: null },   // a listing's SGC price (list / buy_listing)
   version: { type: 'int', min: 0, nullable: true, default: null },                 // the listing's version she saw
   item: { type: 'str', pattern: /^([a-z][a-z0-9-]{0,31})?$/u, nullable: true, default: null }, // a town, style or yard piece; "" clears

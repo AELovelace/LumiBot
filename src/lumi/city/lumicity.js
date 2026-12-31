@@ -3,7 +3,9 @@
 /**
  * Lumi City, ported from erinne mnemerynne/lumicity.py (commit 0ddc466): Lumi Town grown into one long city. LefTown on
  * the left, Downtown in the middle, Right-City on the right. Everyone has a free flat in Lumi Heights (apartment()),
- * and may buy one plot of land for a house: from the real-estate office, or from another player who listed theirs.
+ * and may buy plots of land for houses, as many as she likes (Doll, 2026-12-31): from the real-estate office, at the plot
+ * itself, or from another player who listed theirs. The five other cities sell plots too ("land" in cities.json). Every
+ * house has a safe of its own for Sad Girl Streets (streets.js): more houses, more storage, in more places.
  * A town that fills up grows a new block at its gate, so nothing already built ever moves.
  *
  * Data: src/lumi/data/city.json (the map, shared with the page's city-map.js) and estate.json (30 house styles, five
@@ -37,12 +39,11 @@ const lumipet = require('../pet/lumipet');
 const { PetError, RARITIES } = lumipet;                                             // refusals; rarity order
 
 const GAME = 'city';                                                                // tuning/ledger id (erinne "lumi-city")
-const TOWNS = ['left', 'right'];                                                    // LefTown and Right-City
+const TOWNS = ['left', 'right'];                                                    // LefTown and Right-City: where the flats are
 const LOT_KEYS = 'abcdefgh';                                                        // the template's eight lots
 const MAX_BLOCKS = 999;                                                             // a plot id has at most three digits of block
 const ID_RE = /^[a-z][a-z0-9-]{1,31}$/u;                                            // an estate.json id
 const PLACE_RE = /^[a-z][a-z0-9-]{0,23}$/u;                                         // a Downtown place's id
-const PLOT_RE = /^([lr])-(\d{1,3})-([1-8])$/u;                                      // "l-3-5": LefTown, block 3, lot 5
 const PRICE_KEYS = ['base', 'decay', 'floor', 'avenue', 'round', 'sell_office', 'list_min', 'list_max']; // city.json "price"
 const SLOTS = ['fence', 'mailbox', 'path', 'lamp', 'ornament'];                     // yard slots, in order
 const STYLES_COUNT = 30;                                                            // house styles
@@ -223,7 +224,18 @@ const _STYLES = Object.fromEntries(ESTATE.styles.map((s) => [s.id, s]));        
 const _YARD = Object.fromEntries(SLOTS.flatMap((slot) => ESTATE.yard[slot].map((i) => [i.id, { ...i, slot }]))); // yard id -> piece + slot
 const _KEEPSAKES = Object.values(_YARD).filter((i) => 'rarity' in i);               // the Keepsake Capsule's pool
 const _LOTS = Object.fromEntries(CITY.template.lots.map((l) => [l.lot, l]));         // lot number -> letter + frontage
-const _TOWN_OF = { l: 'left', r: 'right' };                                         // plot letter -> town
+
+/** Everywhere with land: town -> {name, lanes, base (the first block's price), blocks (at the start), city}. */
+const LAND = Object.fromEntries([
+  ...TOWNS.map((t) => [t, { name: CITY.towns[t].name, lanes: CITY.towns[t].lanes, base: CITY.price.base, blocks: CITY.start_blocks, city: 'lumi' }]), // Lumi City's two towns
+  ...readJson('cities.json').cities.map((c) => [c.id, { name: c.name, ...c.land, blocks: 1, city: c.id }]), // one street of houses each, to begin with
+]);
+for (const [town, land] of Object.entries(LAND)) {
+  if (!isInt(land.base) || land.base < 1 || !Array.isArray(land.lanes) || !land.lanes.length || !land.lanes.every((n) => typeof n === 'string' && n)) throw new Error(`${land.name || town} needs "land": a base price and the names of its lanes.`);
+}
+const _TOWN_OF = Object.fromEntries(Object.keys(LAND).map((t) => [t[0], t]));        // plot letter -> town
+if (Object.keys(_TOWN_OF).length !== Object.keys(LAND).length) throw new Error('Two towns with land start with the same letter: their plots would share ids.');
+const PLOT_RE = new RegExp(`^([${Object.keys(_TOWN_OF).join('')}])-(\\d{1,3})-([1-8])$`, 'u'); // "l-3-5": LefTown, block 3, lot 5; "b-1-2": Bamboo Bottoms
 
 // ---------------------------------------------------------------------------------------------- flats (lumi_flats)
 
@@ -282,17 +294,17 @@ function apartment(uid) {
 
 // ---------------------------------------------------------------------------------------------- numbers
 
-/** How many blocks each town has, seeding both at start_blocks the first time. Writes: INSIDE db.tx(). */
+/** How many blocks each town has, seeding each at its first size the first time. Writes: INSIDE db.tx(). */
 function towns() {
   const ins = getDb().prepare('INSERT OR IGNORE INTO lumi_city_towns (town, blocks) VALUES (?, ?)'); // seed on demand
-  for (const town of TOWNS) ins.run(town, CITY.start_blocks);                       // an existing town keeps its size
+  for (const [town, land] of Object.entries(LAND)) ins.run(town, land.blocks);      // an existing town keeps its size
   return _blocks();                                                                 // the sizes
 }
 
 /** How many blocks each town has, without writing. */
 function _blocks() {
   const found = Object.fromEntries(getDb().prepare('SELECT town, blocks FROM lumi_city_towns').all().map((r) => [r.town, r.blocks])); // stored sizes
-  return Object.fromEntries(TOWNS.map((t) => [t, found[t] || CITY.start_blocks]));  // unseeded = start size
+  return Object.fromEntries(Object.entries(LAND).map(([t, land]) => [t, found[t] || land.blocks])); // unseeded = start size
 }
 
 /** A plot's id: "l-3-5". */
@@ -300,10 +312,10 @@ function plotId(town, block, lot) {
   return `${town[0]}-${block}-${lot}`;                                              // town letter, block, lot
 }
 
-/** Every lot id in the city now: LefTown's from block 1 outward, lots 1-8, then Right-City's. */
+/** Every lot id there is now, town by town: from block 1 outward, lots 1-8. */
 function lots(blocks) {
   const out = [];                                                                   // every lot
-  for (const town of TOWNS) for (let b = 1; b <= blocks[town]; b += 1) for (let l = 1; l <= 8; l += 1) out.push(plotId(town, b, l)); // in order
+  for (const town of Object.keys(blocks)) for (let b = 1; b <= blocks[town]; b += 1) for (let l = 1; l <= 8; l += 1) out.push(plotId(town, b, l)); // in order
   return out;                                                                       // ids
 }
 
@@ -323,7 +335,7 @@ function _roundTo(step, value) {
 function suggested(town, block, lot) {
   const price = CITY.price;                                                         // the curve
   const frontage = _LOTS[lot].frontage === 'avenue' ? price.avenue : 1;             // the avenue side costs more
-  return Math.max(Math.trunc(price.floor), _roundTo(Math.trunc(price.round), price.base * price.decay ** (block - 1) * frontage)); // never below the floor
+  return Math.max(Math.trunc(price.floor), _roundTo(Math.trunc(price.round), LAND[town].base * price.decay ** (block - 1) * frontage)); // never below the floor
 }
 
 /** The office's price for a lot in SGC (what spend() will charge). */
@@ -342,10 +354,21 @@ function _roman(n) {
 
 /** The cross street of a town's block: its lanes in order, then round again with II, III ... */
 function street(town, block) {
-  const lanes = CITY.towns[town].lanes;                                             // the lane names
+  const { lanes } = LAND[town];                                                     // the lane names
   const name = lanes[(block - 1) % lanes.length];                                   // which name
   const lap = Math.floor((block - 1) / lanes.length) + 1;                           // how many times round
   return lap === 1 ? name : `${name} ${_roman(lap)}`;                               // e.g. "Rose Lane II"
+}
+
+/** A lot's address, the same words as on the page's map: "3 Rose Lane, LefTown". */
+function address(plot) {
+  const [town, block, lot] = parse(plot);                                           // its parts
+  return `${lot} ${street(town, block)}, ${LAND[town].name}`;                       // number, lane, town
+}
+
+/** Which of the six cities a plot is in. */
+function cityOf(plot) {
+  return LAND[parse(plot)[0]].city;                                                 // 'lumi', 'bamboo' ...
 }
 
 // ---------------------------------------------------------------------------------------------- the page's view
@@ -374,13 +397,11 @@ function view(uid) {
   const rows = new Map(getDb().prepare('SELECT * FROM lumi_plots').all().map((r) => [`${r.town}|${r.block}|${r.lot}`, r])); // every owned plot
   const names = {};                                                                 // owner name cache
   const out = [];                                                                   // every lot
-  let mine = null;                                                                  // her plot
   for (const plot of lots(blocks)) {
     const [town, block, lot] = parse(plot);                                         // its parts
     const row = rows.get(`${town}|${block}|${lot}`) || null;                        // null: office land
-    if (row && row.user_id === uid) mine = plot;                                    // hers
     out.push({
-      id: plot, town, block, lot, frontage: _LOTS[lot].frontage,                    // where
+      id: plot, town, city: LAND[town].city, address: address(plot), block, lot, frontage: _LOTS[lot].frontage, // where
       suggested: suggested(town, block, lot),                                       // native office price (page shows LumiPrice('city','plot',...))
       owner: row ? _owner(row.user_id, names) : null,                               // who
       style: row ? (row.style in _STYLES ? row.style : STARTER) : '',               // the house
@@ -390,8 +411,9 @@ function view(uid) {
   }
   const pet = lumipet._peek(uid) || {};                                             // her save (no catching up)
   const estate = lumipet.estateOf(pet);                                             // her estate
+  const plots = plotsOf(uid);                                                       // hers, the oldest first
   const me = {
-    id: uid, plot: mine, home_town: pet.home_town === undefined ? null : pet.home_town, apt: apartment(uid), // who and where
+    id: uid, plot: plots[0] || null, plots, home_town: pet.home_town === undefined ? null : pet.home_town, apt: apartment(uid), // who and where
     coins: sgc.balance(uid), styles: estate.styles.filter((s) => s in _STYLES), yard: estate.yard.filter((y) => y in _YARD), // SGC + what she owns
   };
   return { towns: blocks, lots: out, me, catalog: ESTATE, layout: CITY };           // erinne's shape
@@ -399,9 +421,18 @@ function view(uid) {
 
 // ---------------------------------------------------------------------------------------------- what she can do
 
-/** Her plot's row, or null. */
-function _plotOf(uid) {
-  return getDb().prepare('SELECT * FROM lumi_plots WHERE user_id = ?').get(String(uid)) || null; // one each
+/** Every plot she owns, the oldest first (rows). */
+function _plotsOf(uid) {
+  return getDb().prepare('SELECT * FROM lumi_plots WHERE user_id = ? ORDER BY bought_at, town, block, lot').all(String(uid)); // as many as she bought
+}
+
+/** The plot she means: the one named (it must be hers), or her first. Null when she has none. */
+function _mine(uid, plot) {
+  const all = _plotsOf(uid);                                                        // hers
+  if (!plot || !all.length) return all[0] || null;                                  // none named: the first
+  const row = all.find((r) => _idOf(r) === plot);                                   // the one she means
+  if (!row) throw new PetError("That one isn't mine!");
+  return row;
 }
 
 /** A lot's row (null: office land). */
@@ -414,9 +445,15 @@ function _idOf(row) {
   return plotId(row.town, row.block, row.lot);                                      // "l-3-5"
 }
 
-/** Lumi refusing a second plot. */
-function _homeLine(row) {
-  return `I've already got a home on ${street(row.town, row.block)}!`;              // naming her street
+/** A house can't change hands with things in its safe: they would be gone (streets.js; required here, it requires this file). */
+function _emptySafe(uid, plot) {
+  const n = require('./streets').stored(uid, plot);                                 // how many things lie in there
+  if (n) throw new PetError(`There ${n === 1 ? 'is still 1 thing' : `are still ${n} things`} in the safe of that house. I have to fetch ${n === 1 ? 'it' : 'them'} first!`);
+}
+
+/** The words for a new house: her first one is a home, the others are storage too. */
+function _newHouse(town, block, more) {
+  return more ? `Another house, on ${street(town, block)}, ${LAND[town].name}! And another safe for my things.` : `A home of my own on ${street(town, block)}! The starter cottage is ready.`;
 }
 
 /** Add something to what she owns, once. */
@@ -455,12 +492,14 @@ function act(uid, action, opts = {}) {
   const blocks = towns();                                                           // both towns exist from here on
   const pet = lumipet.load(uid, now);                                               // her save, caught up
   const estate = lumipet.estateOf(pet);                                             // her estate
-  const have = _plotOf(uid);                                                        // her plot, if any
+  const have = ['list', 'unlist', 'sell', 'style_set', 'yard_set'].includes(action) ? _mine(uid, plot) : null; // the plot this is about
+  const homes = _plotsOf(uid);                                                      // all of hers
+  const inLumi = homes.filter((r) => TOWNS.includes(r.town));                       // the ones in Lumi City
   let said = {};                                                                    // what happened
 
   if (action === 'home_town') {
     if (!TOWNS.includes(item)) throw new PetError('Which town? LefTown or Right-City!');
-    if (have && have.town !== item) throw new PetError(`My house is in ${CITY.towns[have.town].name}, so that's my home town!`); // her house decides
+    if (inLumi.length && !inLumi.some((r) => r.town === item)) throw new PetError(`My house is in ${LAND[inLumi[0].town].name}, so that's my home town!`); // her house decides
     pet.home_town = item;                                                           // picked
     said = { home_town: item, text: `${CITY.towns[item].name} it is! That's my home town now.` };
   } else if (action === 'buy') {
@@ -468,29 +507,27 @@ function act(uid, action, opts = {}) {
     if (block > blocks[town]) throw new PetError("That plot isn't built yet!");     // beyond the gate
     const taken = _row(town, block, lot);                                           // owned already?
     if (taken) throw new PetError(taken.user_id === uid ? "That one's already mine!" : 'Someone already lives there!');
-    if (have) throw new PetError(_homeLine(have));                                  // one plot each
     const paid = _spend(uid, username, suggested(town, block, lot), 'plot', 'plot'); // Lumi City Realty (SGC charged)
     getDb().prepare("INSERT INTO lumi_plots (town, block, lot, user_id, style, yard, paid, bought_at) VALUES (?, ?, ?, ?, ?, '{}', ?, ?)")
       .run(town, block, lot, uid, STARTER, paid, now);                              // hers, at what she paid
-    pet.home_town = town;                                                           // her house's town is her home town
+    if (TOWNS.includes(town) && !inLumi.length) pet.home_town = town;               // her first house in Lumi City: its town is her home town
     _own(estate, 'styles', STARTER);                                                // the starter house comes with it
     const grew = _grow(town, blocks[town]);                                         // a new block if full
-    said = { bought: plot, paid, expanded: grew, text: `A home of my own on ${street(town, block)}! The starter cottage is ready.` };
+    said = { bought: plot, paid, expanded: grew, text: _newHouse(town, block, homes.length) };
   } else if (action === 'buy_listing') {
     const [town, block, lot] = parse(plot);                                         // which lot
     const row = _row(town, block, lot);                                             // its row
     if (!row || row.list_price === null || row.list_price !== price || row.version !== version) throw new PetError('Someone changed the price — have another look!'); // stale look
     if (row.user_id === uid) throw new PetError("That's my own plot! I can take it off the market instead.");
-    if (have) throw new PetError(_homeLine(have));                                  // one plot each
     const held = sgc.balance(uid);                                                  // said kindly before the ledger is touched
     if (held < price) throw notEnoughSGC(price, held, `I can't afford that yet! It's ${price} SGC.`); // 402
     const moved = sgc.transfer(uid, username, row.user_id, lumipet._nameOf(row.user_id), price, GAME, 'trade', `lumi-plot:${plot}:${row.bought_at}:${version}`); // buyer -> seller
     if (moved.duplicate) throw new PetError('Someone changed the price — have another look!'); // that very sale already went through
     getDb().prepare("UPDATE lumi_plots SET user_id = ?, list_price = NULL, listed_at = NULL, version = version + 1, style = ?, yard = '{}', paid = ?, bought_at = ? WHERE town = ? AND block = ? AND lot = ?")
       .run(uid, STARTER, price, now, town, block, lot);                             // hers now (the seller keeps her styles and yard pieces)
-    pet.home_town = town;                                                           // her home town
+    if (TOWNS.includes(town) && !inLumi.length) pet.home_town = town;               // her home town, if it's her first in Lumi City
     _own(estate, 'styles', STARTER);                                                // the starter
-    said = { bought: plot, paid: price, text: `A home of my own on ${street(town, block)}! I'll make it cosy.` };
+    said = { bought: plot, paid: price, text: _newHouse(town, block, homes.length) };
   } else if (action === 'list' || action === 'unlist' || action === 'sell') {
     if (!have) throw new PetError("I haven't got a plot to sell!");
     const mine = _idOf(have);                                                       // her plot id
@@ -500,6 +537,7 @@ function act(uid, action, opts = {}) {
       const low = Math.ceil(worth * CITY.price.list_min);                           // lowest asking price (SGC)
       const high = Math.floor(worth * CITY.price.list_max);                         // highest (SGC)
       if (!Number.isInteger(price) || price < low || price > high) throw new PetError(`I can list it for ${low} to ${high} SGC.`);
+      _emptySafe(uid, mine);                                                        // the buyer gets a house, not her goods
       getDb().prepare('UPDATE lumi_plots SET list_price = ?, listed_at = ?, version = version + 1 WHERE town = ? AND block = ? AND lot = ?').run(price, now, ...where); // on the market
       said = { listed: mine, price, text: `My plot is on the market for ${price} SGC!` };
     } else if (action === 'unlist') {
@@ -507,6 +545,7 @@ function act(uid, action, opts = {}) {
       getDb().prepare('UPDATE lumi_plots SET list_price = NULL, listed_at = NULL, version = version + 1 WHERE town = ? AND block = ? AND lot = ?').run(...where); // off the market
       said = { unlisted: mine, text: "I'm keeping it! It's off the market." };
     } else {
+      _emptySafe(uid, mine);                                                        // nothing of hers may be lost
       const back = Math.floor(worth * CITY.price.sell_office + 0.5);                // the office pays half (SGC, exact)
       const done = sgc.pay(uid, username, back, GAME, 'sale', `lumi-city:${have.town}:${have.block}:${have.lot}:${have.bought_at}`, { exact: true, cap: false }); // bank -> player
       if (done.duplicate) throw new PetError('That sale has already gone through!'); // pay-once
@@ -529,7 +568,7 @@ function act(uid, action, opts = {}) {
     if (!style) throw new PetError("That isn't a house style.");
     if (item !== STARTER && !estate.styles.includes(item)) throw new PetError("I haven't got that house style yet.");
     if (!have) throw new PetError('I need a plot first! The office in Downtown sells them.');
-    getDb().prepare('UPDATE lumi_plots SET style = ? WHERE user_id = ?').run(item, uid); // up it goes
+    getDb().prepare('UPDATE lumi_plots SET style = ? WHERE town = ? AND block = ? AND lot = ?').run(item, have.town, have.block, have.lot); // up it goes
     _own(estate, 'styles', item);                                                   // (the starter is everyone's)
     said = { style: item, text: `Now my house is a ${style.name}!` };
   } else if (action === 'yard_buy') {
@@ -548,7 +587,7 @@ function act(uid, action, opts = {}) {
     if (item && !estate.yard.includes(item)) throw new PetError("I haven't got that one yet.");
     const yard = Object.fromEntries(Object.entries(_yardOf(have)).filter(([, v]) => v)); // what's there now
     if (item) yard[slot] = item; else delete yard[slot];                            // put out, or cleared
-    getDb().prepare('UPDATE lumi_plots SET yard = ? WHERE user_id = ?').run(JSON.stringify(yard), uid); // saved
+    getDb().prepare('UPDATE lumi_plots SET yard = ? WHERE town = ? AND block = ? AND lot = ?').run(JSON.stringify(yard), have.town, have.block, have.lot); // saved
     said = { yard: slot, item: item || '', text: piece ? `There, the ${piece.name} looks lovely!` : "I've cleared that spot." };
   } else if (action === 'capsule') {
     const capsule = ESTATE.capsule;                                                 // the Keepsake Capsule
@@ -579,10 +618,20 @@ function homeTown(uid) {
   return TOWNS.includes(picked) ? picked : 'left';                                  // default LefTown
 }
 
-/** Her plot id, or null. */
+/** Her plots' ids, the oldest first: ["l-3-5", "b-1-2"]. */
+function plotsOf(uid) {
+  return _plotsOf(uid).map(_idOf);                                                  // none: []
+}
+
+/** Her first plot's id, or null: has she a house at all? */
 function plotOf(uid) {
-  const row = _plotOf(uid);                                                         // her row
-  return row ? _idOf(row) : null;                                                   // "l-3-5" or null
+  return plotsOf(uid)[0] || null;                                                   // "l-3-5" or null
+}
+
+/** A plot as the street sees it: {owner (id or null), listed, price (the office's, SGC)}. */
+function deed(plot) {
+  const [town, block, lot] = parse(plot), row = _row(town, block, lot);             // who has it
+  return { owner: row ? row.user_id : null, listed: Boolean(row && row.list_price !== null), price: suggestedSgc(town, block, lot) };
 }
 
 /** Everyone whose Lumi lives in this town's Lumi Heights (unpicked counts as LefTown). */
@@ -592,9 +641,9 @@ function residents(town) {
 }
 
 module.exports = {
-  GAME, TOWNS, LOT_KEYS, MAX_BLOCKS, PRICE_KEYS, SLOTS, STYLES_COUNT, YARD_SHOP, YARD_CAPSULE,     // constants
+  GAME, TOWNS, LAND, PLOT_RE, LOT_KEYS, MAX_BLOCKS, PRICE_KEYS, SLOTS, STYLES_COUNT, YARD_SHOP, YARD_CAPSULE,     // constants
   loadCity, loadEstate, CITY, ESTATE, STARTER, _STYLES, _YARD, _KEEPSAKES, _LOTS,                 // data
   init, ensureFlats, flatNumber, flatOwner, aptOfNumber, apartment,                               // flats
-  towns, _blocks, plotId, lots, parse, _roundTo, suggested, suggestedSgc, _roman, street,         // numbers
-  _yardOf, view, act, _grow, homeTown, plotOf, residents, _plotOf,                                // the city
+  towns, _blocks, plotId, lots, parse, _roundTo, suggested, suggestedSgc, _roman, street, address, cityOf,         // numbers
+  _yardOf, view, act, _grow, homeTown, plotOf, plotsOf, deed, residents,                                // the city
 };

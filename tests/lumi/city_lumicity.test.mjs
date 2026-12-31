@@ -1,5 +1,5 @@
 // src/lumi/city/lumicity.js + routes/city.js: erinne tests/test_lumicity.py at spec level, in SGC. The map and estate
-// data checks, flats, prices and streets, buying from the office (spend city/plot), one plot each, growing towns,
+// data checks, flats, prices and streets, buying from the office (spend city/plot), as many plots as she likes, in every city, growing towns,
 // listings bought player-to-player (sgc.transfer), selling to the office (sgc.pay exact), styles, yards, the Keepsake
 // Capsule, her house's own rooms, Lumi Heights and the HTTP routes.
 import { test, after } from "node:test";
@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 const { eco, lumi, db, errors } = boot();                              // in-memory economy + Lumi
 const lc = require("../../src/lumi/city/lumicity.js");                // the module under test
 const lp = require("../../src/lumi/pet/lumipet.js");                  // the pet
+const schema = require("../../src/lumi/schema.js"), Database = require("better-sqlite3"); // the tables
 const save = require("../../src/lumi/pet/save.js");                   // the save model
 const users = require("../../src/lumi/users.js");                     // names
 const srv = await serve(lumi);                                          // a throwaway server
@@ -72,7 +73,7 @@ test("suggested prices fall away from Downtown, the avenue costs more; lot ids a
   assert.equal(lc.lots({ left: 1, right: 1 }).length, 16);
 });
 
-test("buying from the office charges the scaled price to Lumi City Realty; one plot each; a taken lot is refused", () => {
+test("buying from the office charges the scaled price to Lumi City Realty; as many as she likes; a taken lot is refused", () => {
   resetLumi(eco);
   const a = newPlayer(), b = newPlayer();
   const cost = lc.suggestedSgc("left", 1, 2);                           // SGC
@@ -84,7 +85,10 @@ test("buying from the office charges the scaled price to Lumi City Realty; one p
   assert.ok(out.me.styles.includes(lc.STARTER));
   refused(() => act(a, "buy", { plot: "l-1-2" }), /already mine/);
   refused(() => act(b, "buy", { plot: "l-1-2" }), /Someone already lives there/);
-  refused(() => act(a, "buy", { plot: "l-1-3" }), /already got a home/);
+  const two = act(a, "buy", { plot: "l-1-3" }); assert.deepEqual(two.me.plots, ["l-1-2", "l-1-3"]); // as many as she likes
+  const away = act(a, "buy", { plot: "b-1-1" }); assert.equal(away.said.paid, 3600); assert.equal(away.me.home_town, "left"); // another city: 3,000, and a fifth more on the main street
+  assert.equal(away.lots.find((l) => l.id === "b-1-1").address, "1 Dango Lane, Bamboo Bottoms"); refused(() => act(b, "sell", { plot: "b-1-1" }), /haven't got a plot/);
+  assert.equal(act(a, "sell", { plot: "l-1-3" }).said.sold, "l-1-3"); assert.deepEqual(lc.plotsOf(a), ["l-1-2", "b-1-1"]);
   refused(() => act(b, "buy", { plot: "l-99-1" }), /isn't built yet/);
   refused(() => act(a, "home_town", { item: "right" }), /My house is in LefTown/);
 });
@@ -95,6 +99,21 @@ test("someone who can't afford a plot changes nothing (402)", () => {
   assert.equal(balance(poor), 5);
   assert.ok(!plots().some((p) => p.user_id === poor));
   assert.equal((save.peek(poor) || {}).home_town ?? null, null);
+});
+
+test("an older database: the plot tables are rebuilt once, every row kept, and then one person may own two", () => {
+  const old = new Database(":memory:"); schema.createLumiSchema(old);
+  old.exec(`DROP TABLE lumi_plots; DROP TABLE lumi_city_towns;
+    CREATE TABLE lumi_city_towns (town TEXT PRIMARY KEY CHECK (town IN ('left', 'right')), blocks INTEGER NOT NULL CHECK (blocks >= 1));
+    CREATE TABLE lumi_plots (town TEXT NOT NULL CHECK (town IN ('left', 'right')), block INTEGER NOT NULL CHECK (block >= 1), lot INTEGER NOT NULL CHECK (lot BETWEEN 1 AND 8), user_id TEXT NOT NULL,
+      style TEXT NOT NULL DEFAULT '', yard TEXT NOT NULL DEFAULT '{}', paid INTEGER NOT NULL DEFAULT 0, bought_at INTEGER NOT NULL, list_price INTEGER CHECK (list_price IS NULL OR list_price > 0), listed_at INTEGER, version INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (town, block, lot));
+    CREATE UNIQUE INDEX lumi_plots_one_each ON lumi_plots(user_id); CREATE INDEX lumi_plots_listed ON lumi_plots(list_price) WHERE list_price IS NOT NULL;
+    INSERT INTO lumi_city_towns VALUES ('left', 3), ('right', 2); INSERT INTO lumi_plots VALUES ('left', 1, 2, 'x', 'neon-penthouse', '{"fence":"a"}', 6000, 5, 7000, 6, 4);`);
+  const row = () => old.prepare("SELECT * FROM lumi_plots WHERE user_id = 'x' AND town = 'left'").get(), was = row();
+  for (let i = 0; i < 2; i += 1) { schema.createLumiSchema(old); assert.deepEqual(row(), was); }
+  assert.equal(old.prepare("SELECT blocks FROM lumi_city_towns WHERE town = 'left'").get().blocks, 3);
+  old.prepare("INSERT INTO lumi_plots (town, block, lot, user_id, bought_at) VALUES ('bamboo', 1, 1, 'x', 9)").run();
+  assert.equal(old.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name LIKE '%_old' OR name = 'lumi_plots_one_each'").get().n, 0); schema.createLumiSchema(old); old.close();
 });
 
 test("a full town grows a block at its gate and every lot keeps its id", () => {
@@ -224,7 +243,7 @@ test("the city and the estate over HTTP; Lumi Heights lists floors and hides clo
   assert.equal(bought.json.said.paid, lc.suggestedSgc("left", 2, 7));
   await wait(30);
   assert.match(bs.text, /event: city/);                                  // everyone fetches the city again
-  assert.equal((await a.post("lumi-pet/estate", { action: "buy", plot: "l-2-8" })).status, 400); // one each
+  assert.equal((await a.post("lumi-pet/estate", { action: "buy", plot: "l-2-7" })).status, 400); // hers already
   assert.equal((await a.post("lumi-pet/estate", { action: "buy", plot: "q-1-1" })).status, 422);
   assert.equal((await a.post("lumi-pet/estate", { action: "list", price: "5" })).status, 422);
   const heights = (await b.get("lumi-pet/heights/left")).json;

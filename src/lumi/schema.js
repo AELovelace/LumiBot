@@ -140,12 +140,12 @@ const SCHEMA_SQL = `
 
   -- ---------------------------------------------------------------- Lumi City (from erinne 0003_lumi_city.sql)
   CREATE TABLE IF NOT EXISTS lumi_city_towns (
-    town   TEXT PRIMARY KEY CHECK (town IN ('left', 'right')),
+    town   TEXT PRIMARY KEY CHECK (town <> ''),        -- 'left', 'right' (Lumi City), or another city's id
     blocks INTEGER NOT NULL CHECK (blocks >= 1)
   );
 
   CREATE TABLE IF NOT EXISTS lumi_plots (
-    town       TEXT NOT NULL CHECK (town IN ('left', 'right')),
+    town       TEXT NOT NULL CHECK (town <> ''),       -- 'left', 'right' (Lumi City), or another city's id
     block      INTEGER NOT NULL CHECK (block >= 1),
     lot        INTEGER NOT NULL CHECK (lot BETWEEN 1 AND 8),
     user_id    TEXT NOT NULL,                          -- the owner; a lot with no row is office land, for sale
@@ -158,7 +158,7 @@ const SCHEMA_SQL = `
     version    INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (town, block, lot)
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS lumi_plots_one_each ON lumi_plots(user_id);
+  CREATE INDEX IF NOT EXISTS lumi_plots_owner ON lumi_plots(user_id); -- one person may own many (Doll, 2026-12-31)
   CREATE INDEX IF NOT EXISTS lumi_plots_listed ON lumi_plots(list_price) WHERE list_price IS NOT NULL;
 
   -- ---------------------------------------------------------------- LumiBot's money tables (src/lumi/sgc.js, treasury.js)
@@ -247,7 +247,21 @@ const DEFAULT_CATEGORIES = Object.freeze([
 ]);
 
 /** Create every lumi_* table (safe to run on every start) and seed the category rows that are missing. */
+/** Before 2026-12-31 the plot tables only knew Lumi City, one plot each. Rebuild those once, every row kept. */
+function widenPlots(db) {
+  const made = (table) => (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) || { sql: '' }).sql; // how it was made
+  const old = ['lumi_city_towns', 'lumi_plots'].filter((table) => made(table).includes("IN ('left', 'right')")); // still the narrow ones
+  if (!old.length) return;                                                      // done already, or a new database
+  db.transaction(() => {                                                        // all of it or nothing
+    for (const table of old) db.exec(`ALTER TABLE ${table} RENAME TO ${table}_old`); // out of the way
+    db.exec('DROP INDEX IF EXISTS lumi_plots_one_each; DROP INDEX IF EXISTS lumi_plots_listed;'); // they went along with the old table
+    db.exec(SCHEMA_SQL);                                                        // the new tables and their indexes
+    for (const table of old) db.exec(`INSERT INTO ${table} SELECT * FROM ${table}_old; DROP TABLE ${table}_old;`); // same columns, same order
+  })();
+}
+
 function createLumiSchema(db) {
+  widenPlots(db);                                                               // an older database first
   db.exec(SCHEMA_SQL);                                                          // all tables + indexes
   require('./mud/trips').createTable(db);                                       // trips in the BBS dungeon
   require('./city/streets').createTables(db);                                   // Sad Girl Streets
