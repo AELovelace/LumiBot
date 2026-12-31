@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 process.env.WEB_PANEL_SESSION_SECRET ||= "try-".repeat(12);                          // only for this process
 const { env, setPet, D } = await import("./dungeon_helpers.mjs"); const { setBalance } = await import("./lumi_env.mjs");
 const require = createRequire(import.meta.url); const auth = require("../../src/webPanelAuth.js"); const mud = require("../../src/lumi/routes/mud.js"); const tiles = require("../../src/lumi/mud/tiles.js");
-const streets = require("../../src/lumi/city/streets.js"), { POLICE } = require("../../src/lumi/city/police.js"); POLICE.start(); // Sad Girl Streets
+const streets = require("../../src/lumi/city/streets.js"), police = require("../../src/lumi/city/police.js"); police.start(); // Sad Girl Streets
 const PORT = Number(process.argv[2]) || 8480; const world = mud.theWorld();
 setBalance(env.eco, env.eco.LUMI_TOWN_BANK_USER_ID, 1_000_000);                  // the bank can pay
 
@@ -30,7 +30,7 @@ const TRY = {
   gather: (q) => { const me = find(q.n || 1); quiet = true; [[me, 19, 5], [friends[0], 16, 5], [friends[1], 22, 5]].forEach(([p, x, y]) => { world.stand(p, [x, y]); world.touch(p); world.input(p, "look"); }); return {}; }, // everybody on the rug, for a picture
   spend: (q) => { setPet(idOf(q.n || 1), { level: 20, skills: [], stat_points: {} }); return {}; },
   street: (q) => { const me = idOf(q.n || 1); return env.db.tx(() => { const s = streets.load(me); if (q.bag !== undefined) s.bag = Object.fromEntries(q.bag.split(",").filter(Boolean).map((x) => { const [g, k] = x.split(":"); return [g, { n: +k, cost: 0 }]; })); if (q.debt) s.debt = +q.debt; s.calm = 0; streets.save(s); return s; }); }, // Lumi City: her goods (bag=tea:20,dust:1) and debt
-  cop: (q) => { const p = streets.outside().find((x) => x.uid === idOf(q.n || 1)); if (p) Object.assign(POLICE.officers[0], { c: p.c + (+q.dx || 0), r: p.r, way: [], chasing: null }); return { at: p }; }, // an officer steps out of an alley beside her
+  cop: (q) => { const p = streets.outside(q.city || "lumi").find((x) => x.uid === idOf(q.n || 1)); if (p) Object.assign(police.STATIONS[q.city || "lumi"].officers[0], { c: p.c + (+q.dx || 0), r: p.r, way: [], chasing: null }); return { at: p }; }, // an officer steps out of an alley beside her
   where: (q) => { const p = find(q.n || 1); return p ? { x: p.x, y: p.y, at: p.at } : {}; },
 };
 http.createServer((req, res) => {

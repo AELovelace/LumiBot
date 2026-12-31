@@ -109,7 +109,11 @@
               "lanes": ["Comet Street", "Nova Street", "Orion Street", "Vega Street", "Sirius Street", "Lyra Street", "Polaris Street", "Nebula Street", "Aurora Street", "Meteor Street",
                         "Pulsar Street", "Quasar Street", "Andromeda Street", "Cassiopeia Street", "Altair Street", "Rigel Street", "Deneb Street", "Capella Street", "Spica Street", "Electra Street"]}
   },
+  "cheap": ["fizz"],
+  "dear": ["dust"],
+  "officers": ["Officer Komachi", "Officer Meiling"],
   "spots": [
+    {"id": "train", "kind": "train", "chunk": "down", "at": [5, 6], "name": "Lumi City station"},
     {"id": "tewi", "kind": "shark", "chunk": "down", "at": [15, 6], "name": "Tewi's Loans"},
     {"id": "jobs", "kind": "jobs", "chunk": "down", "at": [10, 6], "name": "Job board"},
     {"id": "deal-down", "kind": "dealer", "chunk": "down", "at": [25, 6], "name": "Downtown dealer"},

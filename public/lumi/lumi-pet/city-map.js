@@ -67,16 +67,17 @@
       chunks [{id, kind: downtown|block|gate, town, block, c0, c1}], lots [...], places [...], signs [...], gates {left, right}} */
   function build(layout, towns) {
     const tw = layout.tile[0], th = layout.tile[1], R = layout.rows;
-    const left = Math.max(1, towns && towns.left || layout.start_blocks), right = Math.max(1, towns && towns.right || layout.start_blocks);
-    const down = layout.downtown, dw = down.rows[0].length, bw = layout.template.rows[0].length, gw = layout.gate.rows[0].length;
+    const small = Boolean(layout.small);                                 // one of the five other cities (data/cities.json): one piece, no plots, no gates
+    const left = small ? 0 : Math.max(1, towns && towns.left || layout.start_blocks), right = small ? 0 : Math.max(1, towns && towns.right || layout.start_blocks);
+    const down = layout.downtown, dw = down.rows[0].length, bw = small ? 0 : layout.template.rows[0].length, gw = small ? 0 : layout.gate.rows[0].length;
     const chunks = [];                                                   // left to right
     const lx = down.x0 - left * bw - gw;                                 // the city's first column: LefTown's gate
-    chunks.push({ id: "l" + (left + 1), kind: "gate", town: "left", block: left + 1, c0: lx, c1: lx + gw });
+    if (!small) chunks.push({ id: "l" + (left + 1), kind: "gate", town: "left", block: left + 1, c0: lx, c1: lx + gw });
     for (let b = left; b >= 1; b--) { const c0 = down.x0 - b * bw; chunks.push({ id: "l" + b, kind: "block", town: "left", block: b, c0: c0, c1: c0 + bw }); }
     chunks.push({ id: "down", kind: "downtown", town: null, block: 0, c0: down.x0, c1: down.x0 + dw });
     for (let b = 1; b <= right; b++) { const c0 = down.x0 + dw + (b - 1) * bw; chunks.push({ id: "r" + b, kind: "block", town: "right", block: b, c0: c0, c1: c0 + bw }); }
     const rx = down.x0 + dw + right * bw;                                // Right-City's gate
-    chunks.push({ id: "r" + (right + 1), kind: "gate", town: "right", block: right + 1, c0: rx, c1: rx + gw });
+    if (!small) chunks.push({ id: "r" + (right + 1), kind: "gate", town: "right", block: right + 1, c0: rx, c1: rx + gw });
     const x0 = lx, x1 = rx + gw;
     const grid = [];
     for (let r = 0; r < R; r++) { // Each row of the whole city, chunk by chunk.
@@ -87,8 +88,8 @@
       }).join(""));
     }
     const lots = [], places = [], signs = [];
-    const lotKeys = layout.template.lots.map(function (l) { return l.key; });
-    const lotRects = rects(layout.template.rows, lotKeys);
+    const lotKeys = small ? [] : layout.template.lots.map(function (l) { return l.key; });
+    const lotRects = small ? {} : rects(layout.template.rows, lotKeys);
     chunks.forEach(function (ch) {
       if (ch.kind === "block") {
         const lane = laneName(layout, ch.town, ch.block), townName = layout.towns[ch.town].name;
@@ -105,9 +106,9 @@
         const found = rects(down.rows, Object.keys(down.places));
         Object.keys(down.places).forEach(function (k) {
           const p = down.places[k], box = found[k], c0 = ch.c0 + box[0];
-          places.push(Object.assign({ id: p.id, key: k, build: p.build, town: p.town || null, chunk: ch.id,
+          places.push(Object.assign({}, p, { key: k, build: p.build, town: p.town || null, chunk: ch.id,
             rect: [c0, box[1], box[2], box[3]], box: { x: c0 * tw, y: box[1] * th, w: box[2] * tw, h: box[3] * th },
-            door: { x: (c0 + box[2] / 2) * tw, y: (box[1] + box[3] + 0.5) * th } }, PLACES[p.id] || { name: p.id, icon: "🏠", hint: "" }));
+            door: { x: (c0 + box[2] / 2) * tw, y: (box[1] + box[3] + 0.5) * th } }, small ? {} : PLACES[p.id] || { name: p.id, icon: "🏠", hint: "" }));
         });
         signs.push({ id: "sign-down", chunk: ch.id, x: (ch.c0 + dw / 2) * tw, y: (layout.avenue[1] + 1.5) * th, words: down.street, town: null, block: 0 });
       }
@@ -116,6 +117,12 @@
       const ch = chunks.find(function (x) { return x.id === s.chunk; });
       return ch ? Object.assign({}, s, { x: (ch.c0 + s.at[0] + 0.5) * tw, y: (s.at[1] + 0.5) * th }) : null;
     }).filter(Boolean);
+    if (small) { // no gates: whoever arrives, arrives at the station
+      const st = spots.find(function (s) { return s.kind === "train"; }) || { x: (x0 + 1.5) * tw, y: (layout.avenue[0] - 0.5) * th };
+      const stop = { town: null, chunk: "down", arrive: { x: st.x, y: st.y }, x: st.x, y: st.y };
+      return { layout: layout, small: true, tile: [tw, th], rows: R, x0: x0, x1: x1, grid: grid, chunks: chunks, lots: lots, places: places, signs: signs, spots: spots,
+               gates: { left: stop, right: stop }, towns: { left: 0, right: 0 }, width: (x1 - x0) * tw, height: R * th };
+    }
     const arrive = layout.gate.arrive;                                   // [column from the outer edge, row] inside a gate
     const gates = {
       left: { town: "left", chunk: chunks[0].id, edge: x0 * tw, arrive: { x: (x0 + arrive[0] + 0.5) * tw, y: (arrive[1] + 0.5) * th },
@@ -161,6 +168,7 @@
   function streetAt(map, x, y) { // The street she's on, in words: "Petal Avenue, LefTown", "Daisy Lane, LefTown", "Lumi Way, Downtown".
     const ch = chunkAt(map, x), row = Math.floor(y / map.tile[1]), L = map.layout;
     const onAvenue = row >= L.avenue[0] - 1 && row <= L.avenue[1] + 1; // the road and its two pavements
+    if (map.small) return (onAvenue ? L.downtown.street + ", " : "") + L.name;
     if (ch.kind === "downtown") return (onAvenue ? L.downtown.street : "the plaza") + ", Downtown";
     const town = L.towns[ch.town];
     if (ch.kind === "gate") return town.name + " gate, " + town.avenue;
@@ -173,7 +181,7 @@
     map.lots.forEach(function (l) { out.push({ kind: "lot", id: l.id, x: l.door.x, y: l.door.y, lot: l }); });
     map.signs.forEach(function (s) { out.push({ kind: "sign", id: s.id, x: s.x, y: s.y, sign: s }); }); // (she reads it standing on the pavement at its foot)
     map.spots.forEach(function (s) { out.push({ kind: "spot", id: s.id, x: s.x, y: s.y, spot: s }); }); // Sad Girl Streets
-    ["left", "right"].forEach(function (side) { const g = map.gates[side]; out.push({ kind: "gate", id: "gate-" + side, x: g.arrive.x + (side === "left" ? -map.tile[0] : map.tile[0]), y: g.arrive.y, gate: g }); });
+    if (!map.small) ["left", "right"].forEach(function (side) { const g = map.gates[side]; out.push({ kind: "gate", id: "gate-" + side, x: g.arrive.x + (side === "left" ? -map.tile[0] : map.tile[0]), y: g.arrive.y, gate: g }); });
     return out;
   }
 
@@ -309,7 +317,7 @@
   function nearestDoor(map, at) { // The id to put in the page's address (?at=) for where she stands: the closest doorstep, or a gate.
     let best = null, gap = Infinity;
     map.places.concat(map.lots).forEach(function (p) { const d = Math.hypot(p.door.x - at.x, p.door.y - at.y); if (d < gap) { gap = d; best = p; } });
-    return best ? (best.lot ? "plot-" + best.id : best.id) : "gate-left";
+    return best ? (best.lot ? "plot-" + best.id : best.id) : "gate-left"; // (a small city always has a place)
   }
 
   function clean(map, at) { // A remembered spot made safe: on walkable ground (the nearest, if the map changed under it).

@@ -1,0 +1,242 @@
+{
+  "_about": "The other five cities of Sad Girl Streets (Doll, 2026-12-31, SLB-17), 35 x 17 tiles each. Read by src/lumi/city/cities.js (checked at start) and city-map.js. Walkable: . pavement, = road, | and _ lanes or piers, : square. Not walkable: T trees, ~ grass, w water or lava, letters = places. A spot's \"at\" is the tile she stands on; its picture stands on the tile above. cheap / dear: goods that cost less / more in this city.",
+  "cities": [
+    {
+      "id": "bamboo",
+      "name": "Bamboo Bottoms",
+      "small": true,
+      "look": {"ground": {"=": "#15241c", ".": "#24382a", "|": "#1d3022", "_": "#1d3022", ":": "#2a4030", "~": "#12301f", "T": "#0a1c12", "w": "#0d2a33"}, "neon": ["#8be9a8", "#ffdc83", "#c9f7a0", "#70ebc0", "#f7e6a1", "#a0e8ff"], "kerb": ["#8be9a8", "#ffdc83"], "sky": "#06120b", "tree": "bamboo", "wall": "#23351f", "roof": "#3f5a2c"},
+      "cheap": ["kush", "tea"],
+      "dear": ["dust"],
+      "officers": ["Officer Momiji", "Officer Nemuno"],
+      "spots": [
+        {"id": "bam-train", "kind": "train", "chunk": "down", "at": [20, 6], "name": "Bamboo station"},
+        {"id": "bam-tewi", "kind": "shark", "chunk": "down", "at": [7, 6], "name": "Tewi's Loans, main burrow"},
+        {"id": "bam-jobs", "kind": "jobs", "chunk": "down", "at": [32, 6], "name": "Bamboo job board"},
+        {"id": "bam-deal-1", "kind": "dealer", "chunk": "down", "at": [5, 2], "name": "Grove dealer"},
+        {"id": "bam-deal-2", "kind": "dealer", "chunk": "down", "at": [31, 13], "name": "Kiln dealer"},
+        {"id": "bam-drop-1", "kind": "drop", "chunk": "down", "at": [30, 3], "name": "Hollow bamboo drophouse"},
+        {"id": "bam-drop-2", "kind": "drop", "chunk": "down", "at": [12, 15], "name": "Old well drophouse"}
+      ],
+      "downtown": {
+        "x0": 0,
+        "name": "Bamboo Bottoms",
+        "street": "Lost Path",
+        "places": {
+          "A": {"id": "eientei", "build": "manor", "icon": "🌙", "name": "Eientei", "hint": "A quiet mansion with a clinic", "say": "Eirin looks up. \"Sit. Hide. Take two of these.\""},
+          "B": {"id": "dango", "build": "hut", "icon": "🍡", "name": "Dango stand", "hint": "Dumplings under the bamboo", "say": "Ringo waves me in behind the steamer. Shh!"},
+          "C": {"id": "rabbits", "build": "hut", "icon": "🐇", "name": "Rabbit burrow", "hint": "Tewi's rabbits live here", "say": "A hundred rabbits make room for me."},
+          "D": {"id": "kiln", "build": "hut", "icon": "🔥", "name": "Mokou's kiln", "hint": "Charcoal and good advice", "say": "Mokou nods at the back room. \"Nobody saw you.\""}
+        },
+        "rows": [
+          "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "TTTTT~TTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "TTT_______TAAAAAATTTTTTTTTTTTT~TTTT",
+          "TTTTTTTTT|TAAAAAATTTTTTT________TTT",
+          "TTTTTTTTT|TAAAAAATTTTTTT|TBBBBBTTTT",
+          "TTTTTTT~T|TAAAAAATTT~TTT|TBBBBBT~TT",
+          "...................................",
+          "===================================",
+          "===================================",
+          "...................................",
+          "TTTTTT|TTCCCCCTTT|TTDDDDDDTT|TTTTTT",
+          "TTTTTT|TTCCCCCTTT|TTDDDDDDTT|TTTTTT",
+          "TTTTTT|TTCCCCCTTT|TTDDDDDDTT|TT~TTT",
+          "TTTTTT___________|TTDDDDDDTT|____TT",
+          "TTTTTT|TTTTT~TTTTTTTDDDDDDTT|TTTTTT",
+          "TTTTTT.......................TTTTTT",
+          "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+        ]
+      }
+    },
+    {
+      "id": "scarlet",
+      "name": "Scarlet Heights",
+      "small": true,
+      "look": {"ground": {"=": "#240d18", ".": "#3f1a28", "|": "#351522", "_": "#351522", ":": "#4a1f30", "~": "#2a0f16", "T": "#1c080e", "w": "#2a0a14"}, "neon": ["#ff4d6d", "#ffc2d1", "#ff8ecb", "#ffdc83", "#ff6b6b", "#e8a0ff"], "kerb": ["#ff4d6d", "#ffc2d1"], "sky": "#12040a", "tree": "maple", "wall": "#4a1220", "roof": "#260810"},
+      "cheap": ["ash"],
+      "dear": ["tea", "brew"],
+      "officers": ["Officer Sakuya", "Officer Koakuma"],
+      "spots": [
+        {"id": "sca-train", "kind": "train", "chunk": "down", "at": [8, 6], "name": "Scarlet station"},
+        {"id": "sca-jobs", "kind": "jobs", "chunk": "down", "at": [26, 6], "name": "Manor job board"},
+        {"id": "sca-deal-1", "kind": "dealer", "chunk": "down", "at": [1, 6], "name": "Clock tower dealer"},
+        {"id": "sca-deal-2", "kind": "dealer", "chunk": "down", "at": [23, 13], "name": "Rose garden dealer"},
+        {"id": "sca-drop-1", "kind": "drop", "chunk": "down", "at": [2, 15], "name": "Wine cellar drophouse"},
+        {"id": "sca-drop-2", "kind": "drop", "chunk": "down", "at": [32, 15], "name": "Gatehouse drophouse"}
+      ],
+      "downtown": {
+        "x0": 0,
+        "name": "Scarlet Heights",
+        "street": "Scarlet Avenue",
+        "places": {
+          "A": {"id": "manor", "build": "manor", "icon": "🦇", "name": "Devil Manor", "hint": "The lady of the house sleeps by day", "say": "Sakuya stops time for a second. Now I stand behind a curtain."},
+          "B": {"id": "clock", "build": "tower", "icon": "🕰", "name": "Clock tower", "hint": "It is always a little late", "say": "Inside, between the cogs. Tick. Tock."},
+          "C": {"id": "library", "build": "tower", "icon": "📚", "name": "Voile library", "hint": "No food, no drinks, no Marisa", "say": "Patchouli doesn't even look up. Perfect."},
+          "D": {"id": "rosehouse", "build": "hut", "icon": "🌹", "name": "Rose house", "hint": "Glass, thorns and warm air", "say": "Between the roses nobody finds me. Ouch."}
+        },
+        "rows": [
+          "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "~~~~~~~~~~AAAAAAAAAAAAAAA~~~~~~~~~~",
+          "~~BBBBB~~~AAAAAAAAAAAAAAA~~~CCCCC~~",
+          "~~BBBBB~~~AAAAAAAAAAAAAAA~~~CCCCC~~",
+          "~~BBBBB~~~AAAAAAAAAAAAAAA~~~CCCCC~~",
+          "~~BBBBB~~~AAAAAAAAAAAAAAA~~~CCCCC~~",
+          "...................................",
+          "===================================",
+          "===================================",
+          "...................................",
+          "~~~~|~~~~:::::::::::::::::~~~~|~~~~",
+          "~~~~|~~~~:::::DDDDDDD:::::~~~~|~~~~",
+          "~~~~|~~~~:::::DDDDDDD::~::~~~~|~~~~",
+          "~~~~|~~~~:::::DDDDDDD:::::~~~~|~~~~",
+          "~~~~|~~~~:::::::::::::::::~~~~|~~~~",
+          "....|.........................|....",
+          "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+        ]
+      }
+    },
+    {
+      "id": "docks",
+      "name": "Kappa Docks",
+      "small": true,
+      "look": {"ground": {"=": "#101f33", ".": "#1f3550", "|": "#1a2d45", "_": "#3a3340", ":": "#26405e", "~": "#122638", "T": "#0b1a2a", "w": "#0b3a5c"}, "neon": ["#4dc3ff", "#70ebea", "#a0e8ff", "#ffdc83", "#8be9d8", "#c9d8ff"], "kerb": ["#4dc3ff", "#70ebea"], "sky": "#040c16", "tree": "crate", "wall": "#1f3a52", "roof": "#122436"},
+      "cheap": ["juice", "fizz"],
+      "dear": ["shroom"],
+      "officers": ["Officer Komakusa", "Officer Minamitsu"],
+      "spots": [
+        {"id": "doc-train", "kind": "train", "chunk": "down", "at": [10, 6], "name": "Docks station"},
+        {"id": "doc-jobs", "kind": "jobs", "chunk": "down", "at": [20, 6], "name": "Harbour job board"},
+        {"id": "doc-deal-1", "kind": "dealer", "chunk": "down", "at": [27, 6], "name": "Fish hall dealer"},
+        {"id": "doc-deal-2", "kind": "dealer", "chunk": "down", "at": [18, 13], "name": "Pier dealer"},
+        {"id": "doc-drop-1", "kind": "drop", "chunk": "down", "at": [3, 13], "name": "Container drophouse"},
+        {"id": "doc-drop-2", "kind": "drop", "chunk": "down", "at": [30, 13], "name": "Houseboat drophouse"}
+      ],
+      "downtown": {
+        "x0": 0,
+        "name": "Kappa Docks",
+        "street": "Harbour Road",
+        "places": {
+          "A": {"id": "gadget", "build": "shed", "icon": "🔧", "name": "NitoriGadget", "hint": "Machines, some of them safe", "say": "Nitori drops an invisible cloak over me. It hums."},
+          "B": {"id": "fishhall", "build": "shed", "icon": "🐟", "name": "Fish hall", "hint": "Fresh cucumbers. And fish", "say": "I stand very still between the fish."},
+          "C": {"id": "lighthouse", "build": "tower", "icon": "🗼", "name": "Lighthouse", "hint": "You can see all six cities, on a good day", "say": "Up the stairs, round and round. The light swings past."},
+          "D": {"id": "boathouse", "build": "shed", "icon": "⛵", "name": "Boathouse", "hint": "Smells of tar", "say": "Under an upturned boat. Drip. Drip."}
+        },
+        "rows": [
+          "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "~~~~~~~~~~~~~~~~~~~~~~CCCC~~~~~~~~~",
+          "~~AAAAAAA~~~BBBBBB~~~~CCCC~~~~~~~~~",
+          "~~AAAAAAA~~~BBBBBB~~~~CCCC~~DDDDD~~",
+          "~~AAAAAAA~~~BBBBBB~~~~CCCC~~DDDDD~~",
+          "~~AAAAAAA~~~BBBBBB~~~~CCCC~~DDDDD~~",
+          "...................................",
+          "===================================",
+          "===================================",
+          "...................................",
+          "wwwww__wwwwwwwww__wwwwwwwww__wwwwww",
+          "wwwww__wwwwwwwww__wwwwwwwww__wwwwww",
+          "www~w__wwwwwwwww__~wwwwwwww__w~wwww",
+          "www______wwwww______wwwww______wwww",
+          "www______wwwww______wwwww______wwww",
+          "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+          "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
+        ]
+      }
+    },
+    {
+      "id": "forest",
+      "name": "Magic Forest",
+      "small": true,
+      "look": {"ground": {"=": "#1b1430", ".": "#2e2350", "|": "#271d42", "_": "#271d42", ":": "#2b2f4a", "~": "#17203a", "T": "#0d1220", "w": "#1b2a50"}, "neon": ["#c9a8ff", "#8be9a8", "#ff9ae0", "#70ebea", "#ffdc83", "#a8b8ff"], "kerb": ["#c9a8ff", "#8be9a8"], "sky": "#080614", "tree": "shroom", "wall": "#33244f", "roof": "#5a2f6e"},
+      "cheap": ["shroom"],
+      "dear": ["juice", "ash"],
+      "officers": ["Officer Narumi", "Officer Eternity"],
+      "spots": [
+        {"id": "for-train", "kind": "train", "chunk": "down", "at": [17, 6], "name": "Forest halt"},
+        {"id": "for-jobs", "kind": "jobs", "chunk": "down", "at": [9, 6], "name": "Forest job board"},
+        {"id": "for-deal-1", "kind": "dealer", "chunk": "down", "at": [4, 3], "name": "Moss dealer"},
+        {"id": "for-deal-2", "kind": "dealer", "chunk": "down", "at": [27, 13], "name": "Toadstool dealer"},
+        {"id": "for-drop-1", "kind": "drop", "chunk": "down", "at": [31, 3], "name": "Tree hole drophouse"},
+        {"id": "for-drop-2", "kind": "drop", "chunk": "down", "at": [5, 12], "name": "Witch's cellar drophouse"}
+      ],
+      "downtown": {
+        "x0": 0,
+        "name": "Magic Forest",
+        "street": "Mushroom Way",
+        "places": {
+          "A": {"id": "marisa", "build": "hut", "icon": "⭐", "name": "Kirisame Magic Shop", "hint": "Borrowed goods, never returned", "say": "\"Under the pile, ze!\" says Marisa. Which pile? All of them."},
+          "B": {"id": "alice", "build": "hut", "icon": "🎎", "name": "Dollmaker's house", "hint": "A hundred little eyes", "say": "I sit on the shelf and blink like a doll."},
+          "C": {"id": "kourin", "build": "shed", "icon": "🏮", "name": "Kourindou", "hint": "Curiosities from outside", "say": "Rinnosuke turns the sign to CLOSED."},
+          "D": {"id": "mushroom", "build": "hut", "icon": "🍄", "name": "Hollow mushroom", "hint": "Big enough for two", "say": "It is soft in here, and it glows."}
+        },
+        "rows": [
+          "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "TTT:~::::TTAAAAATTTBBBBBT::::::~TTT",
+          "TTT::::::TTAAAAATTTBBBBBT:::::::TTT",
+          "TTT::::::TTAAAAATTTBBBBBT:::::::TTT",
+          "TTTTT|TTT~TAAAAAT~TBBBBBTTTT|TTTTTT",
+          "...................................",
+          "===================================",
+          "===================================",
+          "...................................",
+          "TTTTTTT|TTTTTCCT|TDDDTTTT|TTTTTTTTT",
+          "TTTT:~:::::TTCCT|TDDDTTTT|TTTTTTTTT",
+          "TTTT:::::::TTCCT|TDDDT:::::~::TTTTT",
+          "TTTT:::::::|________|_::::::::TTTTT",
+          "TTTT:::::::|TTTTTTTT|T::::::::TTTTT",
+          "TTTTTTTTTTT|........|TTTTTTTTTTTTTT",
+          "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+        ]
+      }
+    },
+    {
+      "id": "hell",
+      "name": "Old Hell Alley",
+      "small": true,
+      "look": {"ground": {"=": "#241410", ".": "#40241a", "|": "#361e16", "_": "#361e16", ":": "#4a2a1c", "~": "#2a1610", "T": "#1a0d08", "w": "#a83a10"}, "neon": ["#ff9a4d", "#ff4d4d", "#ffdc83", "#ff8ecb", "#ffb86a", "#c9a8ff"], "kerb": ["#ff9a4d", "#ff4d4d"], "sky": "#140704", "tree": "lantern", "wall": "#4a2214", "roof": "#241008"},
+      "cheap": ["brew", "ash"],
+      "dear": ["kush", "fizz"],
+      "officers": ["Judge Eiki", "Officer Yamame"],
+      "spots": [
+        {"id": "hel-train", "kind": "train", "chunk": "down", "at": [9, 6], "name": "Old Hell station"},
+        {"id": "hel-tewi", "kind": "shark", "chunk": "down", "at": [26, 6], "name": "Tewi's Loans, hot branch"},
+        {"id": "hel-jobs", "kind": "jobs", "chunk": "down", "at": [18, 6], "name": "Oni job board"},
+        {"id": "hel-deal-1", "kind": "dealer", "chunk": "down", "at": [7, 3], "name": "Bridge dealer"},
+        {"id": "hel-deal-2", "kind": "dealer", "chunk": "down", "at": [15, 14], "name": "Smokehouse dealer"},
+        {"id": "hel-drop-1", "kind": "drop", "chunk": "down", "at": [27, 3], "name": "Sulphur drophouse"},
+        {"id": "hel-drop-2", "kind": "drop", "chunk": "down", "at": [28, 14], "name": "Cinder drophouse"}
+      ],
+      "downtown": {
+        "x0": 0,
+        "name": "Old Hell Alley",
+        "street": "Brimstone Row",
+        "places": {
+          "A": {"id": "onibar", "build": "hut", "icon": "👹", "name": "Oni bar", "hint": "The oldest bar down here", "say": "Yuugi puts me under the table. It is crowded there."},
+          "B": {"id": "palace", "build": "manor", "icon": "💜", "name": "Palace of Earth Spirits", "hint": "She knows what I am thinking", "say": "Satori sighs. \"Yes, you may hide here.\""},
+          "C": {"id": "bathhouse", "build": "shed", "icon": "♨", "name": "Hot spring", "hint": "Nobody arrests anybody in a towel", "say": "Splash! Only my ears stick out."},
+          "D": {"id": "reactor", "build": "tower", "icon": "☢", "name": "Reactor", "hint": "Utsuho says it is fine", "say": "It is warm in here. A little too warm."}
+        },
+        "rows": [
+          "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+          "www|wwwwwwwwwwwwwwwBBBBBwwwwwww|www",
+          "www|www~wwwAAAAAAwwBBBBBwww~www|www",
+          "www______wwAAAAAAwwBBBBBww______www",
+          "www|wwwwwwwAAAAAAwwBBBBBwwwwwww|www",
+          "www|wwwww~wAAAAAAw~BBBBBww~wwww|www",
+          "...................................",
+          "===================================",
+          "===================================",
+          "...................................",
+          "wwww|wwCCCCCCwwww|wwwDDDDDDwww|wwww",
+          "wwww|wwCCCCCCwwww|wwwDDDDDDwww|wwww",
+          "wwww|wwCCCCCCwwww|wwwDDDDDDwww|wwww",
+          "wwww|wwCCCCCCww~w|wwwDDDDDDw~w|wwww",
+          "wwww_____________|_____________wwww",
+          "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+          "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+        ]
+      }
+    }
+  ]
+}

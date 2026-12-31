@@ -95,7 +95,7 @@ function initLumiGames({ scheduler = true } = {}) {
   tuning.reload();                                                                  // read the settings
   if (!router) router = buildRouter();                                              // routes + pages (once per process)
   if (scheduler) treasury.start();                                                  // the 15-minute sweep
-  if (scheduler) require('./city/police').POLICE.start();                           // Lumi City's officers
+  if (scheduler) require('./city/police').start();                           // the six cities' officers
   initialized = true;                                                               // open for requests
   logger.info(`Lumi-Town ready at ${BASE}/ (${router.list().length} routes, ${pages.listPages().length} pages).`); // breadcrumb
 }
@@ -104,7 +104,7 @@ function initLumiGames({ scheduler = true } = {}) {
 function stopLumiGames() {
   initialized = false;                                                              // refuse new requests
   treasury.stop();                                                                  // no more sweeps
-  require('./city/police').POLICE.stop();                                           // the officers go home
+  require('./city/police').stop();                                           // the officers go home
   events.stopAll();                                                                 // end SSE streams
   require('./routes/mud').stop();                                                   // the BBS dungeon's clock
 }

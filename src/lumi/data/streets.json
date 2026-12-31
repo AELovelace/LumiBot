@@ -10,8 +10,10 @@
   "store": { "flat": 60, "house": 250, "drop": 150 },
   "drop": { "price": 400, "dearer": 1.6 },
   "market": { "spread": 0.03, "half_life": 480, "news": 300, "move": 240, "change": 600 },
+  "city": { "cheap": 0.65, "dear": 1.5 },
+  "fare": 10,
   "job": { "base": 10, "tiles": 2, "minutes": 10, "day": 1000 },
-  "police": { "officers": ["Officer Komachi", "Officer Meiling"], "step": 170, "sees": 6, "loses": 11, "tires": 25, "calm": 30, "answer": 30, "bribe": 0.15, "bribe_least": 5, "run": 0.55, "run_costs": 0.5, "gone_costs": 0.34 },
+  "police": { "step": 170, "sees": 6, "loses": 11, "tires": 25, "calm": 30, "answer": 30, "bribe": 0.15, "bribe_least": 5, "run": 0.55, "run_costs": 0.5, "gone_costs": 0.34 },
   "goods": [
     ["dust", "Moon Dust", 150, 290, 0.012],
     ["ash", "Phoenix Ash", 60, 140, 0.010],

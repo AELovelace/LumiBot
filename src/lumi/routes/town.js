@@ -29,7 +29,8 @@ const lumihouse = require('../pet/lumihouse');
 const lumitown = require('../town/lumitown');
 const lumicity = require('../city/lumicity');
 const streets = require('../city/streets');
-const { POLICE } = require('../city/police');
+const cities = require('../city/cities');
+const { STATIONS } = require('../city/police');
 const { form } = require('../town/forms');
 
 const { HOUSES } = lumihouse;                                                       // who's in which home
@@ -70,7 +71,7 @@ function relay(kind, data, me, walkPlace) {
     return said.uid !== me && said.place === whereNow(me) ? ['said', said] : null;  // not her own; same place
   }
   if (kind === 'walk') return data.uid !== me && lumitown.near(walkPlace, data.place) ? ['walk', data] : null; // a step she can see
-  if (kind === 'police') return walkPlace && walkPlace.startsWith('city:') ? ['police', { officers: data.officers }] : null; // every officer's step, for whoever is outside
+  if (kind === 'police') return lumitown.cityOf(walkPlace) === data.city ? ['police', { officers: data.officers }] : null; // every officer's step, for whoever is outside
   if (kind === 'street') return data.uid === me ? ['street', { what: data.what }] : null; // she is chased, caught or got away
   if (kind === 'city') return ['city', {}];                                         // a plot changed: fetch the city again
   if (kind === 'emote') {                                                           // someone where she is waved ...
@@ -93,6 +94,7 @@ const TOWN_FORM = {
   at: { type: 'str', pattern: /^[a-z][a-z0-9-]{0,23}$/u },                          // a place or door id
   street: { type: 'str', choices: ['high', 'market'], nullable: true, default: null }, // old pages: ignored
   inside: { type: 'bool', default: false },                                         // inside that place?
+  city: { type: 'str', choices: cities.IDS, default: cities.HOME },                 // which of the six cities
   district: { type: 'str', pattern: /^(down|[lr]\d{1,3})$/u, nullable: true, default: null }, // null: Downtown
   x: { type: 'num', min: -20000, max: 20000, nullable: true, default: null },       // where she stands
   y: { type: 'num', min: -200, max: 2000, nullable: true, default: null },          // (city-map.js units)
@@ -118,20 +120,21 @@ function register(router) {
     const me = ctx.user.id;                                                         // Discord id
     const seen = save.townSeen(me);                                                 // "Show me in town"
     const x = tenth(body.x), y = tenth(body.y);                                     // rounded
-    streets.here(me, { at: body.at, inside: body.inside, x, y });                   // Sad Girl Streets: also when she hides, or nobody could catch her
+    const district = body.city === cities.HOME ? body.district : `${body.city}/down`; // the small cities are one piece each
+    streets.here(me, { city: body.city, at: body.at, inside: body.inside, x, y });                   // Sad Girl Streets: also when she hides, or nobody could catch her
     let change;                                                                     // moved / walk / null
-    if (seen) change = TOWN.visit(me, body.at, body.district, body.inside, x, y, body.face); // recorded
+    if (seen) change = TOWN.visit(me, body.at, district, body.inside, x, y, body.face); // recorded
     else change = TOWN.leave(me) ? 'moved' : null;                                  // hidden: forgotten at once
-    const where = lumitown.place(body.at, body.district, body.inside);              // (a hidden Lumi still hears)
+    const where = lumitown.place(body.at, district, body.inside);              // (a hidden Lumi still hears)
     if (change === 'moved') publish('moved');                                       // everyone looks again
-    else if (change === 'walk') publish('walk', { place: where, district: body.district, uid: me, x, y, face: body.face }); // a step
+    else if (change === 'walk') publish('walk', { place: where, district, uid: me, x, y, face: body.face }); // a step
     const here = [];                                                                // who she can see
     for (const p of TOWN.here(me, where)) {
       const person = lumipet._person(p.id);                                         // still known?
       if (!person) continue;                                                        // a stranger isn't drawn
       here.push({ ...p, name: person.username, look: lumitown.lookOf(p.id) });      // with name + look
     }
-    return { seen, here, place: where, lines: TOWN.recent(where), phrases: lumitown.phrases(), emotes: lumitown.emotes(), you: me, police: body.inside ? [] : POLICE.list() }; // erinne's answer
+    return { seen, here, place: where, lines: TOWN.recent(where), phrases: lumitown.phrases(), emotes: lumitown.emotes(), you: me, police: body.inside ? [] : STATIONS[body.city].list() }; // erinne's answer
   });
 
   router.post('/api/lumi-pet/town/say', (ctx) => {                                  // erinne pet_town_say

@@ -1,12 +1,12 @@
 'use strict';
 
 /**
- * The police of Lumi City (Sad Girl Streets, SLB-17). They stroll along the streets, tile by tile like everybody, and only
+ * The police of the six cities (Sad Girl Streets, SLB-17): two officers in each. They stroll along the streets, tile by tile like everybody, and only
  * chase a Lumi who carries goods (streets.wanted). A chasing officer is slower than she is, so a clear road or any
  * door shakes them off. Whoever is reached has to answer: bribe, drop it all, or run (streets.js, face).
  *
  * All in memory, and the clock only does something while somebody is outside. Pages hear every step on the town's event
- * channel as 'police': [{id, name, x, y, chasing: uid | null}].
+ * channel as 'police': {city, officers: [{id, name, x, y, chasing: uid | null}]}.
  */
 
 const { tx } = require('../db');
@@ -14,15 +14,16 @@ const { logger } = require('../../logger');
 const events = require('../events');
 const { CHANNEL } = require('../town/lumitown');
 const streets = require('./streets');
+const cities = require('./cities');
 const C = require('../../../public/lumi/lumi-pet/city-map.js');
 
 const P = streets.RULES.police;
 const far = (a, b) => Math.max(Math.abs(a.c - b.c), Math.abs(a.r - b.r));           // tiles between two, diagonals count one
 
 class Police {
-  constructor({ rand = Math.random } = {}) {
-    this.rand = rand; this.turn = 0; this.timer = null; this.said = '';             // said: what the pages heard last
-    this.officers = P.officers.map((name, id) => ({ id, name, c: null, r: null, way: [], chasing: null, since: 0 }));
+  constructor(city, { rand = Math.random } = {}) {
+    this.city = city; this.rand = rand; this.turn = 0; this.said = '';             // said: what the pages heard last
+    this.officers = cities.LAYOUTS[city].officers.map((name, id) => ({ id, name, c: null, r: null, way: [], chasing: null, since: 0 }));
   }
 
   /** A walkable tile somewhere on the streets. */
@@ -41,7 +42,7 @@ class Police {
 
   /** One turn: every officer thinks and maybe takes a step. Returns what happened, for the tests. */
   tick() {
-    const people = streets.outside(), map = streets.map(), happened = [];
+    const people = streets.outside(this.city), map = cities.map(this.city), happened = [];
     if (!people.length && !this.officers.some((o) => o.chasing)) return happened;   // an empty city sleeps
     this.turn += 1;
     for (const o of this.officers) {
@@ -66,26 +67,32 @@ class Police {
       if (next) Object.assign(o, C.tileOf(map, next.x, next.y));
     }
     const list = this.list(), sig = JSON.stringify(list);
-    if (sig !== this.said) { this.said = sig; events.publish(CHANNEL, 'police', { kind: 'police', officers: list }); }
+    if (sig !== this.said) { this.said = sig; events.publish(CHANNEL, 'police', { kind: 'police', city: this.city, officers: list }); }
     for (const [what, uid] of happened) events.publish(CHANNEL, 'street', { kind: 'street', uid, what }); // only she hears this one
     return happened;
   }
 
   /** Where they are, for a page. */
   list() {
-    const map = streets.map();
+    const map = cities.map(this.city);
     return this.officers.filter((o) => o.c !== null).map((o) => ({ id: o.id, name: o.name, ...C.middle(map, o.c, o.r), chasing: o.chasing }));
   }
-
-  start() {
-    if (this.timer) return;
-    this.timer = setInterval(() => {
-      try { this.tick(); } catch (error) { logger.error(`Lumi City police: ${error.stack || error.message}`); } // a bug here must never stop the bot
-    }, P.step);
-    this.timer.unref();                                                             // never keeps the process alive
-  }
-
-  stop() { clearInterval(this.timer); this.timer = null; }
 }
 
-module.exports = { Police, POLICE: new Police() };
+const STATIONS = Object.fromEntries(cities.IDS.map((id) => [id, new Police(id)]));  // city id -> its officers
+let timer = null;
+
+/** Every city's officers think at the same beat; a city without anybody outside costs next to nothing. */
+function start() {
+  if (timer) return;
+  timer = setInterval(() => {
+    for (const id of cities.IDS) {
+      try { STATIONS[id].tick(); } catch (error) { logger.error(`Police of ${id}: ${error.stack || error.message}`); } // a bug here must never stop the bot
+    }
+  }, P.step);
+  timer.unref();                                                                    // never keeps the process alive
+}
+
+function stop() { clearInterval(timer); timer = null; }
+
+module.exports = { Police, STATIONS, start, stop };

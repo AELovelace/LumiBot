@@ -15,8 +15,8 @@
  * Momiji Casino is run by the mob and finances the street trade (Doll): when Lumi-Town Bank runs low, the casino pays for a sale.
  *   ledger: lumi_streets_bailout (casino -> bank), lumi_streets_goods | sale | debt | coat | drop | bribe, lumi_jobs_delivery
  *
- * Numbers: src/lumi/data/streets.json. Where things stand: "spots" in src/lumi/data/city.json (placed by city-map.js, the same
- * file the page uses). Every function that writes runs inside db.tx(). Where she stands comes from the page, like all of
+ * Numbers: src/lumi/data/streets.json. Where things stand: "spots" in src/lumi/data/city.json and cities.json (placed by city-map.js, the
+ * same file the page uses). There are six cities; which one she is in is part of her state, and only a train changes it. Every function that writes runs inside db.tx(). Where she stands comes from the page, like all of
  * Lumi Town, so a cheater can save a walk; prices, amounts, limits and coins are always worked out here.
  */
 
@@ -27,11 +27,12 @@ const sgc = require('../sgc');
 const { HOUSES } = require('../pet/lumihouse');
 const { conflict, badRequest } = require('../errors');
 const lumicity = require('./lumicity');
+const cities = require('./cities');
 const C = require('../../../public/lumi/lumi-pet/city-map.js');                     // the map: pure, shared with the page
 const RULES = require('../data/streets.json');
 
 const GAME = 'streets';                                                             // tuning/ledger id
-const CITY_ID = 'lumi';                                                             // the first of the six cities: part of every market's and drophouse's key
+const DEALER = Object.assign(Object.create(null), Object.fromEntries(cities.DEALERS.map((d) => [d.id, d]))); // dealer id -> {id, name, city}
 const GOODS = RULES.goods.map(([id, name, low, high, push]) => ({ id, name, low, high, push })); // by name, not by position
 const GOOD = Object.assign(Object.create(null), Object.fromEntries(GOODS.map((g) => [g.id, g]))); // id -> good, and nothing else (no "__proto__")
 const SEEN_MS = 20_000;                                                             // her page has to have spoken up this recently
@@ -46,14 +47,14 @@ function createTables(db) {
     CREATE TABLE IF NOT EXISTS lumi_streets (
       user_id TEXT PRIMARY KEY,                        -- Discord id
       debt    INTEGER NOT NULL CHECK (debt >= 0),      -- what she still owes Tewi, SGC
-      state   TEXT NOT NULL,                           -- JSON: coat, bag, stash, drops, cop, job, calm, trades
+      state   TEXT NOT NULL,                           -- JSON: city, coat, bag, stash, drops, cop, job, calm, trades
       day     TEXT NOT NULL DEFAULT '',                -- the LA day "profit" belongs to
       profit  INTEGER NOT NULL DEFAULT 0,              -- street profit that day, for the daily limits
       made_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS lumi_streets_day ON lumi_streets (day);
     CREATE TABLE IF NOT EXISTS lumi_streets_market (
-      key  TEXT PRIMARY KEY,                           -- 'seed', or '<city>.<dealer>.<good>'
+      key  TEXT PRIMARY KEY,                           -- 'seed', or '<dealer>.<good>'
       push REAL NOT NULL,                              -- how far trades have moved the price (the seed: its number)
       at   INTEGER NOT NULL                            -- when, ms: a push fades
     );`);
@@ -67,7 +68,7 @@ function load(uid) {
   let row = db.prepare('SELECT * FROM lumi_streets WHERE user_id = ?').get(uid);
   if (!row) {
     const safe = Object.fromEntries(Object.entries(RULES.start_stash).map(([g, n]) => [g, { n, cost: 0 }])); // it cost her nothing
-    const state = { coat: RULES.coat.start, bag: {}, stash: { flat: safe }, drops: [], cop: null, job: null, calm: 0, trades: 0 };
+    const state = { city: cities.HOME, coat: RULES.coat.start, bag: {}, stash: { flat: safe }, drops: [], cop: null, job: null, calm: 0, trades: 0 };
     db.prepare('INSERT INTO lumi_streets (user_id, debt, state, made_at) VALUES (?, ?, ?, ?)').run(uid, RULES.debt, JSON.stringify(state), nowMs());
     row = db.prepare('SELECT * FROM lumi_streets WHERE user_id = ?').get(uid);
   }
@@ -110,19 +111,10 @@ function lose(pile, share) {
 // ---------------------------------------------------------------------------------------------- where she stands
 
 const seen = new Map();                                                             // uid -> {at, inside, x, y, when}: from the page's "here I am", also with "Show me in town" off
-let built = null, builtFor = '';                                                    // the map, until a town grows
-
-/** The city's map as it is now. */
-function map() {
-  const towns = lumicity._blocks(), key = JSON.stringify(towns);
-  if (key !== builtFor) { built = C.build(lumicity.CITY, towns); builtFor = key; }
-  return built;
-}
-
 /** Her page says where she is (routes/town.js). */
-function here(uid, { at, inside, x, y }) {
+function here(uid, { city = cities.HOME, at, inside, x, y }) {
   if (seen.size > 2000) for (const [k, p] of seen) if (nowMs() - p.when > SEEN_MS) seen.delete(k); // guard: forget who left
-  seen.set(uid, { at, inside: Boolean(inside), x, y, when: nowMs() });
+  seen.set(uid, { city, at, inside: Boolean(inside), x, y, when: nowMs() });
 }
 
 /** Where she is, or null when her page has gone quiet. */
@@ -131,10 +123,10 @@ function whereIs(uid) {
   return p && nowMs() - p.when <= SEEN_MS ? p : null;
 }
 
-/** Everyone outside in the city now: [{uid, c, r}] (police.js). */
-function outside() {
-  const m = map(), out = [];
-  for (const [uid, p] of seen) if (!p.inside && p.x !== null && p.y !== null && whereIs(uid)) out.push({ uid, ...C.tileOf(m, p.x, p.y) });
+/** Everyone outside in a city now: [{uid, c, r}] (police.js). */
+function outside(city) {
+  const m = cities.map(city), out = [];
+  for (const [uid, p] of seen) if (p.city === city && !p.inside && p.x !== null && p.y !== null && whereIs(uid)) out.push({ uid, ...C.tileOf(m, p.x, p.y) });
   return out;
 }
 
@@ -146,16 +138,16 @@ function bedroom(uid) {
   return p.host === uid && p.room === 'bedroom' ? p.home : null;                    // her own, not a friend's
 }
 
-/** What she stands at: {kind: dealer | shark | jobs | drop | store | lot | null, ...}. A bedroom's safe is a "store". */
-function spotOf(uid) {
-  const safe = bedroom(uid);
+/** What she stands at in her city: {kind: dealer | shark | jobs | train | drop | store | door | null, ...}. A bedroom's safe is a "store". */
+function spotOf(uid, city) {
+  const safe = city === cities.HOME ? bedroom(uid) : null;                          // her bed is in Lumi City: from elsewhere, take the train first
   if (safe) return { kind: 'store', store: safe, name: safe === 'flat' ? 'The safe in my apartment' : 'The safe in my house' };
   const p = whereIs(uid);
-  if (!p || p.inside) return { kind: null };                                        // nothing to trade inside the shops
-  const t = p.x === null || p.y === null ? null : C.reach(map(), p);                // the doorstep she stands on
+  if (!p || p.inside || p.city !== city) return { kind: null };                     // nothing to trade inside the shops, nor in a city she isn't in
+  const t = p.x === null || p.y === null ? null : C.reach(cities.map(city), p);                // the doorstep she stands on
   if (!t) return { kind: null };
-  if (t.kind === 'spot') return { kind: t.spot.kind, id: t.id, name: t.spot.name, ...(t.spot.kind === 'drop' ? { store: `${CITY_ID}.${t.id}` } : {}) };
-  if (t.kind === 'lot') return { kind: 'lot', lot: t.id };                          // a parcel goes to its door
+  if (t.kind === 'spot') return { kind: t.spot.kind, id: t.id, name: t.spot.name, ...(t.spot.kind === 'drop' ? { store: t.id } : {}) };
+  if (t.kind === 'lot' || t.kind === 'place') return { kind: 'door', door: t.id }; // a parcel goes to a door
   return { kind: null };
 }
 
@@ -177,16 +169,14 @@ function luck(...parts) {
   return hash.readUInt32BE(0) / 2 ** 32;
 }
 
-const dealers = () => lumicity.CITY.spots.filter((s) => s.kind === 'dealer');       // everywhere goods are traded
-
 /** The news of the hour, or null: {dealer, good, times, words}. */
 function news(now = nowMs()) {
   const slot = Math.floor(now / 1000 / RULES.market.news);
   if (luck('news', slot) > 0.5) return null;                                        // a quiet time
-  const all = dealers(), dealer = all[Math.floor(luck('where', slot) * all.length)], good = GOODS[Math.floor(luck('what', slot) * GOODS.length)];
+  const all = cities.DEALERS, dealer = all[Math.floor(luck('where', slot) * all.length)], good = GOODS[Math.floor(luck('what', slot) * GOODS.length)];
   const up = luck('way', slot) < 0.55, list = up ? UP : DOWN;
   return { dealer: dealer.id, good: good.id, times: up ? 1.8 + 1.4 * luck('times', slot) : 0.3 + 0.25 * luck('times', slot),
-    words: list[Math.floor(luck('words', slot) * list.length)].replace('%d', dealer.name).replace('%g', good.name) };
+    words: list[Math.floor(luck('words', slot) * list.length)].replace('%d', `${dealer.name}, ${cities.name(dealer.city)}`).replace('%g', good.name) };
 }
 
 /** Is it traded there now? Not everything is everywhere, and that changes. */
@@ -197,15 +187,21 @@ function traded(dealer, good, now) {
 
 /** How far trades have moved a price, faded to now. */
 function push(dealer, good, now) {
-  const row = getDb().prepare('SELECT push, at FROM lumi_streets_market WHERE key = ?').get(`${CITY_ID}.${dealer}.${good}`);
+  const row = getDb().prepare('SELECT push, at FROM lumi_streets_market WHERE key = ?').get(`${dealer}.${good}`);
   return row ? row.push * 0.5 ** (Math.max(0, now - row.at) / 1000 / RULES.market.half_life) : 0;
+}
+
+/** Some goods are cheap in one city and dear in another: that is what the trains are for. */
+function local(dealer, good) {
+  const c = cities.LAYOUTS[DEALER[dealer].city];
+  return c.cheap.includes(good) ? RULES.city.cheap : c.dear.includes(good) ? RULES.city.dear : 1;
 }
 
 /** One unit, in the middle between buying and selling. */
 function price(dealer, good, now) {
   const G = GOOD[good], t = now / 1000 / RULES.market.move, a = Math.floor(t), f = t - a, n = news(now);
   const u = luck('price', dealer, good, a) * (1 - f) + luck('price', dealer, good, a + 1) * f; // slides from one height to the next
-  return G.low * (G.high / G.low) ** u * (n && n.dealer === dealer && n.good === good ? n.times : 1) * Math.exp(push(dealer, good, now));
+  return G.low * (G.high / G.low) ** u * local(dealer, good) * (n && n.dealer === dealer && n.good === good ? n.times : 1) * Math.exp(push(dealer, good, now));
 }
 
 /** What n units cost in one go: each a little dearer than the one before. */
@@ -224,7 +220,7 @@ function gain(dealer, good, n, now) {
 function nudge(dealer, good, by, now) {
   const next = Math.max(-3, Math.min(3, push(dealer, good, now) + by));
   getDb().prepare('INSERT INTO lumi_streets_market (key, push, at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET push = excluded.push, at = excluded.at')
-    .run(`${CITY_ID}.${dealer}.${good}`, next, now);
+    .run(`${dealer}.${good}`, next, now);
 }
 
 /** The largest n from 0 to top for which ok(n) holds (ok holds up to some n and never after it). */
@@ -245,6 +241,16 @@ function bailout(amount) {
   const short = RULES.bailout.bank_low + amount - getBalance(LUMI_TOWN_BANK_USER_ID), spare = getBalance(MOMIJI_CASINO_USER_ID) - RULES.bailout.casino_keeps;
   const coins = Math.floor(Math.min(amount, short, spare));
   if (coins > 0) moveCoins(MOMIJI_CASINO_USER_ID, LUMI_TOWN_BANK_USER_ID, coins, `lumi_${GAME}_bailout`, 'Momiji Casino backs the streets');
+}
+
+/**
+ * Honest work: pay an exact wage, inside db.tx(). Every kind of work in the cities (parcels here, shifts in the career)
+ * shares the one daily limit of the game "jobs", and the casino steps in when the bank is low. `ref` pays only once.
+ * Returns sgc.pay's answer: { paid, owed, capped, duplicate? }.
+ */
+function wage(uid, name, amount, kind, ref) {
+  bailout(amount);                                                                  // moves coins only when the bank is low
+  return sgc.pay(uid, name, amount, 'jobs', kind, ref, { exact: true });
 }
 
 /** Selling n of a good here: what it gets, what those cost her, and the profit (never below 0). */
@@ -362,24 +368,33 @@ const ACTS = {
 
   /** An honest job: carry a parcel to somebody's door. */
   job(me, spot, _, name, now) {
-    at(spot, 'jobs', 'The job board is Downtown.');
+    at(spot, 'jobs', 'There is no job board here.');
     if (me.job && now < me.job.until) throw conflict(`I still have a parcel for ${me.job.address}.`);
-    const m = map(), lot = m.lots[Math.floor(rand() * m.lots.length)], board = m.spots.find((s) => s.id === spot.id);
-    const tiles = C.path(m, board, lot.door).length;                                // the real way there
-    me.job = { lot: lot.id, address: lot.address, pay: RULES.job.base + Math.floor(tiles / RULES.job.tiles), from: now + tiles * 100, until: now + RULES.job.minutes * 60_000, id: crypto.randomBytes(8).toString('hex') };
-    return `A parcel for ${lot.address}: ${me.job.pay} SGC. The police don't mind parcels!`;
+    const m = cities.map(me.city), doors = m.lots.length ? m.lots : m.places, to = doors[Math.floor(rand() * doors.length)], board = m.spots.find((s) => s.id === spot.id);
+    const tiles = C.path(m, board, to.door).length;                                 // the real way there (Lumi City: somebody's plot; elsewhere: a building)
+    me.job = { city: me.city, door: to.id, address: to.address || `${to.name}, ${cities.name(me.city)}`, pay: RULES.job.base + Math.floor(tiles / RULES.job.tiles), from: now + tiles * 100, until: now + RULES.job.minutes * 60_000, id: crypto.randomBytes(8).toString('hex') };
+    return `A parcel for ${me.job.address}: ${me.job.pay} SGC. The police don't mind parcels!`;
   },
 
   /** Hand the parcel over. */
   deliver(me, spot, _, name, now) {
     const job = me.job;
     if (!job || now > job.until) { me.job = null; throw conflict('I have no parcel to deliver.'); }
-    if (spot.lot !== job.lot) throw conflict(`This parcel is for ${job.address}.`);
+    if (spot.door !== job.door || me.city !== job.city) throw conflict(`This parcel is for ${job.address}.`);
     if (now < job.from) throw conflict('That was faster than anyone can walk! Give it a moment.'); // a page that jumped there
-    bailout(job.pay);                                                               // wages too: the casino steps in when the bank is low
-    const done = sgc.pay(me.uid, name, job.pay, 'jobs', 'delivery', `lumi-job:${job.id}`, { exact: true });
+    const done = wage(me.uid, name, job.pay, 'delivery', `lumi-job:${job.id}`);
     me.job = null;
     return done.paid + done.owed ? `Delivered! ${done.paid + done.owed} SGC, honestly earned.` : "Delivered! That was enough work for today, though: no more pay until tomorrow.";
+  },
+
+  /** Take the train to another city. No coins: she hops over the gate, so nobody is ever stuck. */
+  train(me, spot, { to }, name) {
+    at(spot, 'train', "There's no train here.");
+    if (!cities.IDS.includes(to) || to === me.city) throw conflict('Which city?');
+    const paid = sgc.balance(me.uid) >= RULES.fare ? sgc.spend(me.uid, name, RULES.fare, GAME, 'fare', { exact: true }) : 0;
+    me.city = to; me.calm = Math.max(me.calm, nowMs() + 5000);                      // time to look around on the platform
+    seen.delete(me.uid);                                                            // her page says where she stands there
+    return `${paid ? '' : 'No coins? I hop over the gate. Nobody saw that! '}Next stop: ${cities.name(to)}! 🚂`;
   },
 
   /** She answers the officer who caught her: bribe, drop or run. */
@@ -404,14 +419,14 @@ function at(spot, kind, words) {
 const NEEDS_GOOD = ['buy', 'sell', 'stash', 'fetch'];                               // these need a good and a number
 
 /** One thing she does. Runs INSIDE db.tx(): her row, the market and the coins change together or not at all. */
-function act(uid, action, { good = null, n = null, how = null, username = '' } = {}) {
+function act(uid, action, { good = null, n = null, how = null, to = null, username = '' } = {}) {
   uid = String(uid);
   const now = nowMs(), me = load(uid);
   if (!Object.prototype.hasOwnProperty.call(ACTS, action)) throw badRequest("I don't know how to do that.");
   if (me.cop && action !== 'face') throw conflict(`${me.cop.name} is holding my coat! I have to answer first.`);
   if (NEEDS_GOOD.includes(action) && !GOOD[good]) throw badRequest("I don't know those goods.");
   if ((NEEDS_GOOD.includes(action) || action === 'repay') && !(Number.isSafeInteger(n) && n >= 1)) throw badRequest('How many? At least one.');
-  const said = ACTS[action](me, action === 'face' ? null : spotOf(uid), { good, n, how }, username, now);
+  const said = ACTS[action](me, action === 'face' ? null : spotOf(uid, me.city), { good, n, how, to }, username, now);
   save(me);
   return { said, ...view(uid) };
 }
@@ -419,15 +434,16 @@ function act(uid, action, { good = null, n = null, how = null, username = '' } =
 /** Everything her page shows. Makes her row on first sight, so INSIDE db.tx(). */
 function view(uid) {
   uid = String(uid);
-  const now = nowMs(), me = load(uid), spot = spotOf(uid), n = news(now), list = (pile) => Object.entries(pile || {}).map(([id, p]) => ({ id, name: GOOD[id].name, n: p.n, cost: p.cost }));
+  const now = nowMs(), me = load(uid), spot = spotOf(uid, me.city), n = news(now), list = (pile) => Object.entries(pile || {}).map(([id, p]) => ({ id, name: GOOD[id].name, n: p.n, cost: p.cost }));
   const out = {
-    coins: sgc.balance(uid), debt: me.debt, coat: me.coat, carrying: count(me.bag), bag: list(me.bag), left: profitLeft(me), cut: RULES.cut,
+    city: me.city, city_name: cities.name(me.city), coins: sgc.balance(uid), debt: me.debt, coat: me.coat, carrying: count(me.bag), bag: list(me.bag), left: profitLeft(me), cut: RULES.cut,
     cop: me.cop && { name: me.cop.name, until: me.cop.until - now, bribe: bribe(me) }, news: n && n.words,
-    job: me.job && now < me.job.until ? { lot: me.job.lot, address: me.job.address, pay: me.job.pay, left: me.job.until - now } : null,
+    job: me.job && now < me.job.until ? { city: me.job.city, door: me.job.door, address: me.job.address, pay: me.job.pay, left: me.job.until - now } : null,
     stores: ['flat', 'house', ...me.drops].filter((s) => roomIn(me, s) || count(me.stash[s])).map((s) => ({ id: s, room: roomIn(me, s), used: count(me.stash[s]) })), // where her things are
     spot: { kind: spot.kind, id: spot.id || null, name: spot.name || null },
   };
   if (spot.kind === 'dealer') out.stall = stall(me, spot.id, now);
+  if (spot.kind === 'train') out.trains = cities.IDS.filter((id) => id !== me.city).map((id) => { const c = cities.LAYOUTS[id], names = (list) => list.map((g) => GOOD[g].name); return { id, name: c.name, fare: RULES.fare, cheap: names(c.cheap), dear: names(c.dear), drops: me.drops.filter((d) => c.spots.some((s) => s.id === d)).length }; });
   if (spot.kind === 'shark') out.coat_price = me.coat < RULES.coat.most ? coatPrice(me) : null;
   if (spot.kind === 'drop' && !me.drops.includes(spot.store)) out.drop = { price: dropPrice(me), room: RULES.store.drop };
   if (spot.store && roomIn(me, spot.store)) out.store = { id: spot.store, name: spot.name, room: roomIn(me, spot.store), goods: list(me.stash[spot.store]) };
@@ -460,11 +476,11 @@ function vanished(uid) {
 }
 
 module.exports = {
-  GAME, CITY_ID, RULES, GOODS, ACTS: Object.keys(ACTS),                             // constants
+  GAME, RULES, GOODS, ACTS: Object.keys(ACTS),                             // constants
   createTables, load, save, count,                                                  // her row
-  here, whereIs, outside, spotOf, map,                                              // where she stands
+  here, whereIs, outside, spotOf,                                              // where she stands
   news, traded, price, cost, gain, profitLeft,                                      // the market
-  act, view, wanted, caught, vanished,                                              // the game
+  act, view, wage, wanted, caught, vanished,                                              // the game
   setRand(fn) { rand = typeof fn === 'function' ? fn : Math.random; },              // tests: their own dice
   forget() { seen.clear(); },                                                       // tests: nobody is anywhere
 };

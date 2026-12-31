@@ -67,11 +67,18 @@ function block(district) {
   return district[0] === 'l' ? -n : n;                                              // left is negative
 }
 
+/** Which city a street place is in: "city:docks/down" is in docks, "city:l3" in Lumi City; null inside or nowhere. */
+function cityOf(where) {
+  if (!where || !where.startsWith('city:')) return null;                            // not on a street
+  const cut = where.indexOf('/');
+  return cut < 0 ? 'lumi' : where.slice(5, cut);                                    // the small cities name themselves
+}
+
 /** Whether someone in place a sees someone in place b: the same place, or both out in the city at most a block apart. */
 function near(a, b) {
   if (a === null || a === undefined || b === null || b === undefined) return false; // nowhere
   if (a === b) return true;                                                         // the same place
-  if (a.startsWith('city:') && b.startsWith('city:')) return Math.abs(block(a.slice(5)) - block(b.slice(5))) <= 1; // a block either side
+  if (a.startsWith('city:') && b.startsWith('city:') && cityOf(a) === cityOf(b)) return Math.abs(block(a.slice(5)) - block(b.slice(5))) <= 1; // a block either side
   return false;                                                                     // inside somewhere else
 }
 
@@ -233,6 +240,6 @@ const TOWN = new Town();                                                        
 module.exports = {
   SEEN_SECONDS, MAX_PEOPLE, CHANNEL, TEXT_MAX, LINES_KEPT, LINE_SECONDS, LINES_SHOWN, SAY_GAP, SAY_BURST, SAY_WINDOW,
   EMOTE_GAP, PHRASES, EMOTES,                                                       // constants
-  Town, TOWN, place, block, near, clean, line, emotes, phrases, count, resetCounters, // the API
+  Town, TOWN, place, block, near, cityOf, clean, line, emotes, phrases, count, resetCounters, // the API
   LOOK_SECONDS, lookOf, forgetLook,                                                 // the look cache
 };
