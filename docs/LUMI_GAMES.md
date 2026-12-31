@@ -296,3 +296,10 @@ first deploy**.
 - The tables live in the same workers as the website's, so both play together. The workers' `state` commands only read, and never give away Discord ids, hidden cards or the dealer's second card.
 - `sweep()` frees the seats of callers who weren't heard from for 25 seconds.
 - Tests: `node --test tests/lumi/bbs_casino.test.mjs`. A pretend casino to try the BBS against, with no real coins: `BBS_DOOR_KEY=<32 or more> node tests/lumi/bbs_casino_server.mjs PORT [person coins ...]`.
+
+## A new name at SadGirlComm (SRE-64)
+
+A member can change their username and mail address on the members' page (comms.sadgirlsclub.wtf) for 500 SGC. The BBS does the
+renaming and asks here for the coins: `POST /games/bbs/name`, `src/bbs/name.js` (`look`, `pay`, `back`; the price is `PRICE` there).
+The coins go to SadGirlComm's account, ledger type `comm_name`. The same order pays once, and comes back once when the renaming
+failed. Tests: `tests/lumi/bbs_name.test.mjs`; by hand: `tests/lumi/bbs_name_server.mjs`.

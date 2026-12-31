@@ -17,6 +17,7 @@ const { logger } = require('../logger');
 const AREAS = {
   casino: (question) => require('./casino').answer(question), // slots, blackjack, hold'em, horses, pachinko
   streets: (question) => require('./streets').answer(question), // Sad Girl Streets: a finished run becomes coins
+  name: (question) => require('./name').answer(question),    // a new name and mail address at SadGirlComm
 };
 
 const KEY_MIN = 32;                                            // a shorter key counts as none
