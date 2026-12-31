@@ -81,15 +81,12 @@ test("she can pay Tewi from any coins, never more than she owes, and then owes n
 
 test("no debt grows and there is no deadline", () => { const p = person(); view(p); clock += 400 * 86400e3; assert.equal(view(p).debt, 2000); });
 
-test("a day's profit has an end, for one person and for all together; what the goods cost always comes back", () => {
-  const p = person(0); give(p, "dust", 30, 0); stand(p, "deal-down");
-  while (!S.traded("deal-down", "dust", clock)) clock += 600_000; stand(p, "deal-down");
-  const row = view(p).stall.find((g) => g.id === "dust"); const most = row.sell.length ? row.sell.at(-1)[0] : 0; assert.ok(most < 30 && row.sell.every((o) => o[1] <= S.RULES.profit_day)); refused(() => act(p, "sell", { good: "dust", n: most + 1 }), /Sell fewer/);
-  if (most) assert.equal(act(p, "sell", { good: "dust", n: most }).coins, row.sell.at(-1)[1] - Math.floor(row.sell.at(-1)[2] / 4)); // exactly what the menu said, less Tewi's
-  db.tx(() => { const me = S.load(p); me.profit = S.RULES.profit_day; S.save(me); }); refused(() => act(p, "sell", { good: "dust", n: 1 }), /tomorrow/);
-  give(p, "dust", 2, 100_000); const r = act(p, "sell", { good: "dust", n: 2 }); assert.ok(r.coins > 0);   // at a loss: always allowed
-  const others = Array.from({ length: 5 }, () => person()); for (const o of others) db.tx(() => { const me = S.load(o); me.profit = S.RULES.profit_day; S.save(me); });
-  assert.equal(view(person()).left, 0); clock += 26 * 3600e3; assert.equal(view(p).left, S.RULES.profit_day);
+test("no limit on a day's profit: the whole coat sells, again and again, and what the goods cost always comes back", () => {
+  const p = person(0); setBalance(eco, eco.LUMI_TOWN_BANK_USER_ID, 5_000_000); for (let i = 0; i < 12; i++) { // about 60,000 SGC in one day
+    give(p, "dust", 30, 0); stand(p, "deal-down"); while (!S.traded("deal-down", "dust", clock)) clock += 600_000; stand(p, "deal-down");
+    const row = view(p).stall.find((g) => g.id === "dust"), had = view(p).coins, debt = view(p).debt; assert.equal(row.sell.at(-1)[0], 30); assert.equal(act(p, "sell", { good: "dust", n: 30 }).coins, had + row.sell.at(-1)[1] - Math.min(debt, Math.floor(row.sell.at(-1)[2] / 4)));
+  }
+  assert.ok(view(p).coins > 15_000); assert.equal("left" in view(p), false); give(p, "dust", 2, 100_000); assert.ok(act(p, "sell", { good: "dust", n: 2 }).coins > 0); // at a loss, too
 });
 
 test("the mob pays when the bank runs low, and keeps its own floor", () => {

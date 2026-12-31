@@ -2,8 +2,6 @@
   "_about": "Sad Girl Streets in Lumi City (Doll, 2026-12-31, SLB-17). Every number of the game stands here; the rules are in src/lumi/city/streets.js. All prices are whole SadGirlCoins. goods: [id, name, cheapest, dearest, push = how much one unit moves the price].",
   "debt": 2000,
   "cut": 0.25,
-  "profit_day": 3000,
-  "profit_day_all": 15000,
   "coat": { "start": 30, "step": 20, "most": 150, "price": 60, "dearer": 1.7 },
   "bailout": { "bank_low": 50000, "casino_keeps": 250000 },
   "start_stash": { "tea": 8, "fizz": 4 },

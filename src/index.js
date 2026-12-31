@@ -153,6 +153,7 @@ async function shutdown(signal, exitCode = 0) { // exitCode lets a crash shutdow
   // Shutdown SadGirlCoin economy
   try {
     stopEconomyScheduler();
+    require('./shadowBroker').stop();
     stopWebhookDispatcher();
     closeEconomyStore();
   } catch (error) {
@@ -185,6 +186,9 @@ client.once(Events.ClientReady, async (readyClient) => {
 
     try {
       initEconomyStore(config.economyDbFile);
+      const broker = require('./shadowBroker'); // feeds the bot's own businesses when they run low
+      broker.open(); // its 9 million, once
+      broker.start();
       // Phase 4 (split): the canonical webhook dispatcher now lives in
       // SGCServer. We only spin up an in-proc dispatcher when explicitly
       // opted-in, otherwise we'd double-deliver every webhook.

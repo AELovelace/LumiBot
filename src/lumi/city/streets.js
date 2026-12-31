@@ -11,7 +11,7 @@
  *
  * COINS: everything is SadGirlCoins and nothing is ever minted. What she pays goes to Lumi-Town (sgc.spend, exact), what she
  * earns comes out of Lumi-Town Bank (sgc.pay, exact). Each pile of goods remembers what it COST: a sale gives that back
- * and the rest is profit. Only profit can empty the bank, so only profit is limited, per person and for all, each day.
+ * and the rest is profit. No daily limits (Doll, 2026-12-31): when the bank runs low the casino and then the Shadow Broker pay.
  * Momiji Casino is run by the mob and finances the street trade (Doll): when Lumi-Town Bank runs low, the casino pays for a sale.
  *   ledger: lumi_streets_bailout (casino -> bank), lumi_streets_goods | sale | debt | coat | drop | bribe, lumi_jobs_delivery
  *
@@ -50,7 +50,7 @@ function createTables(db) {
       debt    INTEGER NOT NULL CHECK (debt >= 0),      -- what she still owes Tewi, SGC
       state   TEXT NOT NULL,                           -- JSON: city, coat, bag, stash, drops, cop, job, calm, trades
       day     TEXT NOT NULL DEFAULT '',                -- the LA day "profit" belongs to
-      profit  INTEGER NOT NULL DEFAULT 0,              -- street profit that day, for the daily limits
+      profit  INTEGER NOT NULL DEFAULT 0,              -- street profit that day (only counted, no limit)
       made_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS lumi_streets_day ON lumi_streets (day);
@@ -74,7 +74,7 @@ function load(uid) {
     row = db.prepare('SELECT * FROM lumi_streets WHERE user_id = ?').get(uid);
   }
   const today = dayKey();
-  const me = { uid, debt: row.debt, day: today, profit: row.day === today ? row.profit : 0, ...parseJson(row.state, {}) }; // a new day: a new limit
+  const me = { uid, debt: row.debt, day: today, profit: row.day === today ? row.profit : 0, ...parseJson(row.state, {}) }; // a new day: a new count
   if (me.cop && nowMs() > me.cop.until) { lose(me.bag, RULES.police.gone_costs); release(me, 'gone', RULES.police.calm * 1000); save(me); } // she never answered
   return me;
 }
@@ -241,12 +241,6 @@ function largest(top, ok) {
   return low;
 }
 
-/** Profit she may still make today: her own limit and everybody's together. */
-function profitLeft(me) {
-  const all = getDb().prepare('SELECT COALESCE(SUM(profit), 0) AS n FROM lumi_streets WHERE day = ?').get(me.day).n;
-  return Math.max(0, Math.min(RULES.profit_day - me.profit, RULES.profit_day_all - all));
-}
-
 /** The mob's money: when a sale would leave Lumi-Town Bank low, Momiji Casino pays that much in first (never its last coins). INSIDE db.tx(). */
 function bailout(amount) {
   const short = RULES.bailout.bank_low + amount - getBalance(LUMI_TOWN_BANK_USER_ID), spare = getBalance(MOMIJI_CASINO_USER_ID) - RULES.bailout.casino_keeps;
@@ -274,15 +268,15 @@ const choices = (most) => [1, 5, 10, 25].filter((n) => n < most).concat(most > 0
 
 /** The dealer's list for her: prices, and the numbers she could buy ([n, costs]) and sell ([n, brings, profit]). */
 function stall(me, dealer, now) {
-  const have = sgc.balance(me.uid), room = me.coat - count(me.bag), left = profitLeft(me);
+  const have = sgc.balance(me.uid), room = me.coat - count(me.bag);
   return GOODS.map((g) => {
     const mine = me.bag[g.id] || { n: 0, cost: 0 };
     if (!traded(dealer, g.id, now)) return { id: g.id, name: g.name, have: mine.n, traded: false };
-    const buy = largest(room, (n) => cost(dealer, g.id, n, now) <= have), sell = largest(mine.n, (n) => !n || sale(me, dealer, g.id, n, now).profit <= left);
+    const buy = largest(room, (n) => cost(dealer, g.id, n, now) <= have);
     return { id: g.id, name: g.name, have: mine.n, traded: true, paid: mine.n ? Math.round(mine.cost / mine.n) : 0, // paid: on average, each
       buys: cost(dealer, g.id, 1, now), sells: gain(dealer, g.id, 1, now), most: buy,
       buy: choices(buy).map((n) => [n, cost(dealer, g.id, n, now)]),
-      sell: choices(sell).map((n) => { const s = sale(me, dealer, g.id, n, now); return [n, s.gets, s.gets - s.was]; }) };
+      sell: choices(mine.n).map((n) => { const s = sale(me, dealer, g.id, n, now); return [n, s.gets, s.gets - s.was]; }) };
   });
 }
 
@@ -321,13 +315,12 @@ const ACTS = {
     at(spot, 'dealer', "There's nobody buying here.");
     if (!me.bag[good] || n > me.bag[good].n) throw conflict(`I only have ${me.bag[good] ? me.bag[good].n : 0} of those.`);
     if (!traded(spot.id, good, now)) throw conflict(`Nobody wants ${GOOD[good].name} here right now.`);
-    const { gets, profit } = sale(me, spot.id, good, n, now), left = profitLeft(me);
-    if (profit > left) throw conflict(left ? `The streets only have ${left} SGC of profit left for me today. Sell fewer!` : "The streets are out of coins for me today. Let's come back tomorrow!");
+    const { gets, profit } = sale(me, spot.id, good, n, now);
     const cut = Math.min(me.debt, Math.floor(profit * RULES.cut));                  // Tewi's
     take(me.bag, good, n); nudge(spot.id, good, -GOOD[good].push * n, now);
     me.debt -= cut; me.profit += profit; me.trades += 1;
     bailout(gets - cut);                                                            // the casino steps in when the bank is low
-    const done = sgc.pay(me.uid, name, gets - cut, GAME, 'sale', `lumi-streets:${me.uid}:${me.trades}`, { exact: true, cap: false, note: plural(n, good) }); // our own limit counted already
+    const done = sgc.pay(me.uid, name, gets - cut, GAME, 'sale', `lumi-streets:${me.uid}:${me.trades}`, { exact: true, cap: false, note: plural(n, good) }); // no daily cap on the streets
     return `Sold ${plural(n, good)} for ${gets} SGC${cut ? `. Tewi took ${cut} of it` : ''}${cut && !me.debt ? ', and that was the last of my debt! ✨' : '.'}${done.owed ? ' The bank will pay it a little later.' : ''}`;
   },
 
@@ -447,7 +440,7 @@ function view(uid) {
   uid = String(uid);
   const now = nowMs(), me = load(uid), spot = spotOf(uid, me.city), n = news(now), list = (pile) => Object.entries(pile || {}).map(([id, p]) => ({ id, name: GOOD[id].name, n: p.n, cost: p.cost }));
   const out = {
-    city: me.city, city_name: cities.name(me.city), coins: sgc.balance(uid), debt: me.debt, coat: me.coat, carrying: count(me.bag), bag: list(me.bag), left: profitLeft(me), cut: RULES.cut,
+    city: me.city, city_name: cities.name(me.city), coins: sgc.balance(uid), debt: me.debt, coat: me.coat, carrying: count(me.bag), bag: list(me.bag), cut: RULES.cut,
     cop: me.cop && { name: me.cop.name, until: me.cop.until - now, bribe: bribe(me), fight: arrest.view(uid, me.cop.fight) }, news: n && n.words,
     job: me.job && now < me.job.until ? { city: me.job.city, door: me.job.door, address: me.job.address, pay: me.job.pay, left: me.job.until - now } : null,
     stores: ['flat', 'house', ...me.drops].filter((s) => roomIn(me, s) || count(me.stash[s])).map((s) => ({ id: s, room: roomIn(me, s), used: count(me.stash[s]) })), // where her things are
@@ -491,7 +484,7 @@ module.exports = {
   GAME, RULES, GOODS, ACTS: Object.keys(ACTS),                             // constants
   createTables, load, save, count,                                                  // her row
   here, upstairs, whereIs, outside, spotOf,                                              // where she stands
-  news, traded, price, cost, gain, profitLeft,                                      // the market
+  news, traded, price, cost, gain,                                                  // the market
   act, view, wage, wanted, caught, vanished,                                              // the game
   setRand(fn) { rand = typeof fn === 'function' ? fn : Math.random; },              // tests: their own dice
   forget() { seen.clear(); },                                                       // tests: nobody is anywhere
