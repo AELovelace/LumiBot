@@ -9,7 +9,7 @@ import { setBalance } from "./lumi_env.mjs";
 
 const require = createRequire(import.meta.url); const mud = require("../../src/lumi/routes/mud.js"); const trips = require("../../src/lumi/mud/trips.js");
 const tiles = require("../../src/lumi/mud/tiles.js");
-const [port, key, cert] = process.argv.slice(2);
+const [port, key, cert] = process.argv.slice(2); const LAG = Number(process.env.TRY_LAG) || 0; // ms that every typed line and step takes longer: the live one needs about 60
 const find = (name) => [...mud.theWorld().players.values()].find((p) => p.name === name);
 
 /** The test's shortcuts. */
@@ -37,6 +37,7 @@ const server = https.createServer({ key: readFileSync(key), cert: readFileSync(c
   req.headers.host = `localhost:${port}`;                                                                    // the BBS leaves the port out; live there is none
   const url = new URL(req.url, `https://${req.headers.host}`);
   if (url.pathname.startsWith("/try/")) { let out; try { out = TRY[url.pathname.slice(5)](Object.fromEntries(url.searchParams)); } catch (e) { out = { error: String(e.stack) }; } if (!res.destroyed) { res.end(JSON.stringify(out)); } return; }
-  env.lumi.handleLumiRequest(req, res, url).then((ok) => { if (!ok) { res.writeHead(404); res.end(); } });
+  const go = () => env.lumi.handleLumiRequest(req, res, url).then((ok) => { if (!ok) { res.writeHead(404); res.end(); } });
+  if (LAG && url.pathname.endsWith("/send")) setTimeout(go, LAG); else go();                                 // as slow as the real way there
 });
 server.listen(Number(port), "127.0.0.1", () => console.log(`MUD on https://localhost:${port}`));
