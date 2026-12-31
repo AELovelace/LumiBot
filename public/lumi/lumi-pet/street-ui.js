@@ -98,7 +98,7 @@
 
   function jobs(d, ctx) { // The job board.
     return [d.job ? note("job-on", "📦", "Parcel for " + d.job.address, money(d.job.pay) + " at the door · " + Math.ceil(d.job.left / 60000) + " minutes left")
-      : { key: "job", icon: "📦", name: "Take a parcel", hint: "Paid at the door, more for a longer walk. The police don't mind parcels", local: function () { ctx.act({ action: "job" }); } }, ctx.back()];
+      : { key: "job", icon: "📦", name: "Take a parcel", hint: d.job_wait ? "The next one is ready in " + Math.ceil(d.job_wait / 1000) + " seconds" : "Paid at the door, more for a longer walk. The police don't mind parcels", local: function () { ctx.act({ action: "job" }); } }, ctx.back()];
   }
 
   function store(d, ctx) { // A safe or a drophouse: what lies in it, and what she could put in.

@@ -9,6 +9,7 @@
                   log: [[drink, milk, topping, pour in ms], ...], one per customer served
      switchboard  callers say what they need; each has to be plugged into the right line before they hang up.
                   log: [[ms since the start, call, line], ...]
+     books        six receipts, each with one line that was added up wrong. log: [line picked, ...]
    Pure: no page, no clock, no coins. */
 (function (root, make) {
   const node = typeof module === "object" && module.exports;                // Node (server, tests) or a page
@@ -16,7 +17,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  const SECONDS = { janitor: 80, barista: 90, switchboard: 75 };            // how long a shift lasts at most
+  const SECONDS = { janitor: 80, barista: 90, switchboard: 75, books: 90 };            // how long a shift lasts at most
   const DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };            // the mop's steps
   const FLOORS = [[5, 4, 0.8], [6, 5, 0.8], [7, 5, 0.82]];                  // each floor: width, height, how much of it is free floor
   const STEP_MS = 45;                                                       // nobody mops faster than this
@@ -32,6 +33,9 @@
     ["My sunflowers won't look at me.", "When do the moon lilies bloom?", "I need two bags of soil.", "Something ate all my tulips!"],
   ];
   const CALLS = 14;                                                         // calls in one shift
+
+  const GOODS = ["Paper clips", "Star stickers", "Coffee beans", "Light bulbs", "Tea bags", "Desk plants", "Pink pens", "Stamps", "Cat treats", "Envelopes"]; // what a company buys
+  const PAGES = 6, ROWS = 5, READ_MS = 400;                                 // receipts in a shift, lines on each, and nobody reads one faster than this
 
   function dice(seed) { // Chance from a seed (mulberry32): the same numbers on both sides.
     let a = seed >>> 0;
@@ -89,11 +93,20 @@
     return right * 0.2 + 0.4 * (off <= POUR_OK ? 1 : Math.max(0, 1 - (off - POUR_OK) / (POUR_OFF - POUR_OK)));
   }
 
+  // ---- Bookkeeper ---------------------------------------------------------------------------------------------------
+  function receipt(rand, i) { // Lines of "how many × what one costs = together"; exactly one is wrong. Later pages have bigger numbers.
+    const names = shuffle(rand, GOODS.slice()), wrong = pick(rand, ROWS);
+    return { wrong: wrong, lines: Array.from({ length: ROWS }, function (_, n) {
+      const many = 2 + pick(rand, 5 + i), each = 2 + pick(rand, 8 + i * 2), sum = many * each, off = [1, 2, 10, each][pick(rand, 4)]; // a slip of the pen, or one too many
+      return { what: names[n], many: many, each: each, sum: n !== wrong ? sum : sum > off && rand() < 0.5 ? sum - off : sum + off }; }) };
+  }
+
   // ---- Any shift ---------------------------------------------------------------------------------------------------
   function plan(job, seed) { // The shift that belongs to a seed.
     const rand = dice(seed);
     if (job === "janitor") return { job: job, seconds: SECONDS.janitor, floors: FLOORS.map(function (f) { return floor(rand, f[0], f[1], f[2]); }) };
     if (job === "barista") return { job: job, seconds: SECONDS.barista, customers: Array.from({ length: CUSTOMERS }, function (_, i) { return customer(rand, i); }) };
+    if (job === "books") return { job: job, seconds: SECONDS.books, pages: Array.from({ length: PAGES }, function (_, i) { return receipt(rand, i); }) };
     if (job !== "switchboard") return null;
     const all = []; SAYS.forEach(function (list, line) { list.forEach(function (says) { all.push({ line: line, says: says }); }); });
     let at = 800;                                                           // the first call rings almost at once
@@ -121,6 +134,10 @@
         sum += served(c, made); least += made[3];                           // a pour takes as long as it takes
       }
       return { score: sum / p.customers.length, least: least };
+    }
+    if (job === "books") {
+      if (log.length > p.pages.length || !log.every(function (n) { return whole(n, ROWS - 1); })) return null;
+      return { score: log.filter(function (n, i) { return n === p.pages[i].wrong; }).length / p.pages.length, least: log.length * READ_MS };
     }
     let last = 0, right = 0; const gone = {};
     if (log.length > p.calls.length) return null;

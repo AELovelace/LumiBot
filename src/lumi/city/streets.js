@@ -48,7 +48,7 @@ function createTables(db) {
     CREATE TABLE IF NOT EXISTS lumi_streets (
       user_id TEXT PRIMARY KEY,                        -- Discord id
       debt    INTEGER NOT NULL CHECK (debt >= 0),      -- what she still owes Tewi, SGC
-      state   TEXT NOT NULL,                           -- JSON: city, coat, bag, stash, drops, cop, job, calm, trades
+      state   TEXT NOT NULL,                           -- JSON: city, coat, bag, stash, drops, cop, job, parcel (when the next is ready), calm, trades
       day     TEXT NOT NULL DEFAULT '',                -- the LA day "profit" belongs to
       profit  INTEGER NOT NULL DEFAULT 0,              -- street profit that day (only counted, no limit)
       made_at INTEGER NOT NULL
@@ -250,7 +250,7 @@ function bailout(amount) {
 
 /**
  * Honest work: pay an exact wage, inside db.tx(). Every kind of work in the cities (parcels here, shifts in the career)
- * shares the one daily limit of the game "jobs", and the casino steps in when the bank is low. `ref` pays only once.
+ * shares the one daily limit of the game "jobs" (job.day in streets.json: 0 = none), and the casino steps in when the bank is low. `ref` pays only once.
  * Returns sgc.pay's answer: { paid, owed, capped, duplicate? }.
  */
 function wage(uid, name, amount, kind, ref) {
@@ -374,9 +374,11 @@ const ACTS = {
   job(me, spot, _, name, now) {
     at(spot, 'jobs', 'There is no job board here.');
     if (me.job && now < me.job.until) throw conflict(`I still have a parcel for ${me.job.address}.`);
+    if (now < (me.parcel || 0)) { const s = Math.ceil((me.parcel - now) / 1000); throw conflict(`The next parcel isn't packed yet. ${s} more ${s === 1 ? 'second' : 'seconds'}!`); }
     const m = cities.map(me.city), doors = m.lots.length ? m.lots : m.places, to = doors[Math.floor(rand() * doors.length)], board = m.spots.find((s) => s.id === spot.id);
     const tiles = C.path(m, board, to.door).length;                                 // the real way there (Lumi City: somebody's plot; elsewhere: a building)
     me.job = { city: me.city, door: to.id, address: to.address || `${to.name}, ${cities.name(me.city)}`, pay: RULES.job.base + Math.floor(tiles / RULES.job.tiles), from: now + tiles * 100, until: now + RULES.job.minutes * 60_000, id: crypto.randomBytes(8).toString('hex') };
+    me.parcel = now + Math.round(me.job.pay * 3_600_000 / RULES.job.hour);          // the better this one pays, the later the next: job.hour SGC an hour at most, in every city
     return `A parcel for ${me.job.address}: ${me.job.pay} SGC. The police don't mind parcels!`;
   },
 
@@ -388,7 +390,7 @@ const ACTS = {
     if (now < job.from) throw conflict('That was faster than anyone can walk! Give it a moment.'); // a page that jumped there
     const done = wage(me.uid, name, job.pay, 'delivery', `lumi-job:${job.id}`);
     me.job = null;
-    return done.paid + done.owed ? `Delivered! ${done.paid + done.owed} SGC, honestly earned.` : "Delivered! That was enough work for today, though: no more pay until tomorrow.";
+    return done.paid + done.owed ? `Delivered! ${done.paid + done.owed} SGC, honestly earned.` : "Delivered! But the city has no more pay for me today.";
   },
 
   /** Take the train to another city. No coins: she hops over the gate, so nobody is ever stuck. */
@@ -442,7 +444,7 @@ function view(uid) {
   const out = {
     city: me.city, city_name: cities.name(me.city), coins: sgc.balance(uid), debt: me.debt, coat: me.coat, carrying: count(me.bag), bag: list(me.bag), cut: RULES.cut,
     cop: me.cop && { name: me.cop.name, until: me.cop.until - now, bribe: bribe(me), fight: arrest.view(uid, me.cop.fight) }, news: n && n.words,
-    job: me.job && now < me.job.until ? { city: me.job.city, door: me.job.door, address: me.job.address, pay: me.job.pay, left: me.job.until - now } : null,
+    job: me.job && now < me.job.until ? { city: me.job.city, door: me.job.door, address: me.job.address, pay: me.job.pay, left: me.job.until - now } : null, job_wait: Math.max(0, (me.parcel || 0) - now), // ms until the next parcel
     stores: ['flat', 'house', ...me.drops].filter((s) => roomIn(me, s) || count(me.stash[s])).map((s) => ({ id: s, room: roomIn(me, s), used: count(me.stash[s]) })), // where her things are
     spot: { kind: spot.kind, id: spot.id || null, name: spot.name || null },
   };

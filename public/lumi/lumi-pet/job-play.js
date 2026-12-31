@@ -17,7 +17,7 @@
   const esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   const button = function (act, words, on, extra) { return '<button type="button" data-do="' + act + '"' + (on ? ' class="on"' : "") + (extra || "") + ">" + words + "</button>"; }; // tabindex stays: Tab works too
 
-  const TITLE = { janitor: ["🧹", "Mop every tile", "Don't step on the wet floor!"], barista: ["☕", "Remember the order", "Then stop the pour at the line"], switchboard: ["☎", "Who do they need?", "Plug each caller into the right line"] };
+  const TITLE = { janitor: ["🧹", "Mop every tile", "Don't step on the wet floor!"], barista: ["☕", "Remember the order", "Then stop the pour at the line"], switchboard: ["☎", "Who do they need?", "Plug each caller into the right line"], books: ["🧾", "Find the mistake", "One line on each receipt is added up wrong"] };
 
   // ---- The three games: each has html(now), key(action), press(what), tick(now) and log(). `over` ends the shift. ---------
   function janitor(plan, ding) {
@@ -118,7 +118,21 @@
     };
   }
 
-  const GAMES = { janitor: janitor, barista: barista, switchboard: switchboard };
+  function books(plan, ding) {
+    const log = []; let line = 0, words = "";
+    const choose = function (n) { const page = plan.pages[log.length], ok = page.wrong === n, w = page.lines[page.wrong]; log.push(n); line = 0; words = ok ? "✔ Found it!" : "✖ It was " + w.what.toLowerCase() + ": " + w.many + " × " + w.each + " is " + w.many * w.each + "."; ding(ok ? "good" : "no"); };
+    return {
+      get over() { return log.length >= plan.pages.length; }, log: function () { return log; }, tick: function () {},
+      html: function () {
+        return '<p class="lj-line">Receipt ' + (log.length + 1) + " of " + plan.pages.length + '</p><div class="lj-calls lj-bill">' + plan.pages[log.length].lines.map(function (l, n) {
+          return button("line:" + n, esc(l.what) + "<span>" + l.many + " × " + l.each + " = <b>" + l.sum + "</b></span>", n === line); }).join("") + '</div><p class="lj-line">' + words + "</p>";
+      },
+      key: function (a) { const n = plan.pages[log.length].lines.length; if (a === "enter") choose(line); else if (a === "up" || a === "left" || a === "prev") line = (line + n - 1) % n; else if (ARROW[a] || a === "next") line = (line + 1) % n; },
+      press: function (what) { if (what.indexOf("line:") === 0) choose(Number(what.slice(5))); },
+    };
+  }
+
+  const GAMES = { janitor: janitor, barista: barista, switchboard: switchboard, books: books };
 
   function open(o) { // Start a shift in o.box. done(log) is called once.
     const plan = J.plan(o.shift.job, o.shift.seed), t0 = performance.now(), end = t0 + plan.seconds * 1000, title = TITLE[o.shift.job], box = o.box;

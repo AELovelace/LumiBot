@@ -16,7 +16,7 @@ const cities = require('../city/cities');
 const { form } = require('../town/forms');
 
 tuning.define(streets.GAME, { label: 'Sad Girl Streets (Lumi City)', priceKeys: { fare: null, goods: null, debt: null, coat: null, drop: null, bribe: null }, payoutKeys: { sale: null } }); // exact SGC; its limits are in streets.json
-tuning.define('jobs', { label: 'Lumi City jobs', payoutKeys: { delivery: null, shift: null }, defaults: { dailyCap: streets.RULES.job.day } }); // honest work, capped a day
+tuning.define('jobs', { label: 'Lumi City jobs', payoutKeys: { delivery: null, shift: null, salary: null }, defaults: { dailyCap: streets.RULES.job.day } }); // honest work: no daily limit (Doll, 2026-12-31), unless an admin sets one
 
 const FORM = {
   action: { type: 'str', choices: streets.ACTS },                                   // what

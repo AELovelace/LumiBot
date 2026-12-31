@@ -1,17 +1,21 @@
 {
-  "_about": "Work in Lumi City (Doll, 2026-12-31, SLB-18). Every number of the jobs stands here; the rules are in src/lumi/city/career.js, the minigames in public/lumi/lumi-pet/job-rules.js. Pay is whole SadGirlCoins: base for turning up, bonus for a perfect shift, times the rank's raise at Lumi Holdings. The most she can earn in a day with all honest work together (parcels too) is job.day in streets.json.",
+  "_about": "Work in Lumi City (Doll, 2026-12-31, SLB-18). Every number of the jobs stands here; the rules are in src/lumi/city/career.js, the minigames in public/lumi/lumi-pet/job-rules.js. Pay is whole SadGirlCoins: base for turning up, bonus for a perfect shift, times the raise of her rank in that city's company. shifts in needs: worked in that company. ceo: days = the stars of how many days decide who gets the chair, safe_hours = how long a new CEO can't be challenged, salary = SGC a day, plus share = this part of what the others there earned the day before. There is no daily limit in SGC (job.day in streets.json is 0), only shifts_day.",
   "shifts_day": 4,
   "grace": 25,
   "clean_days": 3,
   "jobs": {
     "janitor": { "name": "Janitor", "place": "holdings", "rank": 0, "base": 10, "bonus": 50, "trains": ["hustle"] },
     "barista": { "name": "Barista", "place": "coffee", "rank": 0, "base": 10, "bonus": 55, "trains": ["charm"] },
-    "switchboard": { "name": "Switchboard operator", "place": "holdings", "rank": 1, "base": 15, "bonus": 75, "trains": ["smarts", "charm"] }
+    "switchboard": { "name": "Switchboard operator", "place": "holdings", "rank": 1, "base": 15, "bonus": 75, "trains": ["smarts", "charm"] },
+    "books": { "name": "Bookkeeper", "place": "holdings", "rank": 3, "base": 15, "bonus": 85, "trains": ["smarts"] }
   },
   "ranks": [
     { "id": "visitor", "name": "Visitor", "times": 1, "needs": {} },
     { "id": "mail", "name": "Mail room", "times": 1.2, "needs": { "shifts": 3, "hustle": 4 } },
-    { "id": "reception", "name": "Receptionist", "times": 1.5, "needs": { "shifts": 10, "charm": 12, "hustle": 8 } },
-    { "id": "accounts", "name": "Accountant", "times": 2, "needs": { "shifts": 24, "smarts": 20, "charm": 18, "hustle": 12 } }
-  ]
+    { "id": "reception", "name": "Receptionist", "times": 1.5, "needs": { "shifts": 8, "charm": 12, "hustle": 8 } },
+    { "id": "accounts", "name": "Accountant", "times": 2, "needs": { "shifts": 18, "smarts": 20, "charm": 18, "hustle": 12 } },
+    { "id": "manager", "name": "Manager", "times": 2.5, "needs": { "shifts": 28, "smarts": 36, "charm": 28, "hustle": 18 } },
+    { "id": "vice", "name": "Vice President", "times": 3, "needs": { "shifts": 40, "smarts": 55, "charm": 40, "hustle": 24 } }
+  ],
+  "ceo": { "name": "CEO", "times": 3.5, "days": 7, "safe_hours": 24, "salary": 300, "share": 0.1 }
 }

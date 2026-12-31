@@ -3,7 +3,7 @@
 /**
  * Work in Lumi City (SLB-18).
  *   GET  /api/lumi-pet/career   her stats, rank, shifts left, and the jobs where she stands (career.view)
- *   POST /api/lumi-pet/career   {action: 'start', job} | {action: 'finish', id, log} | {action: 'promote'} (career.act)
+ *   POST /api/lumi-pet/career   {action: 'start', job} | {action: 'finish', id, log} | {action: 'promote' | 'chair' | 'resign' | 'salary'} (career.act)
  * The log is what she pressed in the minigame; job-rules.js plays it again, and only that decides the pay.
  */
 
