@@ -260,12 +260,34 @@ The streets of Lumi City are a trading game (Doll, 2026-12-31, SLB-17). Everythi
   counts (`police.ranks` and `police.squads` in `streets.json`). A win keeps the goods and gives EXP (no coins); a loss costs half of them.
   Bruises stay, as after any fight. Every turn she can also run (a quick Lumi gets away more easily; a failed try costs the turn), bribe,
   or drop it all. No answer in 45 seconds, or closing the page in a chase, costs a third.
-* **Jobs:** the board Downtown gives out parcels for somebody's door. They pay by the length of the walk, as many a day as she likes.
+* **Jobs:** the board Downtown gives out parcels for somebody's door. They pay by the length of the walk, as many
+  a day as she likes. The next parcel is ready 4 seconds later for every SGC the last one pays (counted from taking it), so running
+  parcels nonstop makes about 900 SGC an hour in every city (Doll, 2026-12-31: "800-1k"; `job.hour` in `streets.json`).
 
 **Where the coins come from.** Nothing is minted. Purchases go to Lumi-Town, sales are paid by Lumi-Town Bank. A pile of goods
-remembers what it cost: a sale gives that back, and only the rest is profit. Profit is limited to 3,000 SGC a person and 15,000 for
-everybody a day (Los Angeles days); jobs come on top, without a limit. When the bank would fall below 50,000, **Momiji
-Casino** pays for the sale or the wage (the mob finances the street trade), as long as it keeps 250,000 itself: ledger `lumi_streets_bailout`.
+remembers what it cost: a sale gives that back, and only the rest is profit. There is no daily
+limit on profit (Doll, 2026-12-31). When the bank would fall below 50,000, **Momiji Casino** pays for the sale or the wage (the mob
+finances the street trade), as long as it keeps 250,000 itself: ledger `lumi_streets_bailout`. After that the Shadow Broker pays.
+
+### The Shadow Broker
+
+An account nobody sees (`__SHADOW_BROKER__`, `src/shadowBroker.js`; Doll, 2026-12-31). It opened once with 9,000,000 new SGC and
+feeds the bot's own businesses: every 30 seconds whoever is below its low line is filled up, and a prize, wage, street sale or casino win
+that an account can't pay is covered at once. Ledger type `shadow_broker`. The lines (`LINES` at the top of the file):
+
+| Account | Fed below | Filled to |
+|---|---|---|
+| Lumi-Town Bank | 50,000 | 100,000 |
+| Momiji Casino | 250,000 | 500,000 |
+| Central Bank, Lumi Holdings | 25,000 | 50,000 |
+| Touhou Management | 2,000 | 6,000 |
+| Tay's Tobacco, Doll Street | 1,000 | 5,000 |
+| SadGirlComm | 500 | 1,000 |
+| Each server's Big Business | 500 | 2,500 |
+| Lumi-Town's shops | empty | 100 |
+
+Not fed: people, App Treasuries (whoever runs the app could pay them out again and again), the closed old Big Business account and
+test accounts. It isn't taxed. Below 1,000,000 it writes a warning into the bot's log; to give it more, use the account page of the web panel.
 
 | What | Where |
 |---|---|

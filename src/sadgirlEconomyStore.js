@@ -1238,7 +1238,7 @@ function payCasinoPayout(userId, amount, gameType = 'casino') {
       .run(amount, MOMIJI_CASINO_USER_ID);
     // Audit #21: payouts are allowed to push the casino into debt (we never fail a win mid-game), but say so loudly
     const casino = db.prepare('SELECT balance FROM accounts WHERE user_id = ?').get(MOMIJI_CASINO_USER_ID); // read the casino balance after paying
-    if (casino && casino.balance < 0) { // the house is now in the red, so this payout created SGC out of nothing
+    if (casino && casino.balance < 0 && !require('./shadowBroker').cover(MOMIJI_CASINO_USER_ID)) { // in the red, and the Shadow Broker couldn't help: this payout created SGC out of nothing
       logger.warn(`Momiji Casino balance is negative (${casino.balance} SGC) after a ${amount} SGC ${gameType} payout to ${userId}.`); // warn the admins
     }
     db.prepare('UPDATE accounts SET balance = balance + ?, total_earned = total_earned + ?, updated_at = datetime(\'now\') WHERE user_id = ?')
@@ -1377,7 +1377,7 @@ function payThenRun(moves, action) {
 function collectMonthlyTaxes() {
   // Big Business accounts (legacy + per-guild) are deliberately NOT excluded — they get taxed like normal citizens
   // Lumi-Town's accounts are excluded too: taxing them would drain the Lumi Holdings reserve below its floor.
-  const systemAccounts = [CENTRAL_BANK_USER_ID, DOLL_STREET_USER_ID, MOMIJI_CASINO_USER_ID, ...LUMI_ACCOUNT_IDS]; // never taxed
+  const systemAccounts = ['__SHADOW_BROKER__', CENTRAL_BANK_USER_ID, DOLL_STREET_USER_ID, MOMIJI_CASINO_USER_ID, ...LUMI_ACCOUNT_IDS]; // never taxed
 
   // Load tax settings (configurable via web panel)
   const tier1Threshold = _loadSetting('tax.tier1Threshold', 100);

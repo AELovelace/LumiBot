@@ -4,6 +4,7 @@
  * Lumi games: Lumi-Town's money plumbing (docs/plans/lumi-games-port.md sections 3.2-3.6).
  *
  *   player --spend--> themed category account --sweep (sliding-scale tax)--> Lumi-Town Bank --pay--> player
+ *   Shadow Broker (src/shadowBroker.js) --feeds--> whoever runs low
  *   bank above its ceiling --overflow--> Lumi Holdings Inc.      bank short --emergency draw--> categories, then Holdings
  *
  * Nothing here ever mints: every move is moveCoins() between real accounts, so the total never changes.
@@ -187,6 +188,7 @@ function ensureCovers(amount) {
   if (!inTransaction()) throw new Error('treasury.ensureCovers must run inside the caller\'s tx().'); // the draw must commit with the payout
   const bank = getBalance(BANK);                                                    // what the bank has now
   if (bank >= amount) return true;                                                  // no draw needed
+  if (require('../shadowBroker').cover(BANK, amount)) return true;                  // the Shadow Broker first: shops and reserve keep theirs
   const policy = tuning.treasuryPolicy();                                           // buffer + floor
   const buffer = Math.floor(policy.bankTarget * policy.refillBufferPct);            // extra so the next prize doesn't draw again
   const need = (amount - bank) + buffer;                                            // shortfall + buffer

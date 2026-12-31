@@ -72,7 +72,6 @@
       return { key: "good-" + g.id, icon: ICON[g.id], name: g.name, hint: "Costs " + g.buys + " · brings " + g.sells + (g.have ? " · I have " + g.have + " (paid " + g.paid + " each)" : ""), local: function () { ctx.open({ kind: "street-good", id: g.id }); } };
     });
     if (d.news) out.push(note("street-news", "📰", "Heard on the street", d.news));
-    out.push(note("street-left", "📈", "Profit left today", d.left ? money(d.left) : "None. The streets are out of coins until tomorrow"));
     return out.concat([ctx.back()]);
   }
 
@@ -81,7 +80,6 @@
     if (!g || !g.traded) return [note("good-gone", "🌙", "Not traded here right now", "Prices and goods change all the time"), ctx.back()];
     const out = [];
     g.sell.slice().reverse().forEach(function (o) { out.push({ key: "sell-" + o[0], icon: "💰", name: "Sell " + o[0] + (o[0] === g.have ? " (all)" : ""), hint: "Brings " + money(o[1]) + (o[2] > 0 ? " · " + o[2] + " profit" + (d.debt ? ", a quarter to Tewi" : "") : o[2] < 0 ? " · a loss of " + -o[2] : ""), local: function () { ctx.act({ action: "sell", good: g.id, n: o[0] }); } }); });
-    if (g.have && !g.sell.length) out.push(note("sell-none", "📈", "No more profit today", "The streets are out of coins for me until tomorrow"));
     g.buy.forEach(function (o) { out.push({ key: "buy-" + o[0], icon: ICON[g.id], name: "Buy " + o[0], hint: "Costs " + money(o[1]), local: function () { ctx.act({ action: "buy", good: g.id, n: o[0] }); } }); });
     if (!g.buy.length) out.push(note("buy-none", "💴", "I can't buy any", d.carrying >= d.coat ? "My coat is full" : "Not enough SGC: one costs " + g.buys));
     return out.concat([ctx.back()]);
@@ -100,7 +98,7 @@
 
   function jobs(d, ctx) { // The job board.
     return [d.job ? note("job-on", "📦", "Parcel for " + d.job.address, money(d.job.pay) + " at the door · " + Math.ceil(d.job.left / 60000) + " minutes left")
-      : { key: "job", icon: "📦", name: "Take a parcel", hint: "Paid at the door, more for a longer walk. The police don't mind parcels", local: function () { ctx.act({ action: "job" }); } }, ctx.back()];
+      : { key: "job", icon: "📦", name: "Take a parcel", hint: d.job_wait ? "The next one is ready in " + Math.ceil(d.job_wait / 1000) + " seconds" : "Paid at the door, more for a longer walk. The police don't mind parcels", local: function () { ctx.act({ action: "job" }); } }, ctx.back()];
   }
 
   function store(d, ctx) { // A safe or a drophouse: what lies in it, and what she could put in.
