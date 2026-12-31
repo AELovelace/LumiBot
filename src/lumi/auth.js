@@ -92,7 +92,7 @@ function esc(text) {
   return String(text).replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;').replace(/"/gu, '&quot;').replace(/'/gu, '&#39;'); // all five
 }
 
-/** The /lumipet/login page (no inline script, so it works under script-src 'self'). */
+/** The /lumipet/login page (no inline script, so it works under script-src 'self'; frame-login.js signs in through a small window when the page stands in a frame). */
 function renderLoginPage(next) {
   const href = `${BASE}/auth/discord/login?mode=member&next=${encodeURIComponent(lumiNext(next))}`; // member login, back to where they were
   return `<!doctype html>
@@ -104,6 +104,7 @@ function renderLoginPage(next) {
 <link rel="icon" href="${BASE}/static/icons/lumi.svg">
 <link rel="stylesheet" href="${BASE}/static/theme.css">
 <link rel="stylesheet" href="${BASE}/static/hub.css">
+<script src="${BASE}/static/frame-login.js" defer></script>
 </head>
 <body>
 <main class="hub hub-login">
@@ -111,7 +112,7 @@ function renderLoginPage(next) {
     <p class="hub-eyebrow">// LUMI-TOWN</p>
     <h1 class="hub-title">LUMI<span>PET</span></h1>
     <p>Lumi and her games, for members of the SadGirlsClub Discord. Every coin is real SadGirlCoin.</p>
-    <p><a class="hub-button" href="${esc(href)}">Sign in with Discord</a></p>
+    <p><a class="hub-button" href="${esc(href)}" data-signin data-next="${esc(lumiNext(next))}">Sign in with Discord</a></p>
   </section>
 </main>
 </body>

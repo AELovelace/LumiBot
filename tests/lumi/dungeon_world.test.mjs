@@ -68,3 +68,10 @@ test("every lock can be shown, and a scene that breaks harms nobody", async () =
   a.p.floor.rooms[room].lock = { kind: "sokoban", level: "no such level" }; assert.throws(() => scene.sceneOf({ ...own }, a.p)); assert.equal((await a.say("look")).status, 200); // the last picture stays, the answer still comes
   a.p.facing = null; a.s.req.destroy();
 });
+
+test("the login page in a frame of our own site: a small window for Discord, then the game; the popup's last page reports to our own address only", async () => {
+  const at = `http://127.0.0.1:${PORT}/lumipet`; const page = await fetch(`${at}/login?next=${encodeURIComponent("/lumipet/lumi-dungeons")}`); const html = await page.text();
+  assert.match(html, /data-signin data-next="\/lumipet\/lumi-dungeons"/); assert.match(html, /static\/frame-login\.js" defer/);
+  assert.match(await (await fetch(`${at}/login?next=https://evil.example/`)).text(), /data-next="\/lumipet\/"/); // only ever inside Lumi
+  const js = await (await fetch(`${at}/static/frame-login.js`)).text(); assert.match(js, /e\.origin === location\.origin/); assert.match(js, /popup=1/);
+});

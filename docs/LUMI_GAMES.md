@@ -144,6 +144,11 @@ Turn it on **only after** this build is deployed: it includes `src/commandSync.j
    bot's own application.
 4. Restart. In Discord (Developer Mode on), join a voice channel and start it from 🚀.
 
+**In a frame of our own site (SLB-16):** https://comms.sadgirlsclub.wtf/games/ shows the games in the middle of its page.
+For that `https://comms.sadgirlsclub.wtf` stands in `LUMI_FRAME_ANCESTORS`. Discord's sign-in refuses to be framed, so
+`public/lumi/frame-login.js` opens it in a small window and then loads the game in the frame. The two addresses are
+the same site for a browser, so the normal `Lax` cookie works there.
+
 Sign-in inside the Activity: Discord's `authorize` code → `POST /lumipet/api/activity/session` → token, `/users/@me`,
 the club check → a Lumi session cookie made for iframes (`SameSite=None; Secure; Partitioned`). The SDK is bundled
 locally (`npm run build:activity-sdk` → `public/lumi/vendor/discord-embedded-app-sdk.js`, committed).
