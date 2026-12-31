@@ -274,7 +274,21 @@ Casino** pays for the sale or the wage (the mob finances the street trade), as l
 
 **Trying it:** the same test server as below in Lumi-Dungeons' section, then `/lumipet/lumi-town?at=garden`.
 `/try/street?n=1&bag=tea:20&debt=50` sets goods and debt, `/try/cop?n=1&dx=-5` puts an officer five tiles away.
-Tests: `tests/lumi/city_streets.test.mjs`. Still to come: the other five cities, and the BBS's door into the same world.
+Tests: `tests/lumi/city_streets.test.mjs`. Still to come: the BBS's door into the same world.
+
+### The six cities
+
+Lumi City, Bamboo Bottoms, Scarlet Heights, Kappa Docks, Magic Forest and Old Hell Alley. Every city has a station, a job board,
+dealers, two drophouses and two officers; Tewi has a desk in Lumi City, Bamboo Bottoms and Old Hell Alley. A train costs 10 SGC
+(without coins she hops over the gate, so nobody gets stuck). Some goods cost 35% less in one city and 50% more in another:
+that is what the trains are for. Which city she is in is kept on the server (`lumi_streets`), so she wakes up where she stopped.
+Homes, plots, the Arcade and the dungeon are in Lumi City only. In the other five, a building's door hides her from the police.
+
+* `src/lumi/data/cities.json`: the five maps (17 rows of letters each), colours (`look`), gossip (`talk`), `cheap` and `dear` goods,
+  officers, spots and buildings. A building's `build` is `hut`, `shed`, `tower` or `manor`.
+* `src/lumi/city/cities.js` checks them at start: every door and spot must be reachable from the station, or the bot says what is wrong.
+* `GET /api/lumi-pet/cities` gives the page the five maps; `city-map.js` and `city-art.js` build and draw all six.
+* All work (parcels, and shifts later) is paid by `streets.wage()`: one daily limit of 1,000 SGC a person.
 
 ## Where the money goes
 

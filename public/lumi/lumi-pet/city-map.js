@@ -305,6 +305,8 @@
     if (id === "gate-left" || id === "gate-right") { const g = map.gates[id.slice(5)]; return { x: g.arrive.x, y: g.arrive.y }; }
     const place = map.places.find(function (p) { return p.id === id; });
     if (place) return { x: place.door.x, y: place.door.y };
+    const spot = map.spots.find(function (s) { return s.id === id; });   // off the train: the platform
+    if (spot) return { x: spot.x, y: spot.y };
     const g = map.gates[town];
     return { x: g.arrive.x, y: g.arrive.y };                             // fresh into town: through her own town's gate
   }

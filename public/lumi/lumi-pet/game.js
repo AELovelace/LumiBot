@@ -101,6 +101,7 @@
   let cityMap = null, cityData = null, cityAt = null, cityTowns = ""; // the city (city-map.js), GET city's answer, her feet out in it, the towns it was built for
   // Sad Girl Streets (SLB-17): the server's last answer, the officers on the streets, whether one is after her, and the safe's open list at home.
   const St = window.LumiStreetUi; let street = null, streetBusy = false, officers = [], hunted = false, safeList = null;
+  let cityId = "lumi", cityLayouts = null, hiding = null;         // which of the six cities she's in (the server says), the five small ones' maps (GET cities), and the door she has ducked into ({id, x, y})
   let route = null, routeThen = null, townList = null;            // a walk she's on (points), what she does at its end, a list open in the panel
   let cityStep = null, cityTap = null, cityAxis = "";             // out in the city she goes tile by tile: the step she's on ({from, to, gone}), a quick press not walked yet, and the axis she last went along
   let hallDoors = null, nearThing = null, townStarted = false;    // a floor's eight doors (GET heights), what's in reach, whether she's been placed yet
@@ -179,15 +180,33 @@
 
   function cityLoad() { // GET city: the towns, every lot and who owns it, her plot, the catalog, the layout.
     cityAsked = Date.now();
-    return G.api(API + "city").then(cityTake).catch(function () { /* asked again in a few seconds */ });
+    return Promise.all([G.api(API + "city"), cityLayouts || G.api(API + "cities"), street || G.api(API + "streets")]).then(function (got) { // (the last two once, at the start: the other cities' maps, and which one she's in)
+      if (!cityLayouts) { cityLayouts = {}; got[1].cities.forEach(function (c) { cityLayouts[c.id] = c; }); cityId = got[2].city; }
+      cityTake(got[0]);
+    }).catch(function () { /* asked again in a few seconds */ });
   }
+
+  function cityBuild() { // The map of the city she's in.
+    const small = cityId !== "lumi" && cityLayouts && cityLayouts[cityId];
+    cityMap = small ? C.build(small, {}) : C.build(cityData.layout, cityData.towns);
+  }
+
+  function cityArrive(id) { // The train has brought her to another city: its map, and her on the platform.
+    cityId = id; cityBuild(); cityAt = C.arrive(cityMap, id === "lumi" ? "train" : "", homeTown());
+    cityStep = cityTap = hiding = route = routeThen = townList = null; officers = []; visitors = []; hunted = false; picks[tab] = 0;
+    Object.keys(strolls).forEach(function (k) { delete strolls[k]; });    // the townsfolk here stroll other pavements
+    cityParts = {}; citySig = ""; lastHouse = ""; lastList = ""; nearThing = townReach(); stepThrough();
+    townHere();
+  }
+
+  function hidden() { const at = hiding && cityFoot(); return Boolean(at && at.x === hiding.x && at.y === hiding.y); } // still in the door she ducked into (a step out of it ends that)
 
   function cityTake(data) { // Keep the city's answer: the map is built again only when a town grew.
     if (!data || !data.layout) return;
     cityData = data;
     if (snap && data.me && typeof data.me.coins === "number") { snap.coins = data.me.coins; $("lp-coins").textContent = money(data.me.coins); }
-    const towns = JSON.stringify(data.towns);
-    if (towns !== cityTowns || !cityMap) { cityTowns = towns; cityMap = C.build(data.layout, data.towns); cityStep = null; if (cityAt) cityAt = C.clean(cityMap, cityAt); }
+    const towns = cityId + JSON.stringify(data.towns);
+    if (towns !== cityTowns || !cityMap) { cityTowns = towns; cityBuild(); cityStep = null; if (cityAt) cityAt = C.clean(cityMap, cityAt); }
     cityParts = {}; citySig = ""; lastList = "";                          // the lots' pictures are drawn afresh
     townStart();
     if (snap) render();
@@ -196,10 +215,11 @@
   function townStart() { // Once both her save and the city are here: where she starts (?at=), and the first look round.
     if (townStarted || !snap || !cityMap) return;
     townStarted = true;
-    if (TI.parse(START_AT)) { enterInside(START_AT, true); return; }     // back from a game: inside its place, at its cabinet
+    if (cityId === "lumi" && TI.parse(START_AT)) { enterInside(START_AT, true); return; }     // back from a game: inside its place, at its cabinet
     cityAt = C.arrive(cityMap, START_AT, homeTown());                     // a doorstep, a plot, or (fresh into town) her own town's gate
     nearThing = townReach();
-    if (!START_AT && !cityData.me.home_town && !myLot()) { townList = { kind: "home-town" }; picks[tab] = 0; say("Welcome to Lumi City! Where shall we live? 🏡"); } // (only walking in fresh: back from a game she just carries on; the list's "Choose where to live" row is always there)
+    if (cityMap.small) say("We're still in " + cityMap.layout.name + "! The train brings us home. 🚆");
+    else if (!START_AT && !cityData.me.home_town && !myLot()) { townList = { kind: "home-town" }; picks[tab] = 0; say("Welcome to Lumi City! Where shall we live? 🏡"); } // (only walking in fresh: back from a game she just carries on; the list's "Choose where to live" row is always there)
     else say(START_AT ? "Back out in Lumi City! " + streetName() + "." : "Through the gate into " + TI.TOWN_NAME[homeTown()] + "! ✨");
     townHere();
   }
@@ -291,8 +311,12 @@
   }
 
   // ---- Out in the city -------------------------------------------------------------------------------------------
+  function parcelFor(t) { return Boolean(street && street.job && (t.kind === "lot" || t.kind === "place") && street.job.door === t.id && street.job.city === cityId); } // is her parcel for this door?
+
   function useCity(t) { // Use what she's walked up to in the city: go into a place, home, a friend's house, a sign, a gate.
     if (!t) return;
+    if (parcelFor(t)) { hiding = null; streetAsk({ action: "deliver" }); return; } // the parcel first
+    if (t.kind === "place" && cityMap.small) { hiding = { id: t.id, x: cityAt.x, y: cityAt.y }; say(t.place.say); townHere(); lastHouse = ""; return; } // the other cities' houses: she ducks inside, out of sight of the police
     if (t.kind === "place") {
       const id = t.id;
       if (TI.parse(id)) { enterInside(id); return; }                     // the lobbies, the office, the Arcade, the Casino, the Market, the field
@@ -303,7 +327,6 @@
     }
     if (t.kind === "lot") {
       const data = lotData(t.id), lot = t.lot;
-      if (street && street.job && street.job.lot === t.id) { streetAsk({ action: "deliver" }); return; } // the parcel first
       if (data && data.owner && data.owner.id === meId()) { townOpen("lumi-pet", "plot-" + t.id, "Home to my house! 🏡", "house-" + data.owner.id); return; }
       if (data && data.owner) { visit("house", data.owner.id, "plot-" + t.id, data.owner.name); return; }
       say(lot.address + " is for sale: " + money(plotSgc(data)) + " SGC. Ask at Lumi Realty, Downtown! 🏡"); return;
@@ -315,10 +338,11 @@
 
   function thingWords(t) { // What the first row says about whatever's in reach (city or inside): {icon, name, hint}.
     if (townAt) return { icon: t.icon, name: t.name, hint: t.hint };
+    if (t.kind === "place" && parcelFor(t)) return { icon: "📦", name: "Deliver the parcel", hint: t.place.name + " · " + money(street.job.pay) + " SGC" };
     if (t.kind === "place") { const p = t.place; return { icon: p.icon, name: p.name, hint: p.id === "cafe" && !RETRO_ON ? "Closed until Retro is turned on" : p.hint }; }
     if (t.kind === "lot") {
       const data = lotData(t.id) || {}, lot = t.lot;
-      if (street && street.job && street.job.lot === t.id) return { icon: "📦", name: "Deliver the parcel", hint: lot.address + " · " + money(street.job.pay) + " SGC" };
+      if (parcelFor(t)) return { icon: "📦", name: "Deliver the parcel", hint: lot.address + " · " + money(street.job.pay) + " SGC" };
       if (data.owner && data.owner.id === meId()) return { icon: "🏡", name: "My house", hint: lot.address + " · home, sweet second home" };
       if (data.owner) return { icon: "🏠", name: data.owner.name + "'s house", hint: lot.address + (data.list_price ? " · for sale: " + money(data.list_price) + " SGC" : " · knock, or walk in where it's open") };
       return { icon: "🪧", name: "Plot for sale", hint: lot.address + " · " + money(plotSgc(data)) + " SGC at Lumi Realty" };
@@ -561,7 +585,7 @@
     if (folkArt) folkArt.replaceChildren();                               // (the city draws everyone in its own picture)
     let me = houseArt.querySelector('[data-id="me"]');
     if (!me) me = cityFigure("me", myLook(), "", 64);
-    cityPut(me, cityAt.x, cityAt.y, facing < 0);
+    cityPut(me, cityAt.x, cityAt.y, facing < 0); me.classList.toggle("lp-cw-hid", hidden());
     const mark = nearThing ? nearThing.kind + ":" + nearThing.id : "";
     houseArt.querySelectorAll(".lp-cw-thing").forEach(function (g) { g.classList.toggle("lp-cw-near", g.dataset.thing === mark); });
     room.style.setProperty("--gx", String(Math.round((cityAt.x - view.x) / ZOOM - 500))); // her speech bubble follows her (in a room's units)
@@ -619,7 +643,8 @@
         local: function () { townList = { kind: "decorate" }; picks[tab] = 0; say("Ooh, let's make it pretty! Pick something and I'll show you. 🎨"); } }); // opens the decorate list from anywhere in the city
       out.push({ key: "goto", icon: "🧭", name: "Go to…", hint: "Home, the office, a place, a friend's house: she walks there", local: function () { townList = { kind: "goto" }; picks[tab] = 0; say("Where shall we go?"); } });
       out.push({ key: "where", icon: "📍", name: "Where am I?", hint: streetName(), local: function () { say("We're on " + streetName() + "." + (myLot() ? " Home is " + myLot().address + "." : "")); } });
-      if (cityData && !cityData.me.home_town && !myLot()) out.push({ key: "home-town", icon: "🏡", name: "Choose where to live", hint: "LefTown or Right-City", local: function () { townList = { kind: "home-town" }; picks[tab] = 0; } });
+      if (cityMap.small) out.push({ key: "leave-games", icon: "🚪", name: "Stop here for now", hint: "Back to her page. She waits for me in " + cityMap.layout.name, local: function () { if (framed) G.close(); else location.href = window.LUMI_PAGES + "lumi-pet"; } }); // no gates in the small cities
+      else if (cityData && !cityData.me.home_town && !myLot()) out.push({ key: "home-town", icon: "🏡", name: "Choose where to live", hint: "LefTown or Right-City", local: function () { townList = { kind: "home-town" }; picks[tab] = 0; } });
     }
     out.push({ key: "seen", icon: "👀", name: "Show me in town: " + (snap.pet.town_seen === false ? "off" : "on"),
       hint: snap.pet.town_seen === false ? "Nobody sees your Lumi here, and you still see theirs" : "Others in Lumi City see your Lumi, in her clothes, with her name", send: { action: "town_seen" } });
@@ -631,16 +656,16 @@
     const out = [], map = cityMap, mineLot = myLot(), town = homeTown();
     const go = function (key, icon, name, hint, t) { out.push({ key: key, icon: icon, name: name, hint: hint, local: function () { say("Off we go! 🧭"); goTo(t, true); } }); };
     const placeThing = function (id) { return C.things(map).find(function (t) { return t.kind === "place" && t.id === id; }); };
-    go("go-home", "🏢", "Home: " + (town === "right" ? "Lumi Heights East" : "Lumi Heights West"), "My apartment building" + (cityData.me.apt ? " · flat " + cityData.me.apt.label : ""), placeThing(TI.lobbyId(town)));
+    if (!map.small) go("go-home", "🏢", "Home: " + (town === "right" ? "Lumi Heights East" : "Lumi Heights West"), "My apartment building" + (cityData.me.apt ? " · flat " + cityData.me.apt.label : ""), placeThing(TI.lobbyId(town)));
     if (mineLot) go("go-house", "🏡", "My house", mineLot.address, C.things(map).find(function (t) { return t.kind === "lot" && t.id === mineLot.id; }));
     map.places.forEach(function (p) { if (p.id !== TI.lobbyId(town)) go("go-" + p.id, p.icon, p.name, p.hint, placeThing(p.id)); });
-    if (street && street.job) { const t = C.things(map).find(function (x) { return x.kind === "lot" && x.id === street.job.lot; }); if (t) go("go-job", "📦", "Deliver the parcel", street.job.address, t); }
+    if (street && street.job) { const t = C.things(map).find(parcelFor); if (t) go("go-job", "📦", "Deliver the parcel", street.job.address, t); }
     map.spots.forEach(function (s) { const w = St.word(s.kind); go("go-" + s.id, w.icon, s.name, w.hint, C.things(map).find(function (t) { return t.kind === "spot" && t.id === s.id; })); }); // Sad Girl Streets
     (cityData.lots || []).filter(function (l) { return l.owner && l.owner.id !== meId(); }).forEach(function (l) { // everyone's houses
       const lot = lotOnMap(l.id);
       if (lot) go("go-lot-" + l.id, "🏠", l.owner.name + "'s house", lot.address, C.things(map).find(function (t) { return t.kind === "lot" && t.id === l.id; }));
     });
-    ["left", "right"].forEach(function (side) { go("go-gate-" + side, "🚪", TI.TOWN_NAME[side] + " gate", "The way out, at the " + side + " end", C.things(map).find(function (t) { return t.id === "gate-" + side; })); });
+    if (!map.small) ["left", "right"].forEach(function (side) { go("go-gate-" + side, "🚪", TI.TOWN_NAME[side] + " gate", "The way out, at the " + side + " end", C.things(map).find(function (t) { return t.id === "gate-" + side; })); });
     return out.concat([backRow()]);
   }
 
@@ -687,7 +712,8 @@
   }
 
   function streetTake(data) { // Keep the server's answer: the coins, the line over the picture, and whether an officer holds her.
-    street = data; snap.coins = data.coins; $("lp-coins").textContent = money(data.coins);
+    street = data; if (TOWN && cityLayouts && data.city !== cityId) cityArrive(data.city); // the train
+    snap.coins = data.coins; $("lp-coins").textContent = money(data.coins);
     if (TOWN && data.cop && !townAt) { route = null; routeThen = null; if (!townList || townList.kind !== "street-cop") { townList = { kind: "street-cop" }; picks[tab] = 0; } }
     else if (townList && townList.kind === "street-cop") townList = null;
     streetLine();
@@ -704,7 +730,7 @@
   function streetRows(list) { // The rows of a street list, in town or at her safe.
     const open = function (next) { if (TOWN) deeper(townList, next); else { next.back = safeList; safeList = next; picks[ROOM] = 0; } };
     return St.rows(street, list, {
-      act: streetAsk, open: open, back: function () { return TOWN ? backRow(null, list.back) : { key: "safe-back", icon: "‹", name: "Back", hint: "Escape, Back or B does it too", local: safeBack }; },
+      act: streetAsk, open: open, home: !TOWN, back: function () { return TOWN ? backRow(null, list.back) : { key: "safe-back", icon: "‹", name: "Back", hint: "Escape, Back or B does it too", local: safeBack }; },
       sure: function (key, ask, send) { return function () { if (pendingConfirm !== key) { pendingConfirm = key; say(ask); return; } streetAsk(send); }; }, // coins: the first press asks
     });
   }
@@ -924,7 +950,9 @@
     townPolled = Date.now(); townPinged = Date.now();
     townListen();
     const body = { at: inside ? townAt : "city", inside: inside, x: Math.round(spot.x), y: Math.round(spot.y), face: facing < 0 ? -1 : 1 }; // (Lumi City: where she stands, not just which place)
-    if (!inside) body.district = C.district(cityMap, spot.x);             // which block she's in: who's near, and who hears her
+    if (!inside) body.city = cityId;
+    if (!inside && hidden()) { body.at = hiding.id; body.inside = true; }  // ducked into a door: nobody on the street sees her
+    else if (!inside) body.district = C.district(cityMap, spot.x);             // which block she's in: who's near, and who hears her
     return G.api(API + "town", body).then(function (data) {
       if (data.police) officers = data.police;
       if (!street && !streetBusy) streetAsk();                               // the first look: what she owes and carries
@@ -967,7 +995,7 @@
         p.x = step.x; p.y = step.y; p.face = step.face; placeFolk(p);
       } catch (e) { /* a garbled step is skipped */ }
     });
-    townFeed.addEventListener("police", function (event) { try { officers = JSON.parse(event.data).officers || []; drawOfficers(); } catch (e) { /* skipped */ } });
+    townFeed.addEventListener("police", function (event) { try { const p = JSON.parse(event.data); if (p.city === cityId) { officers = p.officers || []; drawOfficers(); } } catch (e) { /* skipped */ } });
     townFeed.addEventListener("street", function (event) { try { streetEvent(JSON.parse(event.data).what); } catch (e) { /* skipped */ } });
     townFeed.addEventListener("knock", function () { housePing(); }); // Someone at her door: the check-in brings who.
     townFeed.addEventListener("guestbook", function () { refresh().then(function () { say("Someone signed my guestbook! 📖"); }); }); // her own: look again
@@ -1365,7 +1393,7 @@
     folkSay = now + 9000 + Math.random() * 9000;
     const who = out[Math.floor(Math.random() * out.length)], words = houseArt.querySelector('[data-id="npc-' + who.id + '"] .lp-folk-say');
     if (!words) return;
-    words.textContent = TF.line(who.street, night, Math.random());
+    const talk = cityMap.layout.talk; words.textContent = talk ? talk[Math.floor(Math.random() * talk.length)] : TF.line(who.street, night, Math.random()); // each city its own gossip
     words.parentNode.classList.add("saying");
     setTimeout(function () { words.parentNode.classList.remove("saying"); }, 4200);
   }
