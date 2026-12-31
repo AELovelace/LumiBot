@@ -172,7 +172,8 @@ function spotOf(uid, city, last = null) {
   const house = room === 'house' ? houseIn(uid, city, last) : null;
   if (house) return { kind: 'store', store: house, name: safeName(house) };
   const p = whereIs(uid);
-  if (!p || p.inside || p.city !== city) return { kind: null };                     // nothing to trade inside the shops, nor in a city she isn't in
+  if (!p || p.city !== city) return { kind: null };
+  if (p.inside) return lumicity.plotsOf(uid).includes(p.at) && lumicity.cityOf(p.at) === city ? { kind: 'store', id: p.at, door: p.at, store: p.at, name: safeName(p.at) } : { kind: null }; // in the doorway of her own house (nobody outside sees her); else nothing to trade inside the shops, nor in a city she isn't in
   const t = p.x === null || p.y === null ? null : C.reach(cities.map(city), p);                // the doorstep she stands on
   if (!t) return { kind: null };
   if (t.kind === 'spot') return { kind: t.spot.kind, id: t.id, name: t.spot.name };

@@ -103,6 +103,8 @@ test("coats get dearer; a house bought at its plot has a safe of its own, hers a
   assert.match(v.said, /A home of my own/); assert.equal(v.coins, coins - land.price); assert.equal(total(), before); assert.equal(v.store.id, "l-1-7"); assert.equal(v.spot.door, "l-1-7"); refused(() => act(p, "house"), /no plot for sale/);
   give(p, "brew", 10, 90); act(p, "stash", { good: "brew", n: 10 }); assert.equal(view(p).carrying, 0);
   stand(q, "l-1-7"); assert.equal(view(q).store, undefined); assert.equal(view(q).spot.kind, "door"); refused(() => act(q, "fetch", { good: "brew", n: 1 }), /aren't that many/); refused(() => act(q, "house"), /no plot for sale/);
+  S.here(p, { city: "lumi", at: "l-1-7", inside: true, x: 0, y: 0 }); assert.equal(view(p).store.id, "l-1-7"); assert.ok(!S.outside("lumi").some((o) => o.uid === p)); // in her doorway: the safe is open, and no officer sees her
+  S.here(q, { city: "lumi", at: "l-1-7", inside: true, x: 0, y: 0 }); assert.equal(view(q).store, undefined);
   stand(p, "l-1-8"); assert.equal(view(p).land.more, true); assert.match(act(p, "house").said, /Another house/); assert.deepEqual(view(p).store.goods, []); // a second safe, empty
   assert.deepEqual(view(p).stores.map((x) => [x.id, x.room, x.used]), [["flat", 60, 12], ["l-1-7", 250, 10], ["l-1-8", 250, 0]]);
   stand(p, "l-1-7"); assert.deepEqual(act(p, "fetch", { good: "brew", n: 10 }).bag, [{ id: "brew", name: "Oni Brew", n: 10, cost: 90 }]);

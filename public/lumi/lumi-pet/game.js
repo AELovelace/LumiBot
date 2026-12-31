@@ -333,7 +333,7 @@
     }
     if (t.kind === "lot") {
       const data = lotData(t.id), lot = t.lot;
-      if (data && data.owner && data.owner.id === meId()) { chosenPlot = t.id; streetOpen(t); return; } // her own: the safe, and the way in
+      if (data && data.owner && data.owner.id === meId()) { chosenPlot = t.id; hiding = { id: t.id, x: cityAt.x, y: cityAt.y }; streetOpen(t); return; } // her own: into the doorway (out of sight of the police), to the safe and the way in
       if (data && data.owner) { visit("house", data.owner.id, "plot-" + t.id, data.owner.name); return; }
       say(lot.address + " is for sale: " + money(plotSgc(data)) + " SGC! 🏡"); streetOpen(t); return; // bought right here (or at Lumi Realty)
     }
@@ -724,7 +724,7 @@
     (TOWN ? townHere() : housePing() || Promise.resolve()).then(function () { return G.api(API + "streets", send); }).then(function (data) {
       const had = street ? street.debt : null; streetTake(data);
       if (data.said) say(data.said);
-      if (send && send.action === "house") { cityLoad(); effect("play", "✧ ✦ ✧"); setTimeout(refresh, 50); } // a new house: it stands there now
+      if (send && send.action === "house") { hiding = { id: data.spot.door, x: cityAt.x, y: cityAt.y }; townHere(); cityLoad(); effect("play", "✧ ✦ ✧"); setTimeout(refresh, 50); } // a new house: it stands there now
       if (send) { G.sound.unlock(); G.sound.tone(data.debt === 0 && had ? 1174.66 : 783.99, .1, 0, .12); if (send.action === "deliver") effect("cuddle", "📦"); }
     }).catch(function (refused) { say(refused.message); if (send && !(refused.status === 402)) setTimeout(streetAsk, 50); }) // refused: look again, something has changed
       .then(function () { streetBusy = false; lastList = ""; render(); });

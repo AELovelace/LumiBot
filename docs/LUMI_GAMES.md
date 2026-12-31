@@ -261,7 +261,8 @@ The streets of Lumi City are a trading game (Doll, 2026-12-31, SLB-17). Everythi
   quarter of every street profit until the debt is gone.
 * **The safe** in the bedroom of the apartment holds the first goods: 8 Sad Girl Tea and 4 Fairy Fizz. It holds 60.
 * **Houses are storage** (Doll, 2026-12-31: "that's the incentive to buying more houses"). Anyone may own as many plots as they like, in
-  all six cities, and **every house has a safe of its own for 250**. It opens at the house's front door and in its bedroom, and what lies
+  all six cities, and **every house has a safe of its own for 250**. It opens in the house's doorway (where
+  the police can't see her) and in its bedroom, and what lies
   in it stays in that house. There are no separate drophouses. A house can't be listed or sold while its safe has something in it, and a
   listed house takes nothing in. All of a player's houses share one furnished inside; each has its own style and yard.
 * **Dealers** (one Downtown, one in each town) buy and sell. All players share the prices: buying makes a good dearer for
