@@ -254,8 +254,12 @@ The streets of Lumi City are a trading game (Doll, 2026-12-31, SLB-17). Everythi
   safe too, a bigger one. **Drophouses** are bought on the street, each one dearer than the last.
 * **Dealers** (one Downtown, one in each town) buy and sell. All players share the prices: buying makes a good dearer for
   everybody, selling makes it cheaper, and it settles again. The news can move a price a lot. Not everything is traded all the time.
-* **The police** only chase a Lumi who carries goods. They are slower than she is; any door shakes them off. Caught: bribe, drop
-  it all, or run (55%; else half of it is gone). No answer in 30 seconds, or closing the page in a chase, costs a third.
+* **The police** only chase a Lumi who carries goods. They are slower than she is; any door shakes them off. Whoever is
+  caught is in a **real fight, with her own Lumi's skills**: her moves, MP, mods, glow, stats and fight items against one officer of her
+  level. 15 goods or more bring a tougher officer, 40 or more a serious one, and each city's police has its own element, so the right move
+  counts (`police.ranks` and `police.squads` in `streets.json`). A win keeps the goods and gives EXP (no coins); a loss costs half of them.
+  Bruises stay, as after any fight. Every turn she can also run (a quick Lumi gets away more easily; a failed try costs the turn), bribe,
+  or drop it all. No answer in 45 seconds, or closing the page in a chase, costs a third.
 * **Jobs:** the board Downtown gives out parcels for somebody's door. They pay by the length of the walk, up to 1,000 SGC a day.
 
 **Where the coins come from.** Nothing is minted. Purchases go to Lumi-Town, sales are paid by Lumi-Town Bank. A pile of goods
@@ -267,14 +271,30 @@ Casino** pays for the sale or the wage (the mob finances the street trade), as l
 |---|---|
 | Every number (prices, limits, police, jobs) | `src/lumi/data/streets.json` |
 | Where dealers, Tewi, the board and the drophouses stand | `spots` in `src/lumi/data/city.json` (`at` = the tile she stands on, in that chunk) |
-| The rules / the officers | `src/lumi/city/streets.js` / `src/lumi/city/police.js` |
+| The rules / the officers / the fight with one | `src/lumi/city/streets.js` / `police.js` / `arrest.js` |
 | The menus and drawings | `public/lumi/lumi-pet/street-ui.js` |
 | Tables | `lumi_streets` (one row a person), `lumi_streets_market` (how far trades moved each price, and the seed) |
 | Switch it off | game `streets` (and `jobs`) on the Lumi admin page: buying, coats, drophouses and paying stop |
 
 **Trying it:** the same test server as below in Lumi-Dungeons' section, then `/lumipet/lumi-town?at=garden`.
 `/try/street?n=1&bag=tea:20&debt=50` sets goods and debt, `/try/cop?n=1&dx=-5` puts an officer five tiles away.
-Tests: `tests/lumi/city_streets.test.mjs`. Still to come: the BBS's door into the same world.
+Tests: `tests/lumi/city_streets.test.mjs`.
+
+### Lumi City on the BBS
+
+The same city in plain characters, for callers with a linked Discord account (`src/lumi/mud/city.js`). It is one more way to look and walk:
+rules, prices, limits, police and people are the website's, and both see each other. Its menus come from the page's own `street-ui.js`,
+so a new row there appears on the BBS by itself. Buildings show their name and `[]` for the door; `$$` dealer, `Tw` Tewi, `??` job board,
+`==` train, `P` police, `@` Lumis (your own is pink). Arrows walk, Enter uses what is near, Esc opens the menu, Tab lists places to walk to.
+A step takes as long as on the website however fast the keys come, or a held key would outrun the police. Shifts at work are only on the website.
+
+* The door is the dungeon's: `POST /api/mud/door` with `game: "city"` (403 without a linked account). The answer names the game, so the
+  BBS knows whether this LumiBot has a city; before that it opens its old Sad Girl Streets.
+* The tavern has two doors on the BBS and on the website: ADVENTURE to the dungeons, and LUMI CITY out to the street. The city's
+  tavern leads back in.
+* **Old BBS money:** what somebody still had in the old game is paid once, $1,000 = 1 SGC after their old debt, out of Lumi-Town Bank
+  (`src/bbs/streets.js`): no new coins. The BBS side is `sgc_lumicity.js` (nec-re, `fleet/bbs`).
+* Tests: `tests/lumi/mud_city.test.mjs`; with a real terminal: `fleet/bbs/test_lumicity.py` against `tests/lumi/mud_try_server.mjs`.
 
 ### The six cities
 

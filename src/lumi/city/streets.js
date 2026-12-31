@@ -27,6 +27,7 @@ const sgc = require('../sgc');
 const { HOUSES } = require('../pet/lumihouse');
 const { conflict, badRequest } = require('../errors');
 const lumicity = require('./lumicity');
+const arrest = require('./arrest');                                                  // the fight with an officer
 const cities = require('./cities');
 const C = require('../../../public/lumi/lumi-pet/city-map.js');                     // the map: pure, shared with the page
 const RULES = require('../data/streets.json');
@@ -74,8 +75,15 @@ function load(uid) {
   }
   const today = dayKey();
   const me = { uid, debt: row.debt, day: today, profit: row.day === today ? row.profit : 0, ...parseJson(row.state, {}) }; // a new day: a new limit
-  if (me.cop && nowMs() > me.cop.until) { lose(me.bag, RULES.police.gone_costs); me.cop = null; me.calm = nowMs() + RULES.police.calm * 1000; save(me); } // she never answered
+  if (me.cop && nowMs() > me.cop.until) { lose(me.bag, RULES.police.gone_costs); release(me, 'gone', RULES.police.calm * 1000); save(me); } // she never answered
   return me;
+}
+
+/** The officer lets go: the fight is written into her Lumi, and she has a moment of peace. Returns words about what she won. */
+function release(me, outcome, calm) {
+  const words = arrest.finish(me.uid, me.cop.fight, outcome);
+  me.cop = null; me.calm = nowMs() + calm;
+  return words;
 }
 
 /** Write her row back. */
@@ -116,6 +124,9 @@ function here(uid, { city = cities.HOME, at, inside, x, y }) {
   if (seen.size > 2000) for (const [k, p] of seen) if (nowMs() - p.when > SEEN_MS) seen.delete(k); // guard: forget who left
   seen.set(uid, { city, at, inside: Boolean(inside), x, y, when: nowMs() });
 }
+
+/** She has gone in and upstairs: what she said from the street is older than her bedroom, even within the same millisecond. */
+function upstairs(uid) { const p = seen.get(uid); if (p) { p.inside = true; p.when = Math.min(p.when, nowMs() - 50); } }
 
 /** Where she is, or null when her page has gone quiet. */
 function whereIs(uid) {
@@ -398,16 +409,16 @@ const ACTS = {
   },
 
   /** She answers the officer who caught her: bribe, drop or run. */
-  face(me, spot, { how }, name) {
+  face(me, spot, { how }, name) {                                                   // an officer holds her: a real fight (arrest.js), or a bribe, or down the drain
     if (!me.cop) throw conflict('Nobody is after me.');
-    const who = me.cop.name;
-    let words;
-    if (how === 'bribe') { const paid = sgc.spend(me.uid, name, bribe(me), GAME, 'bribe', { exact: true }); words = `${who} takes ${paid} SGC and looks at the clouds.`; }
-    else if (how === 'drop') words = `${lose(me.bag, 1)} things go down the drain. "Move along."`;
-    else if (rand() < RULES.police.run) words = 'Around two corners, over a fence: I got away! ✨';
-    else words = `${who} grabs my coat: ${lose(me.bag, RULES.police.run_costs)} things are gone.`;
-    me.cop = null; me.calm = nowMs() + RULES.police.calm * 1000;                    // a moment of peace
-    return words;
+    const { name: who, fight } = me.cop, calm = RULES.police.calm * 1000;
+    if (how === 'bribe') { const paid = sgc.spend(me.uid, name, bribe(me), GAME, 'bribe', { exact: true }); release(me, 'bribe', calm); return `${who} takes ${paid} SGC and looks at the clouds.`; }
+    if (how === 'drop') { release(me, 'drop', calm); return `${lose(me.bag, 1)} things go down the drain. "Move along."`; }
+    const { over, said } = arrest.turn(me.uid, fight, how || 'run', rand);          // her turn, and the officer's answer
+    if (!over) { me.cop.until = nowMs() + RULES.police.answer * 1000; return said; } // on it goes, with new time to think
+    const got = release(me, over, over === 'victory' ? 2 * calm : calm);            // a beaten officer needs a longer break
+    if (over === 'victory') return `${said} ${who} needs a little lie-down. Everything is still in my coat! ${got}`;
+    return over === 'ran' ? said : `${said} ${who} empties half my coat: ${lose(me.bag, RULES.police.loss_costs)} things are gone. A potion or a rest mends the bruises.`;
   },
 };
 
@@ -437,7 +448,7 @@ function view(uid) {
   const now = nowMs(), me = load(uid), spot = spotOf(uid, me.city), n = news(now), list = (pile) => Object.entries(pile || {}).map(([id, p]) => ({ id, name: GOOD[id].name, n: p.n, cost: p.cost }));
   const out = {
     city: me.city, city_name: cities.name(me.city), coins: sgc.balance(uid), debt: me.debt, coat: me.coat, carrying: count(me.bag), bag: list(me.bag), left: profitLeft(me), cut: RULES.cut,
-    cop: me.cop && { name: me.cop.name, until: me.cop.until - now, bribe: bribe(me) }, news: n && n.words,
+    cop: me.cop && { name: me.cop.name, until: me.cop.until - now, bribe: bribe(me), fight: arrest.view(uid, me.cop.fight) }, news: n && n.words,
     job: me.job && now < me.job.until ? { city: me.job.city, door: me.job.door, address: me.job.address, pay: me.job.pay, left: me.job.until - now } : null,
     stores: ['flat', 'house', ...me.drops].filter((s) => roomIn(me, s) || count(me.stash[s])).map((s) => ({ id: s, room: roomIn(me, s), used: count(me.stash[s]) })), // where her things are
     spot: { kind: spot.kind, id: spot.id || null, name: spot.name || null },
@@ -463,7 +474,7 @@ function wanted(uid) {
 function caught(uid, officer) {
   const me = load(uid);
   if (me.cop || !count(me.bag)) return false;
-  me.cop = { name: officer, until: nowMs() + RULES.police.answer * 1000 };
+  me.cop = { name: officer, until: nowMs() + RULES.police.answer * 1000, fight: arrest.begin(uid, officer, me.city, count(me.bag)) };
   save(me);
   require('./career').caught(uid);                                                  // her record at work isn't clean for a while (required here: career.js requires this file)
   return true;
@@ -479,7 +490,7 @@ function vanished(uid) {
 module.exports = {
   GAME, RULES, GOODS, ACTS: Object.keys(ACTS),                             // constants
   createTables, load, save, count,                                                  // her row
-  here, whereIs, outside, spotOf,                                              // where she stands
+  here, upstairs, whereIs, outside, spotOf,                                              // where she stands
   news, traded, price, cost, gain, profitLeft,                                      // the market
   act, view, wage, wanted, caught, vanished,                                              // the game
   setRand(fn) { rand = typeof fn === 'function' ? fn : Math.random; },              // tests: their own dice

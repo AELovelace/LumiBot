@@ -139,7 +139,7 @@ function body(h, app) {
   <ul class="lp-chat-log" id="lp-chat-log" aria-label="What's being said here" aria-live="polite" hidden></ul>
   <div class="lp-tabs" role="tablist" aria-label="What to do" data-count="${app.tabs.length}">
     ${tabs}
-  </div>
+  </div>${app.slug === 'lumi-garden' ? '\n  <button type="button" class="lp-out" id="lp-out">🏘 Back to town</button>' : ''}
   <div class="lp-tint" id="lp-tint" hidden>
     ${tints}
   </div>

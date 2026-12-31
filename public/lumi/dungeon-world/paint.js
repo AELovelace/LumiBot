@@ -40,9 +40,15 @@
     { name: "window", art: function () { return PARTS.window(true); }, box: [766, 100, 134, 140], x: 28.4, y: -0.4, size: 0.9 },
     { name: "bar", art: PARTS.bar, box: [48, 46, 288, 342], x: 3.9, y: 3, size: 0.86 }, { name: "hearth", art: PARTS.hearth, box: [544, 28, 184, 328], x: 19.5, y: 3, size: 0.9 },
     { name: "quests", art: PARTS.questBoard, box: [342, 140, 120, 120], x: 34, y: 2.4, size: 1.5 }, { name: "sign", art: PARTS.sign, box: [436, 24, 128, 100], x: 15.2, y: -1.4, size: 1 },
-    { name: "lantern", art: function () { return PARTS.lantern(30, 52); }, box: [-20, 24, 100, 96], x: 7.6, y: -1, size: 1 }, { name: "lantern", art: function () { return PARTS.lantern(30, 52); }, box: [-20, 24, 100, 96], x: 24, y: -1, size: 1 }, { name: "lantern", art: function () { return PARTS.lantern(30, 52); }, box: [-20, 24, 100, 96], x: 31, y: -1, size: 1 },
+    { name: "lantern", art: function () { return PARTS.lantern(30, 52); }, box: [-20, 24, 100, 96], x: 7.6, y: -1, size: 1 }, { name: "lantern", art: function () { return PARTS.lantern(30, 52); }, box: [-20, 24, 100, 96], x: 22.2, y: -1, size: 1 }, { name: "street", art: street, box: [0, 0, 170, 250], x: 25, y: 3, size: 0.95 }, { name: "lantern", art: function () { return PARTS.lantern(30, 52); }, box: [-20, 24, 100, 96], x: 31, y: -1, size: 1 },
     { name: "barrels", art: PARTS.barrels, box: [-4, 336, 56, 140], x: 0.95, y: 7.9, size: 0.6 }, { name: "barrels", art: PARTS.barrels, box: [-4, 336, 56, 140], x: 38, y: 7.9, size: 0.6 },
   ];
+  function street() { // The tavern's street door, half open on Lumi City's lights, with its own neon sign (tiles.js: CITY)
+    return '<path d="M12 250 V74 Q85 26 158 74 V250 Z" fill="#2a180e"/><path d="M24 250 V82 Q85 44 146 82 V250 Z" fill="#160b2e"/>' +
+      '<rect x="34" y="130" width="22" height="90" fill="#2b1c55"/><rect x="60" y="104" width="26" height="116" fill="#3a2470"/><rect x="90" y="142" width="20" height="78" fill="#2b1c55"/><g fill="#ffdc83"><rect x="39" y="140" width="5" height="6"/><rect x="47" y="158" width="5" height="6"/><rect x="66" y="114" width="5" height="6"/><rect x="75" y="130" width="5" height="6"/><rect x="66" y="152" width="5" height="6"/><rect x="95" y="152" width="5" height="6"/></g>' +
+      '<path d="M24 250 L60 214 H112 L146 250 Z" fill="#70ebea" opacity=".35"/><path d="M146 82 V250 L112 232 V98 Z" fill="#6b4022" stroke="#3a2011" stroke-width="3"/><circle cx="119" cy="172" r="4" fill="#d8b24a"/><path d="M12 250 V74 Q85 26 158 74 V250" fill="none" stroke="#8a5a30" stroke-width="7"/>' +
+      '<rect x="22" y="8" width="126" height="34" rx="7" fill="#0b0618" stroke="#70ebea" stroke-width="3"/><text x="85" y="32" font-size="19" font-weight="700" font-family="monospace" text-anchor="middle" fill="#ff8ecb">LUMI CITY</text>';
+  }
   const TABLE = { name: "table", art: PARTS.table, box: [770, 318, 202, 154], size: 0.62 };
 
   // ---- The ground: painted once for each floor, and again when more of it is seen.

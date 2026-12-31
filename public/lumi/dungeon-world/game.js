@@ -46,6 +46,7 @@
     else if (e.t === "state") { state = e; ends = e.turn ? performance.now() + e.turn * 1000 : 0; hud(); windows(); }
     else if (e.t === "line") say(e.k, e.x);
     else if (e.t === "type") talk(e.x);
+    else if (e.t === "bye" && e.to === "city") { gone = true; hang(); veil("Out into the lights of Lumi City …", false); location.href = $("dw-city").href; } // through the tavern's street door
     else if (e.t === "bye") { gone = true; hang(); veil("Your Lumi waves goodbye.", true); }
   }
 

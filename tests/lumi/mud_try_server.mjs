@@ -9,6 +9,7 @@ import { setBalance } from "./lumi_env.mjs";
 
 const require = createRequire(import.meta.url); const mud = require("../../src/lumi/routes/mud.js"); const trips = require("../../src/lumi/mud/trips.js");
 const tiles = require("../../src/lumi/mud/tiles.js");
+const streets = require("../../src/lumi/city/streets.js"), police = require("../../src/lumi/city/police.js"), cities = require("../../src/lumi/city/cities.js"), payout = require("../../src/bbs/streets.js"); police.start(); // Lumi City, its police, and the old game's payout
 const [port, key, cert] = process.argv.slice(2); const LAG = Number(process.env.TRY_LAG) || 0; // ms that every typed line and step takes longer: the live one needs about 60
 const find = (name) => [...mud.theWorld().players.values()].find((p) => p.name === name);
 
@@ -31,12 +32,16 @@ const TRY = {
   unspent: (q) => { const zero = Object.fromEntries(Object.keys(petOf(q.id).stat_points).map((k) => [k, 0])); setPet(q.id, { level: 20, skills: [], stat_points: zero, mods_owned: ['aether-coil'], mods: [null, null, null, null, null] }); return {}; }, // every point waits
   drop: () => { server.closeAllConnections(); return {}; },                                                 // every line drops
   restart: () => { server.closeAllConnections(); mud.stop(); return {}; },                                  // like a restart of the bot
+  bag: (q) => env.db.tx(() => { const me = streets.load(q.id); me.bag = Number(q.n) ? { tea: { n: Number(q.n), cost: 40 } } : {}; me.calm = 0; streets.save(me); return {}; }), // goods in her coat
+  spot: (q) => { const p = [...mud.theCity().players.values()].find((x) => x.uid === q.id), s = cities.map(p.city).spots.find((x) => x.id === q.spot); p.at = { x: s.x, y: s.y }; p.hiding = false; mud.theCity().refresh(p); return {}; }, // to this place in Lumi City
+  caught: (q) => { env.db.tx(() => streets.caught(q.id, "Officer Komachi")); require("../../src/lumi/events.js").publish(require("../../src/lumi/town/lumitown.js").CHANNEL, "street", { uid: q.id, what: "caught" }); return {}; }, // an officer has her
   look: (q) => ({ trip: trips.get(q.id), coins: coins(q.id), pet: petOf(q.id) }),                           // what is stored
 };
 const server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
   req.headers.host = `localhost:${port}`;                                                                    // the BBS leaves the port out; live there is none
   const url = new URL(req.url, `https://${req.headers.host}`);
   if (url.pathname.startsWith("/try/")) { let out; try { out = TRY[url.pathname.slice(5)](Object.fromEntries(url.searchParams)); } catch (e) { out = { error: String(e.stack) }; } if (!res.destroyed) { res.end(JSON.stringify(out)); } return; }
+  if (url.pathname === "/games/bbs/streets") { let body = ""; req.on("data", (d) => { body += d; }); req.on("end", () => { let a; try { a = { ok: true, ...payout.answer(JSON.parse(body)) }; } catch (e) { a = { ok: false, error: e.message }; } res.end(JSON.stringify(a)); }); return; } // as src/bbs/door.js does
   const go = () => env.lumi.handleLumiRequest(req, res, url).then((ok) => { if (!ok) { res.writeHead(404); res.end(); } });
   if (LAG && url.pathname.endsWith("/send")) setTimeout(go, LAG); else go();                                 // as slow as the real way there
 });

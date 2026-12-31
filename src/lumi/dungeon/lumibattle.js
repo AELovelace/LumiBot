@@ -641,9 +641,9 @@ function teamFighter(pet, userId, carry) {
   return { ..._lumi(pet, carry), user: String(userId), boost: has(pet, 'boost') ? pet.boost : null, guarding: false }; // plus owner, boost
 }
 
-/** One creature for a co-op fight, by catalog id. */
-function teamFoe(entryId, level, lumiLevel, lumiElement) {
-  return _enemy(_ENEMIES[entryId], level, lumiLevel, lumiElement);                 // scaled like a solo one
+/** One creature for a co-op fight, by catalog id, or an entry of the same shape (the city's police: city/arrest.js). */
+function teamFoe(entry, level, lumiLevel, lumiElement) {
+  return _enemy(typeof entry === 'string' ? _ENEMIES[entry] : entry, level, lumiLevel, lumiElement);                 // scaled like a solo one
 }
 
 /** A co-op fight: rounds of every standing Lumi in seat order, then every standing creature. */

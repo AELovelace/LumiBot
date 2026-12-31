@@ -133,14 +133,30 @@ test("the police leave an empty coat alone, chase a full one, lose her indoors, 
   assert.equal(S.wanted(p), false); clock += 31_000; assert.equal(S.wanted(p), true);              // a moment of peace
 });
 
-test("run, drop, say nothing, or close the page: each has its price", () => {
+test("bribe, run, drop, say nothing, or close the page: each has its price", () => {
   const p = person(0), grab = () => { give(p, "tea", 20, 40); db.tx(() => S.caught(p, "Officer Komachi")); };
   grab(); refused(() => { try { act(p, "face", { how: "bribe" }); } catch (e) { if (e.status === 402) throw new Error("402"); throw e; } }, /402/); assert.ok(view(p).cop); // no coins: still held
   S.setRand(() => 0.1); act(p, "face", { how: "run" }); assert.equal(view(p).carrying, 20);
-  S.setRand(() => 0.9); grab(); act(p, "face", { how: "run" }); assert.equal(view(p).carrying, 10);
-  grab(); act(p, "face", { how: "drop" }); assert.equal(view(p).carrying, 0);
-  grab(); clock += 31_000; assert.equal(view(p).cop, null); assert.equal(view(p).carrying, 13);     // 7 of 20 gone
+  S.setRand(() => 0.95); grab(); act(p, "face", { how: "run" }); assert.ok(view(p).cop); assert.equal(view(p).carrying, 20); // no way through: a turn lost, not the goods
+  act(p, "face", { how: "drop" }); assert.equal(view(p).carrying, 0);
+  grab(); clock += 46_000; assert.equal(view(p).cop, null); assert.equal(view(p).carrying, 13);     // 7 of 20 gone
   give(p, "tea", 20, 40); db.tx(() => S.vanished(p)); assert.equal(view(p).carrying, 13);
+});
+
+test("an officer is fought with Lumi's own skills: level, moves, MP, items and speed; a win keeps the goods, a loss costs half", () => {
+  const saves = require("../../src/lumi/pet/save.js"), B = require("../../src/lumi/dungeon/lumibattle.js"), Ui = require("../../public/lumi/lumi-pet/street-ui.js");
+  const p = person(100), before = total(), pet = (fn) => db.tx(() => { const it = saves.load(p, { now: clock, seen: false }); const out = fn(it); saves.save(p, it); return out; });
+  const grab = (n = 20) => { give(p, "tea", n, 40); db.tx(() => S.caught(p, "Officer Komachi")); return view(p).cop.fight; };
+  const tree = B.CATALOG.trees[0].nodes.filter((x) => x.kind === "move").map((x) => x.id); pet((it) => { it.level = 12; it.glow = "zephyr"; it.potions = 1; it.kit = { ether: 1 }; it.skills = tree; it.moves = ["pounce", "glow-spark", tree[0]]; it.stat_points = { ...it.stat_points, attack: 11, magic: 30, hp: 20, speed: 16 }; });
+  let f = grab(); assert.equal(f.player.level, 12); assert.equal(f.enemy.level, 12); assert.deepEqual(f.player.moves.map((m) => m.id), ["pounce", "glow-spark", tree[0]]); assert.equal(f.player.element, "wind"); assert.deepEqual(f.enemy.weak, ["wind"]);
+  assert.ok(f.run > 55); assert.deepEqual(f.items.map((i) => [i.id, i.n]), [["potion", 1], ["ether", 1]]); assert.equal(db.tx(() => S.caught(p, "x")), false); // one officer at a time
+  const sent = [], rows = Ui.rows(view(p), { kind: "street-cop" }, { act: (x) => sent.push(x), back: () => ({}), sure: (k, a, s) => () => sent.push(s) }); assert.match(rows[1].hint, /Super effective/); rows[2].local(); rows.at(-1).local(); assert.deepEqual(sent, [{ action: "face", how: "move2" }, { action: "face", how: "drop" }]);
+  refused(() => act(p, "face", { how: "move3" }), /doesn't have that move/); refused(() => act(p, "face", { how: "potion" }), /full health/); refused(() => act(p, "face", { how: "x-attack" }), /None|doesn't know/);
+  S.setRand(() => 0.5); let v = act(p, "face", { how: "move1" }); assert.match(v.said, /super effective/); assert.ok(v.cop.fight.player.hp < v.cop.fight.player.hpMax); assert.ok(v.cop.until > 44_000);
+  const hurt = v.cop.fight.player.hp; v = act(p, "face", { how: "potion" }); assert.match(v.said, /potion restores/); assert.equal(pet((it) => it.potions), 0); assert.ok(hurt > 0); refused(() => act(p, "face", { how: "potion" }), /None of those|full health/);
+  for (let i = 0; i < 40 && v.cop; i++) v = act(p, "face", { how: "move1" }); assert.match(v.said, /lie-down.*EXP/); assert.equal(v.carrying, 20); assert.equal(pet((it) => it.wins), 1); assert.ok(pet((it) => it.wound) > 0); assert.equal(S.wanted(p), false); clock += 61_000; assert.equal(S.wanted(p), true);
+  pet((it) => { it.level = 1; it.wound = 0.95; it.stat_points = Object.fromEntries(B.STAT_KEYS.map((k) => [k, 0])); it.skills = []; it.moves = ["pounce"]; }); f = grab(50); assert.ok(f.enemy.hpMax > f.player.hp); v = act(p, "face", { how: "move0" }); for (let i = 0; i < 40 && v.cop; i++) v = act(p, "face", { how: "move0" });
+  assert.match(v.said, /empties half my coat: 25 things/); assert.equal(v.carrying, 25); assert.equal(pet((it) => it.losses), 1); assert.equal(total(), before); // and never a coin made
 });
 
 test("six cities, each whole: every door, dealer, board and drophouse can be walked to from the station", () => {

@@ -866,6 +866,10 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
       talk(p, words, [p, o], (l, x) => (x === p ? `You tell ${o.name}: ${l}` : `${p.name} tells you: ${l}`));
     },
     ignore: (p, rest) => { const o = named(rest); if (!o || o === p) no('Ignore whom? "who" shows everybody.'); const on = !p.ignore.has(o.key); if (on) p.ignore.add(o.key); else p.ignore.delete(o.key); tell(p, 'info', on ? `You don't hear ${o.name} any more. "ignore ${o.name}" again undoes it.` : `You hear ${o.name} again.`); },
+    city: (p) => {                                                                 // the tavern's street door: Lumi City, on the page or on the BBS
+      if (p.trip) no('First out of the dungeon: "home".'); if (!p.uid) no('Lumi City is for club members with a linked Discord account (You > Discord).');
+      p.quit = true; tell(p, 'info', 'Out of the door, into the lights of Lumi City!'); if (p.send) p.send({ t: 'bye', to: 'city' });
+    },
     quit: (p) => { p.quit = true; tell(p, 'info', p.trip ? 'Your Lumi waits for you where she is, for two hours. After that she goes home without her satchel.' : 'See you soon!'); if (p.send) p.send({ t: 'bye' }); },
     ...pages(desk.commands(() => api, { calm, no })),                                     // me, skills, learn, moves, equip, mods, fit, stats, raise, auto, shop, buy, drink ...
   };
@@ -921,7 +925,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
       if (open.length > 7) add(`go page ${(page + 1) * 7 < open.length ? page + 1 : 0}`, 'More'); add('close', 'Back'); return list;
     }
     if (listed) { for (const [cmd, words] of desk.menu(api, p, listed, extra)) add(cmd, words); add('close', 'Back'); return list; } // the shop, the skills
-    if (!p.floor) { add('go', 'Explore'); add('me', 'My Lumi'); add('skills', 'Skills'); add('shop', 'Shop'); add('who', 'Who is here'); add('help', 'Help'); add('quit', 'Leave'); return list; } // the tavern
+    if (!p.floor) { add('go', 'Explore'); add('city', 'Lumi City'); add('me', 'My Lumi'); add('skills', 'Skills'); add('shop', 'Shop'); add('who', 'Who is here'); add('help', 'Help'); add('quit', 'Leave'); return list; } // the tavern
     const room = roomOf(p);
     if (inFight(p)) {
       const lumi = room.fight.lumis[seatOf(p)];                                    // her moves
@@ -1006,7 +1010,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     else tell(p, 'info', p.guest ? 'You play a trial Lumi. She is gone when you leave.' : 'You play a trial Lumi. Link Discord (You > Discord) and your own Lumi from Lumi-Town plays, with everything she finds.'); // honest
     if (p.floor) { tell(p, 'info', 'Your Lumi is where you left her.'); all(near(p), 'info', `${label(p)} looks up again.`); if (!p.view) look(p); } // still there
     else if (p.trip) { tell(p, 'info', 'Your Lumi is still out exploring, her satchel in her paw.'); arrive(p, 'again'); } // a trip from before
-    else { arriveTavern(p, `${p.name} comes in.`); if (p.view) tell(p, 'help', p.view.scene ? 'The arrows walk. Through the door adventures wait.' : 'You are the pink @. The arrows walk. Through the DOOR adventures wait.'); else look(p); } // the tavern
+    else { arriveTavern(p, `${p.name} comes in.`); if (p.view) tell(p, 'help', p.view.scene ? 'The arrows walk. The door below leads to the dungeons, the one beside the fire out to LUMI CITY.' : 'You are the pink @. The arrows walk. Through the DOOR adventures wait, and CITY leads out to Lumi City.'); else look(p); } // the tavern
     touch(p); flush();
     return p;
   }

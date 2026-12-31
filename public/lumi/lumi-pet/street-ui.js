@@ -5,9 +5,9 @@
    ctx for the menus: act(send) does something, open(list) goes one list deeper, back() is the row that goes back. */
 (function (root, make) {
   const node = typeof module === "object" && module.exports;
-  const ui = make(node ? require("./town-art.js") : root.LumiPetTownArt);
+  const ui = make(node ? require("./town-art.js") : root.LumiPetTownArt, node ? require("./battle-ui.js") : root.LumiPetBattle);
   if (node) module.exports = ui; else root.LumiStreetUi = ui;
-})(typeof self !== "undefined" ? self : this, function (TwA) {
+})(typeof self !== "undefined" ? self : this, function (TwA, Bt) {
   "use strict";
   const K = TwA.KIT, rect = K.rect, circle = K.circle, oval = K.oval, path = K.path, tube = K.tube, box = K.box, neon = K.neon, glow = K.glow;
 
@@ -52,12 +52,18 @@
     }).concat([ctx.back()]);
   }
 
-  function cop(d, ctx) { // An officer has her by the coat.
-    return [
-      { key: "cop-run", icon: "🏃", name: "Run!", hint: "Maybe I get away. If not, half of it is gone", local: function () { ctx.act({ action: "face", how: "run" }); } },
-      { key: "cop-bribe", icon: "💴", name: "Bribe " + d.cop.name, hint: money(d.cop.bribe) + " and they look away", local: function () { ctx.act({ action: "face", how: "bribe" }); } },
-      { key: "cop-drop", icon: "🕳", name: "Drop it all", hint: d.carrying + " things down the drain", local: function () { ctx.act({ action: "face", how: "drop" }); } },
-    ];
+  function cop(d, ctx) { // An officer has her by the coat: her moves against theirs (src/lumi/city/arrest.js), or another way out.
+    const f = d.cop.fight, does = function (how) { return function () { ctx.act({ action: "face", how: how }); }; };
+    return f.player.moves.map(function (m, i) {
+      const strong = f.enemy.weak.indexOf(m.element) >= 0;
+      return { key: "move" + i, icon: Bt.ICON[m.element] || Bt.ICON.none, name: m.name, hint: (strong ? "Super effective! · " : "") + Bt.describeMove(m) + (m.mp > f.player.mp ? " · not enough MP" : ""), local: does("move" + i) };
+    }).concat([{ key: "cop-defend", icon: "🛡", name: "Defend", hint: "Halve the next hit · gather 6 MP", local: does("defend") }], f.items.map(function (it) {
+      return { key: "cop-" + it.id, icon: it.icon || "✨", name: it.name + " (" + it.n + ")", hint: it.about, local: does(it.id) };
+    }), [
+      { key: "cop-run", icon: "🏃", name: "Run!", hint: f.run + " in 100 that I get away: speed helps", local: does("run") },
+      { key: "cop-bribe", icon: "💴", name: "Bribe " + d.cop.name, hint: money(d.cop.bribe) + " and they look away", local: does("bribe") },
+      { key: "cop-drop", icon: "🕳", name: "Drop it all", hint: d.carrying + " things down the drain", local: ctx.sure("cop-drop", "All " + d.carrying + " things down the drain? Press again!", { action: "face", how: "drop" }) },
+    ]);
   }
 
   function dealer(d, ctx) { // The dealer's goods, each opening its own list.

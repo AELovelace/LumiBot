@@ -10,13 +10,13 @@ const eco = require("../../src/sadgirlEconomyStore.js"), web = require("../../sr
 const port = await new Promise((done) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => done(p)); }); });
 let n = 0; const person = (coins = 0) => { const id = `9200000000000${String(++n).padStart(5, "0")}`; setBalance(eco, id, coins); return id; }, run = () => `streets-77-u${++n}-1-1767000000`;
 const ask = async (q, key = KEY) => { const r = await fetch(`http://127.0.0.1:${port}/games/bbs/streets`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(q) }); return { status: r.status, ...(await r.json()) }; };
-before(async () => { eco.initEconomyStore(":memory:"); web.startGameWebServer({ port, host: "127.0.0.1" }); for (let i = 0; i < 200; i++) { try { await fetch(`http://127.0.0.1:${port}/games/login`); return; } catch { await new Promise((r) => setTimeout(r, 25)); } } });
+before(async () => { eco.initEconomyStore(":memory:"); setBalance(eco, eco.LUMI_TOWN_BANK_USER_ID, 10_000_000); web.startGameWebServer({ port, host: "127.0.0.1" }); for (let i = 0; i < 200; i++) { try { await fetch(`http://127.0.0.1:${port}/games/login`); return; } catch { await new Promise((r) => setTimeout(r, 25)); } } });
 after(() => { web.stopGameWebServer(); eco.closeEconomyStore(); });
 
 test("$74,000 pay 74 coins, with a line in the ledger", async () => {
   const p = person(6), r = await ask({ do: "pay", person: p, run: run(), dollars: 74000 });
   assert.deepEqual(r, { status: 200, ok: true, coins: 74, repeated: false, rate: 1000, limit: null, left: null, balance: 80 });
-  const t = eco.getUserTransactions(p, 5)[0]; assert.equal(t.amount, 74); assert.equal(t.type, "streets_run"); assert.equal(eco.getBalance(p), 80);
+  const t = eco.getUserTransactions(p, 5)[0]; assert.equal(t.amount, 74); assert.equal(t.type, "streets_run"); assert.equal(eco.getBalance(p), 80); assert.equal(eco.getBalance(eco.LUMI_TOWN_BANK_USER_ID), 10_000_000 - 74); // out of the bank: no new coins
 });
 test("only whole thousands count", async () => { for (const [d, c] of [[0, 0], [999, 0], [1000, 1], [74999, 74]]) assert.equal((await ask({ do: "pay", person: person(), run: run(), dollars: d })).coins, c); });
 test("the same run pays once, also thirty times at once", async () => {

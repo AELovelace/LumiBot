@@ -50,6 +50,12 @@ test("a player with Discord: ticket, stream, typing, the same Lumi, and leaving"
   const again = (await call("door", { line: "u-5", name: "Anna", id: uid }, key)).body.ticket; const s2 = await stream(again); await until(() => /where you left her/.test(lines(s2))); s2.req.destroy();
 });
 
+test("Lumi City through the same door: its own world, only with a linked Discord account", async () => {
+  const uid = player(), who = { line: "u-9", name: "Cora", view: [78, 12, 16], game: "city" }; assert.equal((await call("door", who, key)).status, 403); assert.equal((await call("door", { ...who, id: uid, guest: true }, key)).status, 403); assert.equal((await call("door", { ...who, id: uid, game: "chess" }, key)).status, 422);
+  const r = await call("door", { ...who, id: uid }, key), t = { "x-mud-ticket": r.body.ticket }; assert.equal(r.body.game, "city"); const s = await stream(r.body.ticket); await until(() => s.events.some((e) => e.t === "view" && e.land === "city") && /Lumi City, Cora/.test(lines(s)));
+  await call("send", { line: "esc" }, t); await until(() => s.events.some((e) => e.t === "state" && e.choices.includes("Go to ..."))); await call("send", { line: "quit" }, t); await until(() => s.events.some((e) => e.t === "bye")); assert.ok(![...mud.theWorld().players.keys()].includes(`u${uid}`)); s.req.destroy(); await until(() => mud.theCity().players.size === 0);
+});
+
 test("a guest's Discord id is ignored, and a guest can't talk", async () => {
   const uid = player(); const { ticket } = (await call("door", { line: "n-3", name: "Visitor", id: uid, guest: true }, key)).body; const s = await stream(ticket); await until(() => /trial Lumi/.test(lines(s)));
   await call("send", { line: "say hello" }, { "x-mud-ticket": ticket }); await until(() => /Guests can listen/.test(lines(s))); await call("send", { line: "go 1" }, { "x-mud-ticket": ticket }); assert.ok(!trips.onTrip(uid)); s.req.destroy();

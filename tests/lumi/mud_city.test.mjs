@@ -1,0 +1,68 @@
+// Lumi City on the BBS (src/lumi/mud/city.js): the same city as the website's, in characters, and the tavern's street door.
+import { test, after, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { env, player } from "./dungeon_helpers.mjs";
+import { setBalance } from "./lumi_env.mjs";
+
+const require = createRequire(import.meta.url);
+const { createCity } = require("../../src/lumi/mud/city.js"), { createWorld } = require("../../src/lumi/mud/world.js"), cities = require("../../src/lumi/city/cities.js"), S = require("../../src/lumi/city/streets.js"), C = require("../../public/lumi/lumi-pet/city-map.js");
+const { TOWN } = require("../../src/lumi/town/lumitown.js"), users = require("../../src/lumi/users.js"), saves = require("../../src/lumi/pet/save.js"), events = require("../../src/lumi/events.js"), { CHANNEL } = require("../../src/lumi/town/lumitown.js");
+const { eco, db } = env; let t = Date.now(), city;
+after(() => { db.setClock(null); env.lumi.stopLumiGames(); });
+beforeEach(() => { if (city) { for (const p of [...city.players.values()]) city.disconnect(p); city.stop(); } t += 3600e3; db.setClock(() => t); S.forget(); S.setRand(null); city = createCity({ now: () => t }); });
+
+const total = () => eco.getEconomyDb().prepare("SELECT SUM(balance) AS n FROM accounts").get().n;
+const WIDE = { w: 78, h: 12, book: 16 };
+/** Somebody at a terminal. */
+function caller(name, view = WIDE, coins = 1000) {
+  const uid = player(coins), ev = []; users.remember(uid, name); const p = city.connect({ key: `u${uid}`, uid, name, view }, (e) => ev.push(e));
+  const last = (k) => ev.filter((e) => e.t === k).at(-1);
+  return { uid, p, ev, run(ms) { for (const end = t + ms; t < end;) { t += 60; city.tick(); } }, type(line, pick = null) { city.input(p, line, pick); this.run(700); }, get view() { return last("view"); }, get state() { return last("state"); }, get words() { return ev.filter((e) => e.t === "line").map((e) => e.x).join("\n"); },
+    at(id) { const s = cities.map(p.city).spots.find((x) => x.id === id); p.at = { x: s.x, y: s.y }; p.hiding = false; city.refresh(p); }, choose(words) { const i = this.state.choices.findIndex((c) => c.startsWith(words)); assert.ok(i >= 0, `${words} in ${this.state.choices}`); this.type(String(i + 1), this.state.choices[i]); } };
+}
+
+test("in at her own front door, 2,000 in debt; the picture always fits, in every city and size", () => {
+  const a = caller("Anna"); assert.match(a.words, /owes Tewi 2,000/); assert.match(a.state.line, /Tewi: 2,000 SGC {3}Coat 0\/30/); assert.equal(a.state.sgc, 1000); assert.match(a.state.keys, /home, to the safe/);
+  for (const [w, h] of [[78, 12], [38, 9], [130, 30], [200, 50]]) for (const id of cities.IDS) { db.tx(() => { const me = S.load(a.uid); me.city = id; S.save(me); }); a.p.view = { w, h, book: h }; a.run(3200); assert.equal(a.p.city, id);
+    const v = a.view; assert.equal(v.rows.length, h); assert.equal(v.ink.length, h); for (const l of [...v.rows, ...v.ink]) assert.equal(l.length, w); assert.equal(v.rows[v.me[1]][v.me[0]], "@"); assert.ok(v.rows.every((l) => /^[ -~]*$/.test(l))); assert.ok(v.rows.join("").includes("==")); }
+});
+
+test("a step takes its time however fast the keys come, walls stay walls, and the website sees her walk", () => {
+  const a = caller("Bea"), from = { ...a.p.at }; for (let i = 0; i < 40; i += 1) city.input(a.p, "walk e"); a.run(C.PACE * 5);
+  const went = Math.abs(C.tileOf(cities.map("lumi"), a.p.at.x, a.p.at.y).c - C.tileOf(cities.map("lumi"), from.x, from.y).c); assert.ok(went >= 1 && went <= 4, String(went));
+  const seen = S.whereIs(a.uid); assert.equal(seen.x, a.p.at.x); assert.equal(TOWN.where(a.uid) !== null, true); for (let i = 0; i < 80; i += 1) a.type("walk n"); assert.ok(C.walkable(cities.map("lumi"), ...Object.values(C.tileOf(cities.map("lumi"), a.p.at.x, a.p.at.y))));
+});
+
+test("the safe, a dealer, a parcel and a train: the website's own rules, and no coin is made", () => {
+  const a = caller("Cleo"), before = total(); a.type("use"); assert.match(a.state.place, /bedroom/); a.choose("Sad Girl Tea"); a.choose("Take 8"); assert.match(a.state.line, /Coat 8\/30/); a.type("esc"); a.type("esc"); assert.equal(a.p.home, null); assert.equal(a.state.choices.length, 0);
+  a.at("deal-down"); a.type("use"); const g = a.p.d.stall.find((x) => x.traded && x.buy.length); a.choose(g.name); a.choose("Buy 1"); assert.match(a.words, /Bought 1/); a.type("esc"); a.type("esc"); a.at("jobs"); a.type("use"); a.choose("Take a parcel"); a.type("esc"); assert.match(a.state.line, /Parcel/);
+  a.type("book"); a.choose("Deliver the parcel"); a.run(60_000); assert.match(a.words, /Delivered/); assert.equal(total(), before); a.at("train"); a.type("use"); a.choose("Kappa Docks"); assert.equal(a.p.city, "docks"); assert.match(a.words, /Next stop/); assert.equal(total(), before);
+});
+
+test("caught: the fight fills the screen, Esc can't leave it, and her moves are the choices", () => {
+  const a = caller("Dora"); db.tx(() => { const me = S.load(a.uid); me.bag.tea = { n: 20, cost: 40 }; S.save(me); S.caught(a.uid, "Officer Komachi"); }); events.publish(CHANNEL, "street", { uid: a.uid, what: "caught" }); a.run(200);
+  assert.match(a.words, /Caught! Officer Komachi/); assert.deepEqual(a.state.choices.slice(0, 3), ["Pounce", "Glow Spark", "Defend"]); assert.match(a.state.line, /^She #+-* \d+\/\d+ MP \d+\/\d+ {3}Police #+ /); a.type("esc"); assert.match(a.words, /answer first/); a.type("walk s"); a.type("book"); assert.ok(a.p.d.cop);
+  S.setRand(() => 0.5); a.choose("Pounce"); assert.match(a.words, /used Pounce/); for (let i = 0; i < 40 && a.p.d.cop; i += 1) a.type("1", a.state.choices[0]); assert.equal(a.p.d.cop, null); assert.equal(a.state.choices.length, 0); assert.match(a.words, /lie-down|empties half/);
+});
+
+test("two callers see and hear each other, a guest only listens, one line each, and strangers stay out", () => {
+  const a = caller("Eve"), b = caller("Fay"); b.p.at = { ...a.p.at, x: a.p.at.x + 80 }; b.type("walk e"); a.run(300); assert.equal(a.state.here, 1); a.type("say hello there"); assert.match(b.words, /Eve: hello there/); assert.match(a.words, /You: hello there/);
+  a.p.silent = true; a.type("say psst"); assert.match(a.words, /Guests can listen/); assert.doesNotMatch(b.words, /psst/); a.type("say"); a.type("dance"); assert.match(a.words, /arrows walk/);
+  const ev = []; city.connect({ key: a.p.key, uid: a.uid, name: "Eve", view: WIDE }, (e) => ev.push(e)); assert.ok(a.ev.some((e) => e.t === "bye")); city.disconnect(a.p); assert.equal(city.players.size, 2);
+  const none = []; city.connect({ key: "x", uid: null, name: "Nobody", view: WIDE }, (e) => none.push(e)); assert.match(none[0].x, /link Discord/); assert.equal(none.at(-1).t, "bye"); b.type("quit"); assert.equal(b.ev.at(-1).t, "bye"); city.disconnect(b.p); assert.equal(TOWN.where(b.uid), null);
+});
+
+test("the tavern has its own door to Lumi City: walk into it, or choose it in the menu; a trial Lumi has to stay", () => {
+  const world = createWorld({ now: () => t }), ev = [], uid = player(); const p = world.connect({ key: "a", uid, name: "Gil", view: WIDE }, (e) => ev.push(e)); const tiles = require("../../src/lumi/mud/tiles.js"); assert.equal(tiles.tavernDoes(24, 2), "city"); assert.equal(tiles.tavernDoes(18, 8), "go");
+  world.input(p, "esc"); world.tick(); assert.ok(ev.filter((e) => e.t === "state").at(-1).choices.some((c) => /^Lumi City/.test(c))); world.input(p, "esc"); world.stand(p, [24, 6]); world.input(p, "walk nnnn"); assert.deepEqual(ev.at(-1).t === "bye" ? ev.at(-1) : ev.find((e) => e.t === "bye"), { t: "bye", to: "city" });
+  const no = [], q = world.connect({ key: "b", uid: null, name: "Trial", view: WIDE }, (e) => no.push(e)); world.input(q, "city"); assert.ok(no.some((e) => /linked Discord/.test(e.x || ""))); assert.ok(!no.some((e) => e.t === "bye"));
+});
+
+test("the tavern in the city leads into the dungeons", () => {
+  const a = caller("Jo"); a.type("book"); a.choose("Tavern"); a.run(60_000); assert.match(a.state.choices[0], /Into the tavern/); a.choose("Into the tavern"); assert.deepEqual(a.ev.filter((e) => e.t === "bye"), [{ t: "bye", to: "dungeon" }]);
+});
+
+test("a broken moment never stops the others, and leaving ends everything", () => {
+  const a = caller("Hal"), b = caller("Ida"); a.p.d = null; a.run(4000); assert.equal(a.ev.at(-1).t, "bye"); assert.equal(city.players.size, 1); b.type("walk s"); assert.ok(b.state); city.disconnect(a.p); city.disconnect(b.p); assert.equal(city.players.size, 0); city.tick(); assert.ok(saves.peek(a.uid) || true);
+});

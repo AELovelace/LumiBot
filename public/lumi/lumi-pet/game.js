@@ -20,7 +20,7 @@
     "lumi-garden": ["🌸", "Lumi’s Garden", "The Stardust Garden: flowers, starpowder and the press"],
   };
   // What "Back" from a full-room view says where it doesn't lead to her room (goHome): Lumi Dungeons' first tab is the dungeon, and the garden is Lumi's Garden's own first tab.
-  const LEAVE = APP === "dungeon-classic" ? { icon: "🗝", name: "Back to the dungeons" } : APP === "lumi-garden" ? { icon: "⚙", name: "Settings", hint: "Sound, reminders and Lumi's other apps · the garden keeps growing" } : null;
+  const LEAVE = APP === "dungeon-classic" ? { icon: "🗝", name: "Back to the dungeons" } : APP === "lumi-garden" ? { icon: "🏘", name: "Back to town", hint: "Out of the garden gate, into Lumi City · the garden keeps growing", local: function () { openApp("lumi-town", { at: "garden" }); } } : null;
   function has(name) { return TABS.indexOf(name) >= 0; } // Whether this app has that tab.
   // Who's playing? (mnemerynne/lumi_tv.py): on a shared TV whose owner has TV guests, a remote's OK picks whose Lumi
   // is shown. The play pass the server answers is sent with every request, so the whole page is that person's.
@@ -718,7 +718,7 @@
     street = data; if (TOWN && cityLayouts && data.city !== cityId) cityArrive(data.city); // the train
     snap.coins = data.coins; $("lp-coins").textContent = money(data.coins);
     if (TOWN && data.cop && !townAt) { route = null; routeThen = null; if (!townList || townList.kind !== "street-cop") { townList = { kind: "street-cop" }; picks[tab] = 0; } }
-    else if (townList && townList.kind === "street-cop") townList = null;
+    else if (townList && townList.kind === "street-cop") { townList = null; setTimeout(refresh, 50); } // it is over: her bruises, EXP and level
     streetLine();
   }
 
@@ -1443,13 +1443,19 @@
     adventure();
   }
 
+  if ($("lp-out")) $("lp-out").addEventListener("click", function () { openApp("lumi-town", { at: "garden" }); }); // the garden's own way out, always in sight
+
   function goHome() { // "Back" from a full-room view (the garden, the trees, the gallery): this app's first tab, or its Settings when that view is the first tab.
     if (roomCard) { closeCard(); return; } // Room mode: back to the room the card was opened in.
     changeTab(tab === 0 ? Math.max(0, TABS.indexOf("settings")) : 0); picks[tab] = 0;
   }
 
   function relabel(list) { // The views' own "Back to Lumi" row, in this app's words (LEAVE).
-    return !LEAVE ? list : list.map(function (row) { return row.key === "leave" ? Object.assign({}, row, LEAVE) : row; });
+    if (!LEAVE) return list;
+    return list.reduce(function (all, row) {
+      if (row.key !== "leave") return all.concat([row]);
+      return all.concat([Object.assign({}, row, LEAVE)], APP === "lumi-garden" ? [{ key: "settings", icon: "⚙", name: "Settings", hint: "Sound, reminders and Lumi's other apps", local: row.local }] : []);
+    }, []);
   }
 
   function awayRows() { // Lumi Pet and Lumi's Garden while she is on a dungeon trip or in a fight: she is in Lumi Dungeons, and this row goes to her.
@@ -2466,6 +2472,10 @@
     $("lp-acc-front").innerHTML = W.render(outfit, "front");
   }
 
+  function officerPortrait() { // The officer, as big as an enemy (viewBox 200 x 200): a Lumi in the police cap, facing her.
+    return '<g transform="translate(200 0) scale(-1 1)"><svg x="4" y="14" width="192" height="180" viewBox="0 0 320 300" overflow="visible">' + lumiMarkup({ glow: "lagoon", outfit: {} }) + '</svg><g class="lp-cw-cop chasing" transform="translate(100 190) scale(3.1)">' + St.officer() + "</g></g>"; // authored shapes only
+  }
+
   function drawFight() { // The fight scene over the room: the enemy, and both sides' bars. Shown for a fight in progress or just ended.
     const team = TABS[tab] === "dungeon" ? teamFight() : null;
     room.dataset.team = String(Boolean(team)); // A co-op fight: every Lumi in one row (game.css).
@@ -2473,12 +2483,12 @@
     $("lp-fight").classList.toggle("lp-fight-team", Boolean(team));
     if (team) { drawTeam(team); return; }
     lastTeam = "";
-    const fight = has("battle") ? snap.fight || finished : null; // Fights are Lumi Dungeons' to show.
+    const cop = TOWN && street && street.cop ? street.cop.fight : null, fight = cop || (has("battle") ? snap.fight || finished : null); // Lumi Dungeons' own fights, or an officer in Lumi City
     room.dataset.fight = String(Boolean(fight));
     $("lp-fight").hidden = !fight;
     if (!fight) { lastFoe = ""; return; }
-    const foe = fight.enemy, bars = Bt.bars(fight), signature = foe.id + foe.colour;
-    if (signature !== lastFoe) { lastFoe = signature; $("lp-foe").innerHTML = E.draw(foe.body, foe.colour); } // Art authored in enemies.js.
+    const foe = fight.enemy, bars = Bt.bars(fight), signature = cop ? foe.name : foe.id + foe.colour;
+    if (signature !== lastFoe) { lastFoe = signature; $("lp-foe").innerHTML = cop ? officerPortrait() : E.draw(foe.body, foe.colour); } // Art authored in enemies.js.
     $("lp-foe").dataset.down = String(foe.hp <= 0);
     $("lp-f-lumi").textContent = bars.lumi.label; $("lp-f-foe").textContent = bars.foe.label;
     $("lp-f-hp").style.width = bars.lumi.hp + "%"; $("lp-f-mp").style.width = bars.lumi.mp + "%"; $("lp-f-foehp").style.width = bars.foe.hp + "%";

@@ -17,7 +17,7 @@ function body(h) {
   <p class="dw-small"><span id="dw-coins"></span> <span id="dw-potions"></span></p>
   <p class="dw-small" id="dw-bag" hidden></p>
 </header>
-<nav class="dw-doors" id="dw-doors" aria-label="Other places" hidden><a href="${h.esc(h.base)}/lumi-town?at=tavern">Lumi City</a><a href="${h.esc(h.base)}/dungeon-classic">Dungeon Classic</a></nav>
+<nav class="dw-doors" id="dw-doors" aria-label="Other places" hidden><a id="dw-city" href="${h.esc(h.base)}/lumi-town?at=tavern">🏙 Out to Lumi City</a><a href="${h.esc(h.base)}/dungeon-classic">Dungeon Classic</a></nav>
 <svg class="dw-little" id="dw-little" viewBox="560 38 87 72" aria-hidden="true" hidden></svg>
 <section class="dw-fight" id="dw-fight" aria-label="The fight" hidden>
   <svg id="dw-backdrop" viewBox="0 50 1000 440" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>

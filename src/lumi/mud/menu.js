@@ -51,7 +51,7 @@ const WINDOWS = {
     if (p.facing) items.push({ label: 'Start over', about: 'The puzzle from the beginning.', run: 'restart' }, { label: 'Step back', about: 'Away from this door.', run: 'back' }); // at a puzzle
     else if (out && world.onSpot(p) && world.roomOf(p).kind === 'stairs') items.push({ label: 'Go down', about: 'One floor deeper: harder, and more to find.', run: 'down' });
     else if (out && world.onSpot(p) && world.roomOf(p).kind === 'start') items.push({ label: 'Go home', about: 'Out with everything in her satchel.', run: 'home' });
-    if (!out) items.push({ label: 'Explore', about: 'Choose a place for an adventure.', to: ['places'] }, { label: 'Shop', about: 'The Outfitters: potions, fight items and mods.', to: ['shop'] });
+    if (!out) items.push({ label: 'Explore', about: 'Choose a place for an adventure.', to: ['places'] }, { label: 'Lumi City', about: 'Out of the door, onto the street.', run: 'city' }, { label: 'Shop', about: 'The Outfitters: potions, fight items and mods.', to: ['shop'] });
     items.push({ label: 'Lumi book', value: points > 0 ? plural(points, 'point') : '', about: 'Her skills, stats, moves and mods.', run: 'book' });
     const potions = pet.potions + (out ? p.trip.satchel.potions : 0); const full = B.stats(pet).hp; const hp = out ? p.trip.hp : B.health(pet);
     items.push({ label: 'Drink a potion', value: `${potions} left`, about: `Half her health back. She has ${hp} of ${full}.`, off: !potions ? 'She has no potions.' : hp >= full ? 'She is at full health already.' : '', run: 'potion', stay: true });
@@ -170,7 +170,7 @@ function top(world, p) {
   const base = auto(world, p); const first = p.win[0] && p.win[0].id;
   if (base ? first !== base : ['fight', 'lock'].includes(first)) p.win = base ? [make(base)] : []; // a fight began or ended
   while (p.win.length) {
-    const win = p.win[p.win.length - 1]; const shows = WINDOWS[win.id](world, p, win);
+    const win = p.win[p.win.length - 1]; const shows = (world.windows || WINDOWS)[win.id](world, p, win); // (Lumi City brings its own: city.js)
     if (shows) {
       if (win.row === null) win.row = Math.max(0, shows.start || 0);               // just opened
       win.row = Math.min(win.row, shows.items.length - 1); while (!shows.items[win.row]) win.row -= 1; // the list got shorter

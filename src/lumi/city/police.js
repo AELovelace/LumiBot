@@ -3,7 +3,7 @@
 /**
  * The police of the six cities (Sad Girl Streets, SLB-17): two officers in each. They stroll along the streets, tile by tile like everybody, and only
  * chase a Lumi who carries goods (streets.wanted). A chasing officer is slower than she is, so a clear road or any
- * door shakes them off. Whoever is reached has to answer: bribe, drop it all, or run (streets.js, face).
+ * door shakes them off. Whoever is reached is in a fight (arrest.js), and can also bribe, drop it all, or run (streets.js, face).
  *
  * All in memory, and the clock only does something while somebody is outside. Pages hear every step on the town's event
  * channel as 'police': {city, officers: [{id, name, x, y, chasing: uid | null}]}.

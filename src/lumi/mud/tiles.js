@@ -24,8 +24,8 @@ const ORNAMENTS = {                                                             
 /** The tavern: words are signs; walking against one does what TAVERN_DOES says. */
 const TAVERN = [
   '#######################################',
-  '#.SHOP............^^^..........SKILLS.#',
-  '#.====............^^^..........======.#',
+  '#.SHOP............^^^..CITY....SKILLS.#',
+  '#.====............^^^..[||]....======.#',
   '#.....................................#',
   '#....oTo......................oTo.....#',
   '#.....................................#',
@@ -39,6 +39,7 @@ function tavernDoes(x, y) {
   if (y <= 2 && x >= 2 && x <= 5) return 'shop';                                   // the counter
   if (y <= 2 && x >= 31 && x <= 36) return 'skills';                               // the trainer's corner
   if (y === 8 && x >= 18 && x <= 21) return 'go';                                  // off to adventure
+  if (y <= 2 && x >= 23 && x <= 26) return 'city';                                // out to the street: Lumi City
   if (y <= 2 && x >= 18 && x <= 20) return 'fire';                                 // warm
   return '';
 }

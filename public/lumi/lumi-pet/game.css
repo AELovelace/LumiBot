@@ -65,6 +65,7 @@
 .gm .lp-actions button[aria-pressed="true"] { border-color: var(--rose); background: rgba(var(--glow), .1); box-shadow: inset 3px 0 var(--rose); }
 .lp-actions { max-height: 24rem; overflow-y: auto; } /* A long pantry scrolls inside the panel, in step with the TV's text scale. */
 .lp-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .3rem; margin-bottom: .8rem; } /* Lumi Pet's eight tabs: two tidy rows of four; Lumi Dungeons' four: one row. */
+.gm .lp-out { width: 100%; margin-bottom: .8rem; padding: .6rem; border-radius: .5rem; border-color: var(--cyan); color: var(--cyan); font-size: .8rem; } /* Lumi's Garden: back to Lumi City */
 .lp-tabs[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* Lumi's Garden: the garden and its settings. */
 .lp-room[data-away="true"] .lp-pet-wrap { opacity: 0; pointer-events: none; } /* She is out in another of her apps (a dungeon trip or a fight): her room waits, empty. */
 .gm .lp-tabs button { letter-spacing: .02em; overflow: hidden; text-overflow: clip; }
@@ -375,6 +376,9 @@
    (game.js cityFigure, city-art.js's rows), so the page's own Lumi steps aside there; inside a place she's the page's Lumi
    again, walking its floor like her flat (--gx from the middle, --gy her feet, --gs smaller further back, --face her way). */
 .lp-room[data-town="city"] .lp-pet-wrap { visibility: hidden; }
+.lp-room[data-town="city"][data-fight="true"] .lp-street, .lp-room[data-town="city"][data-fight="true"] .lp-effect { display: none; }
+.lp-room[data-town="city"][data-fight="true"] .lp-guide { left: 50%; bottom: auto !important; top: calc(15% + 4.2rem); max-width: min(80%, 30rem); } .lp-room[data-town="city"][data-fight="true"] .lp-guide::after { display: none; } /* what happened: under the bars, not over their faces */
+.lp-room[data-town="city"][data-fight="true"] .lp-pet-wrap { visibility: visible; opacity: 1; z-index: 3; left: max(2%, calc(50% - 168 * var(--u))); bottom: calc(50% - 196 * var(--u)); width: calc(165 * var(--u)); transform: none; } /* an officer has her: the fight, as in Lumi Dungeons */
 .lp-room[data-town]:not([data-town="map"]):not([data-town="city"]) .lp-pet-wrap { width: calc(84 * var(--gs, 1) * var(--u)); left: calc(50% + (var(--gx, 0) - 42 * var(--gs, 1)) * var(--u));
   bottom: calc(50% + (250 - var(--gy, 466) - 8 * var(--gs, 1)) * var(--u)); }   /* inside: a step closer, a little smaller at the back */
 .lp-room[data-town] .lp-pet { scale: var(--face, 1) 1; }                         /* facing the way she last walked */

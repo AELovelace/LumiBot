@@ -62,10 +62,7 @@ function pay({ person, run, dollars, name }, now) {
     const coins = row ? row.coins : Math.min(Math.floor(dollars / DOLLARS_PER_COIN), left(db, person, now) ?? Infinity);
     if (!row) {
       eco.ensureAccount(person, typeof name === 'string' ? name.slice(0, 40) : ''); // someone who never had coins gets an account now
-      if (coins > 0) {                                         // new coins, like the rewards for voice chat
-        db.prepare(`UPDATE accounts SET balance = balance + ?, total_earned = total_earned + ?, updated_at = datetime('now') WHERE user_id = ?`).run(coins, coins, person);
-        db.prepare('INSERT INTO transactions (from_user_id, to_user_id, amount, type, note) VALUES (NULL, ?, ?, ?, ?)').run(person, coins, LEDGER_TYPE, `Sad Girl Streets, $${dollars}`);
-      }
+      if (coins > 0) eco.moveCoins(eco.LUMI_TOWN_BANK_USER_ID, person, coins, LEDGER_TYPE, `Sad Girl Streets, $${dollars}`); // out of Lumi-Town Bank: no new coins (Doll, 2026-12-31)
       db.prepare('INSERT INTO bbs_street_runs (run, user_id, dollars, coins, at) VALUES (?, ?, ?, ?, ?)').run(run, person, dollars, coins, now); // the run, together with its coins
     }
     return { coins, repeated: Boolean(row), rate: DOLLARS_PER_COIN, limit: dayLimit(), left: left(db, person, now), balance: eco.getBalance(person) };

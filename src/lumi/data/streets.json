@@ -13,7 +13,16 @@
   "city": { "cheap": 0.65, "dear": 1.5 },
   "fare": 10,
   "job": { "base": 10, "tiles": 2, "minutes": 10, "day": 1000 },
-  "police": { "step": 170, "sees": 6, "loses": 11, "tires": 25, "calm": 30, "answer": 30, "bribe": 0.15, "bribe_least": 5, "run": 0.55, "run_costs": 0.5, "gone_costs": 0.34 },
+  "police": { "step": 170, "sees": 6, "loses": 11, "tires": 25, "calm": 30, "answer": 45, "bribe": 0.15, "bribe_least": 5, "loss_costs": 0.5, "gone_costs": 0.34,
+    "ranks": [[1, "common"], [15, "uncommon"], [40, "rare"]],
+    "squads": {
+      "lumi": { "element": "spirit", "magic": false, "moves": [{ "name": "Whistle Tackle", "power": 45, "accuracy": 95, "level": 1 }, { "name": "Long Arm of the Law", "power": 58, "accuracy": 90, "level": 10 }, { "name": "Ferry Fine", "power": 72, "accuracy": 85, "level": 30 }] },
+      "bamboo": { "element": "wind", "magic": false, "moves": [{ "name": "Bamboo Baton", "power": 45, "accuracy": 95, "level": 1 }, { "name": "Leaf Handcuffs", "power": 58, "accuracy": 90, "level": 10 }, { "name": "Waterfall Raid", "power": 72, "accuracy": 85, "level": 30 }] },
+      "scarlet": { "element": "dark", "magic": true, "moves": [{ "name": "Pocket Watch Stop", "power": 45, "accuracy": 95, "level": 1 }, { "name": "Silver Search", "power": 58, "accuracy": 90, "level": 10 }, { "name": "Midnight Curfew", "power": 72, "accuracy": 85, "level": 30 }] },
+      "docks": { "element": "ice", "magic": false, "moves": [{ "name": "Cold Shower", "power": 45, "accuracy": 95, "level": 1 }, { "name": "Anchor Swing", "power": 58, "accuracy": 90, "level": 10 }, { "name": "Customs Check", "power": 72, "accuracy": 85, "level": 30 }] },
+      "forest": { "element": "holy", "magic": true, "moves": [{ "name": "Lantern Glare", "power": 45, "accuracy": 95, "level": 1 }, { "name": "Butterfly Net", "power": 58, "accuracy": 90, "level": 10 }, { "name": "Statue Stare", "power": 72, "accuracy": 85, "level": 30 }] },
+      "hell": { "element": "fire", "magic": true, "moves": [{ "name": "Guilty!", "power": 45, "accuracy": 95, "level": 1 }, { "name": "Burning Paperwork", "power": 58, "accuracy": 90, "level": 10 }, { "name": "Last Judgement", "power": 72, "accuracy": 85, "level": 30 }] }
+    } },
   "goods": [
     ["dust", "Moon Dust", 150, 290, 0.012],
     ["ash", "Phoenix Ash", 60, 140, 0.010],

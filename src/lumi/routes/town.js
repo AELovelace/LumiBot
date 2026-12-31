@@ -113,21 +113,45 @@ const HERE_FORM = {
 
 const tenth = (v) => (v === null || v === undefined ? null : Math.round(v * 10) / 10); // a tenth of a unit is plenty
 
+/** Her Lumi stands here now (the website's page, or the BBS: mud/city.js). Returns the place she hears. */
+function stand(me, { city, at, inside, district, x, y, face }) {
+  streets.here(me, { city, at, inside, x, y });                                     // Sad Girl Streets: also when she hides, or nobody could catch her
+  let change;                                                                       // moved / walk / null
+  if (save.townSeen(me)) change = TOWN.visit(me, at, district, inside, x, y, face); // recorded
+  else change = TOWN.leave(me) ? 'moved' : null;                                    // hidden: forgotten at once
+  const where = lumitown.place(at, district, inside);                               // (a hidden Lumi still hears)
+  if (change === 'moved') publish('moved');                                         // everyone looks again
+  else if (change === 'walk') publish('walk', { place: where, district, uid: me, x, y, face }); // a step
+  return where;
+}
+
+/** She says something where she is, and everyone there hears it. Returns the line; throws the refusals. */
+function speak(me, name, { text = null, phrase = null }) {
+  const where = whereNow(me);                                                     // where she is
+  if (!atHome(where) && !save.townSeen(me)) throw conflict("Turn on Show me in town first, so everyone can see who's talking."); // hidden in town
+  if (where === null) throw conflict('Step out into Lumi Town first!');           // nowhere
+  let said;                                                                       // the line
+  try {
+    said = lumitown.line(me, name, save.look(me).name || 'Lumi', where, { text, phrase }); // cleaned
+  } catch (error) {
+    throw unprocessable(error.message);                                           // checked first: a refused line uses no breath
+  }
+  if (lumitown.count(`lumi-say:${me}`, lumitown.SAY_GAP) > 1 || lumitown.count(`lumi-say-burst:${me}`, lumitown.SAY_WINDOW) > lumitown.SAY_BURST) {
+    throw tooMany("Slow down, I'm out of breath!");                               // too fast
+  }
+  TOWN.said(said);                                                                // remembered for newcomers
+  publish('said', { line: said });                                                // everyone there hears it
+  return said;
+}
+
 /** Add the town and homes routes (index.js calls this once). */
 function register(router) {
   router.post('/api/lumi-pet/town', (ctx) => {                                      // erinne pet_town
     const body = form(ctx.body, TOWN_FORM);                                         // checked
     const me = ctx.user.id;                                                         // Discord id
     const seen = save.townSeen(me);                                                 // "Show me in town"
-    const x = tenth(body.x), y = tenth(body.y);                                     // rounded
     const district = body.city === cities.HOME ? body.district : `${body.city}/down`; // the small cities are one piece each
-    streets.here(me, { city: body.city, at: body.at, inside: body.inside, x, y });                   // Sad Girl Streets: also when she hides, or nobody could catch her
-    let change;                                                                     // moved / walk / null
-    if (seen) change = TOWN.visit(me, body.at, district, body.inside, x, y, body.face); // recorded
-    else change = TOWN.leave(me) ? 'moved' : null;                                  // hidden: forgotten at once
-    const where = lumitown.place(body.at, district, body.inside);              // (a hidden Lumi still hears)
-    if (change === 'moved') publish('moved');                                       // everyone looks again
-    else if (change === 'walk') publish('walk', { place: where, district, uid: me, x, y, face: body.face }); // a step
+    const where = stand(me, { ...body, x: tenth(body.x), y: tenth(body.y), district }); // told to everyone
     const here = [];                                                                // who she can see
     for (const p of TOWN.here(me, where)) {
       const person = lumipet._person(p.id);                                         // still known?
@@ -143,21 +167,7 @@ function register(router) {
       phrase: { type: 'str', pattern: /^[a-z][a-z-]{0,23}$/u, nullable: true, default: null }, // or a phrase id
     });
     const me = ctx.user.id;                                                         // Discord id
-    const where = whereNow(me);                                                     // where she is
-    if (!atHome(where) && !save.townSeen(me)) throw conflict("Turn on Show me in town first, so everyone can see who's talking."); // hidden in town
-    if (where === null) throw conflict('Step out into Lumi Town first!');           // nowhere
-    let said;                                                                       // the line
-    try {
-      said = lumitown.line(me, ctx.user.name, save.look(me).name || 'Lumi', where, { text: body.text, phrase: body.phrase }); // cleaned
-    } catch (error) {
-      throw unprocessable(error.message);                                           // checked first: a refused line uses no breath
-    }
-    if (lumitown.count(`lumi-say:${me}`, lumitown.SAY_GAP) > 1 || lumitown.count(`lumi-say-burst:${me}`, lumitown.SAY_WINDOW) > lumitown.SAY_BURST) {
-      throw tooMany("Slow down, I'm out of breath!");                               // too fast
-    }
-    TOWN.said(said);                                                                // remembered for newcomers
-    publish('said', { line: said });                                                // everyone there hears it
-    return { line: said };                                                          // her own line
+    return { line: speak(me, ctx.user.name, { text: body.text, phrase: body.phrase }) }; // her own line
   });
 
   router.post('/api/lumi-pet/town/emote', (ctx) => {                                // erinne pet_emote
@@ -337,4 +347,4 @@ function register(router) {
   });
 }
 
-module.exports = { register, relay, whereNow, HOUSEWARMING, HOUSEWARM_PER_DAY, SIGN_GAP };
+module.exports = { register, relay, whereNow, stand, speak, HOUSEWARMING, HOUSEWARM_PER_DAY, SIGN_GAP };
