@@ -38,8 +38,8 @@ const FRAME_MS = 100;                                                           
 // How each city looks. Letters of ink: sgc_dungeon.js on the BBS (INK). [sign for a tree, its ink, water's ink, walls, names]
 const LOOK = { lumi: ['^^', 'e', 'U', 'm', 't'], bamboo: ['||', 'e', 'U', 'e', 'g'], scarlet: ['^^', 'R', 'R', 'R', 'r'], docks: ['##', 'o', 'U', 'C', 'c'], forest: ['Oo', 'm', 'U', 'm', 't'], hell: ['::', 'o', 'R', 'o', 'y'] };
 const GROUND = { '=': ['  ', 'k'], '.': ['. ', 'k'], '|': ['. ', 'k'], _: ['. ', 'k'], ':': ['. ', 'k'], '~': ['" ', 'e'], w: ['~~', 'U'] };
-const SPOT = { dealer: ['$$', 'y'], shark: ['Tw', 't'], jobs: ['??', 'g'], train: ['==', 'c'], work: ['Wk', 'c'] }; // who or what stands there
-const LEGEND = '$$ hat Lumi   !! zz buyers   Tw Tewi   ?? jobs   == train   [] door   P police';
+const SPOT = { dealer: ['$$', 'y'], atm: ['At', 'g'], shark: ['Tw', 't'], jobs: ['??', 'g'], train: ['==', 'c'], work: ['Wk', 'c'] }; // who or what stands there
+const LEGEND = '$$ hat Lumi   !! zz buyers   At ATM   Tw Tewi   ?? jobs   == train   [] door   P police';
 
 const petOf = (uid) => save.peek(uid) || {};                                        // her save, if she has one already
 const money = (n) => `${Number(n || 0).toLocaleString('en-US')} SGC`;
@@ -186,7 +186,7 @@ function createCity({ now = nowMs } = {}) {
     },
     tavern: () => ({ title: 'The tavern', about: 2, items: [
       { label: 'Into the tavern', about: 'The fire, the shop, and the stairs to Lumi-Dungeons.', run: 'dungeon' }, { label: 'Just hide in here', about: 'Nobody on the street sees her.', back: true }] }),
-    help: () => ({ title: 'How it works', items: ['Your Lumi owes Tewi 2,000 SGC. No hurry.', 'Goods wait in the safe in her bedroom.', 'Buy a plot in any city: every house', 'has a safe of its own.', 'The hat Lumi ($$) sells, in bulk only.', 'Twitchy Lumis (!!) and sleepy ones (zz)', 'buy. Each has a favourite she pays more', 'for. Other cities, other prices: trains', '(==) go everywhere.', 'Police (P) only chase who carries goods.', 'Any door hides her from them. Caught?', 'Then she fights, with her own moves.', 'Honest work: parcels from the board (??).', 'It is the same city as on the website.'].map((label) => ({ label })) }),
+    help: () => ({ title: 'How it works', items: ['Your Lumi owes Tewi 2,000 SGC. No hurry.', 'Goods wait in the safe in her bedroom.', 'Buy a plot in any city: every house', 'has a safe of its own.', 'The hat Lumi ($$) sells, in bulk only.', 'Twitchy Lumis (!!) and sleepy ones (zz)', 'buy. Each has a favourite she pays more', 'for. Other cities, other prices: trains', '(==) go everywhere.', 'She pays from her satchel. The rest is', 'in the bank: an ATM (At) moves it.', 'Police (P) only chase who carries goods.', 'Any door hides her from them. Caught?', 'Then she fights, with her own moves.', 'Honest work: parcels from the board (??).', 'It is the same city as on the website.'].map((label) => ({ label })) }),
   };
   const world = { windows, no, run: (p, line) => command(p, line) };               // what menu.js needs of a world
 
@@ -230,7 +230,7 @@ function createCity({ now = nowMs } = {}) {
     return {
       t: 'state', place: text.ascii(p.home ? 'Her bedroom' : C.streetAt(mapOf(p), p.at.x, p.at.y), 40), level: petOf(p.uid).level || 1, trial: false, sgc: d.coins, here: p.others.length, foes: [], turn: d.cop ? Math.max(0, Math.ceil(d.cop.until / 1000)) : 0,
       hp: 1, hpMax: 1, mp: 0, mpMax: 0, bag: '',                                   // (an older BBS program wants them)
-      line: d.cop ? (wide ? `She ${fighter(d.cop.fight.player)} MP ${d.cop.fight.player.mp}/${d.cop.fight.player.mpMax}   Police ${fighter(d.cop.fight.enemy)}` : `She ${fighter(d.cop.fight.player, true)} MP ${d.cop.fight.player.mp} Cop ${fighter(d.cop.fight.enemy, true)}`) : `${d.debt ? `Tewi: ${money(d.debt)}` : 'No debt!'}   Coat ${d.carrying}/${d.coat}${p.hunted ? '   POLICE! RUN!' : p.hiding && !p.home ? '   hidden' : job ? `   Parcel: ${text.ascii(job.address, wide ? 34 : 14)}` : ''}`,
+      line: d.cop ? (wide ? `She ${fighter(d.cop.fight.player)} MP ${d.cop.fight.player.mp}/${d.cop.fight.player.mpMax}   Police ${fighter(d.cop.fight.enemy)}` : `She ${fighter(d.cop.fight.player, true)} MP ${d.cop.fight.player.mp} Cop ${fighter(d.cop.fight.enemy, true)}`) : `${d.debt ? (wide ? `Tewi: ${money(d.debt)}` : `Tewi ${d.debt}`) : 'No debt!'}${wide ? `   Satchel ${money(d.satchel)}   ` : `  Bag ${d.satchel}  `}Coat ${d.carrying}/${d.coat}${p.hunted ? '   POLICE! RUN!' : p.hiding && !p.home ? '   hidden' : job ? `   Parcel: ${text.ascii(job.address, wide ? 18 : 14)}` : ''}`,
       choices: open ? menu.labels(world, p) : [],
       keys: d.cop ? 'Arrows move   Enter: choose' : open ? `Arrows move   Enter: choose   Esc: ${p.win.length > 1 ? 'back' : 'close'}` : wide ? `Arrows walk   Enter: ${does}   Esc: menu   Tab: go to` : `Enter: ${text.ascii(does, 18)}  Esc: menu`,
     };

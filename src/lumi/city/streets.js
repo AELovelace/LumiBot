@@ -10,8 +10,9 @@
  * the safe of a house she bought. Every house has its own, in whichever city it stands: more houses, more storage
  * (Doll, 2026-12-31: "that's the incentive to buying more houses"). The first goods wait in the flat's safe.
  *
- * COINS: everything is SadGirlCoins and nothing is ever minted. What she pays goes to Lumi-Town (sgc.spend, exact), what she
- * earns comes out of Lumi-Town Bank (sgc.pay, exact). Each pile of goods remembers what it COST: a sale gives that back
+ * COINS: everything is SadGirlCoins and nothing is ever minted. On the street she pays from her SATCHEL and is paid into it: only that is
+ * at risk with the police, never the player's bank account. ATMs move coins between the two (Doll, 2026-12-31). What she pays goes to
+ * Lumi-Town (sgc.spendSatchel), what she earns comes out of Lumi-Town Bank (sgc.pay, exact). Each pile of goods remembers what it COST: a sale gives that back
  * and the rest is profit. No daily limits (Doll, 2026-12-31): when the bank runs low the casino and then the Shadow Broker pay.
  * Momiji Casino is run by the mob and finances the street trade (Doll): when Lumi-Town Bank runs low, the casino pays for a sale.
  *   ledger: lumi_streets_bailout (casino -> bank), lumi_streets_goods | sale | debt | coat | bribe, lumi_jobs_delivery; a house: lumi_city_plot (lumicity.js)
@@ -25,6 +26,7 @@ const crypto = require('node:crypto');
 const { getDb, nowMs, dayKey, parseJson } = require('../db');
 const { getBalance, moveCoins, MOMIJI_CASINO_USER_ID, LUMI_TOWN_BANK_USER_ID } = require('../../sadgirlEconomyStore');
 const sgc = require('../sgc');
+const tuning = require('../tuning');
 const { HOUSES } = require('../pet/lumihouse');
 const { conflict, badRequest } = require('../errors');
 const { PetError } = require('../pet/lumipet');
@@ -72,7 +74,7 @@ function load(uid) {
   let row = db.prepare('SELECT * FROM lumi_streets WHERE user_id = ?').get(uid);
   if (!row) {
     const safe = Object.fromEntries(Object.entries(RULES.start_stash).map(([g, n]) => [g, { n, cost: 0 }])); // it cost her nothing
-    const state = { city: cities.HOME, coat: RULES.coat.start, bag: {}, stash: { flat: safe }, cop: null, job: null, calm: 0, trades: 0 };
+    const state = { city: cities.HOME, coat: RULES.coat.start, bag: {}, satchel: 0, stash: { flat: safe }, cop: null, job: null, calm: 0, trades: 0 };
     db.prepare('INSERT INTO lumi_streets (user_id, debt, state, made_at) VALUES (?, ?, ?, ?)').run(uid, RULES.debt, JSON.stringify(state), nowMs());
     row = db.prepare('SELECT * FROM lumi_streets WHERE user_id = ?').get(uid);
   }
@@ -83,7 +85,8 @@ function load(uid) {
     if (first) { const pile = me.stash[first] || (me.stash[first] = {}); for (const [g, p] of Object.entries(me.stash.house)) put(pile, g, p.n, p.cost); delete me.stash.house; }
   }
   delete me.drops;                                                                  // (drophouses are houses now; nobody had bought one)
-  if (me.cop && nowMs() > me.cop.until) { lose(me.bag, RULES.police.gone_costs); release(me, 'gone', RULES.police.calm * 1000); save(me); } // she never answered
+  me.satchel = me.satchel || 0;                                                     // (rows from before the satchel)
+  if (me.cop && nowMs() > me.cop.until) { lose(me.bag, RULES.police.gone_costs); seize(me, RULES.police.loss_coins); release(me, 'gone', RULES.police.calm * 1000); save(me); } // she never answered
   return me;
 }
 
@@ -92,6 +95,23 @@ function release(me, outcome, calm) {
   const words = arrest.finish(me.uid, me.cop.fight, outcome);
   me.cop = null; me.calm = nowMs() + calm;
   return words;
+}
+
+/** Pay something on the street, out of her satchel. Refuses kindly when she carries too little. Returns the coins paid. */
+function pay(me, amount, kind, note) {
+  if (!tuning.enabled(GAME)) throw conflict('The streets are closed for now.');
+  if (me.satchel < amount) throw conflict(`That costs ${amount} SGC and my satchel holds ${me.satchel}. ${sgc.balance(me.uid) >= amount - me.satchel ? 'An ATM has the rest!' : "The bank hasn't got the rest either."}`);
+  if (amount > 0) sgc.spendSatchel(me.uid, amount, GAME, kind, note);
+  me.satchel -= amount;
+  return amount;
+}
+
+/** The police take a share of the coins she carries. Returns how many. Her bank account is never touched. */
+function seize(me, share) {
+  const n = Math.min(me.satchel, Math.ceil(me.satchel * share));
+  if (n > 0) sgc.spendSatchel(me.uid, n, GAME, 'fine', 'taken by the police');
+  me.satchel -= n;
+  return n;
 }
 
 /** Write her row back. */
@@ -165,7 +185,7 @@ function houseIn(uid, city, last) {
 
 const safeName = (store) => (store === 'flat' ? 'The safe in my apartment' : `My safe at ${lumicity.address(store)}`);
 
-/** What she stands at in her city: {kind: dealer | customer | shark | jobs | train | work | store | land | door | null, ...}. A "store" is a safe of hers:
+/** What she stands at in her city: {kind: dealer | customer | atm | shark | jobs | train | work | store | land | door | null, ...}. A "store" is a safe of hers:
  *  in a bedroom, or at the door of a house she owns. "land" is a plot for sale. `last`: the house she was at last (her state). */
 function spotOf(uid, city, last = null) {
   const room = bedroom(uid);
@@ -306,7 +326,7 @@ const choices = (most) => [1, 5, 10, 25].filter((n) => n < most).concat(most > 0
 
 /** The dealer's list for her: prices, and the numbers she could buy ([n, costs]). Only in bulk (Doll, 2026-12-31): RULES.bulk at least. */
 function stall(me, dealer, now) {
-  const have = sgc.balance(me.uid), room = me.coat - count(me.bag);
+  const have = me.satchel, room = me.coat - count(me.bag);
   return GOODS.map((g) => {
     const mine = me.bag[g.id] || { n: 0, cost: 0 };
     if (!traded(dealer, g.id, now)) return { id: g.id, name: g.name, have: mine.n, traded: false };
@@ -351,7 +371,7 @@ const ACTS = {
     if (!traded(spot.id, good, now)) throw conflict(`Nobody has ${GOOD[good].name} here right now.`);
     if (n < RULES.bulk) throw conflict(`The hat Lumi only does bulk: ${RULES.bulk} or more.`);
     if (n > me.coat - count(me.bag)) throw conflict(`My coat only has room for ${me.coat - count(me.bag)} more.`);
-    const paid = sgc.spend(me.uid, name, cost(spot.id, good, n, now), GAME, 'goods', { exact: true, note: plural(n, good) }); // 402 when she can't
+    const paid = pay(me, cost(spot.id, good, n, now), 'goods', plural(n, good));
     put(me.bag, good, n, paid); nudge(spot.id, good, GOOD[good].push * n, now);
     return `Bought ${plural(n, good)} for ${paid} SGC. Mind the police!`;
   },
@@ -370,15 +390,31 @@ const ACTS = {
     take(me.bag, good, n); CUSTOMERS.paid(who, gets, now);
     me.debt -= cut; me.profit += profit; me.trades += 1;
     bailout(gets - cut);                                                            // the casino steps in when the bank is low
-    const done = sgc.pay(me.uid, name, gets - cut, GAME, 'sale', `lumi-streets:${me.uid}:${me.trades}`, { exact: true, cap: false, note: plural(n, good) }); // no daily cap on the streets
+    const done = sgc.pay(me.uid, name, gets - cut, GAME, 'sale', `lumi-streets:${me.uid}:${me.trades}`, { exact: true, cap: false, satchel: true, note: plural(n, good) }); // no daily cap on the streets
+    me.satchel += done.paid;
     return `Sold ${plural(n, good)} to ${who.name} for ${gets} SGC${cut ? `. Tewi took ${cut} of it` : ''}${cut && !me.debt ? ', and that was the last of my debt! ✨' : '.'}${done.owed ? ' The bank will pay it a little later.' : ''}`;
+  },
+
+  /** At an ATM: coins from the bank into her satchel. */
+  withdraw(me, spot, { n }, name) {
+    at(spot, 'atm', "There's no ATM here.");
+    me.satchel += sgc.withdraw(me.uid, name, n);
+    return `${n} SGC in my satchel. Now I have ${me.satchel} with me.`;
+  },
+
+  /** At an ATM: coins from her satchel into the bank, where no officer gets at them. */
+  deposit(me, spot, { n }, name) {
+    at(spot, 'atm', "There's no ATM here.");
+    if (n > me.satchel) throw conflict(`There are only ${me.satchel} SGC in my satchel.`);
+    me.satchel -= sgc.deposit(me.uid, name, n);
+    return `${n} SGC safe in the bank! ${me.satchel ? `${me.satchel} still in my satchel.` : 'My satchel is empty: nothing to fear.'}`;
   },
 
   /** Pay Tewi back, from coins earned anywhere. */
   repay(me, spot, { n }, name) {
     at(spot, 'shark', "Tewi isn't here.");
     if (!me.debt) throw conflict('I owe Tewi nothing at all!');
-    const paid = sgc.spend(me.uid, name, Math.min(n, me.debt), GAME, 'debt', { exact: true });
+    const paid = pay(me, Math.min(n, me.debt), 'debt');
     me.debt -= paid;
     return me.debt ? `Paid Tewi ${paid} SGC. ${me.debt} to go.` : 'My debt is gone! Tewi looks a little sad. ✨';
   },
@@ -387,7 +423,7 @@ const ACTS = {
   coat(me, spot, _, name) {
     at(spot, 'shark', "Tewi isn't here.");
     if (me.coat >= RULES.coat.most) throw conflict('There is no bigger coat. That would be a tent!');
-    const paid = sgc.spend(me.uid, name, coatPrice(me), GAME, 'coat', { exact: true });
+    const paid = pay(me, coatPrice(me), 'coat');
     me.coat = Math.min(RULES.coat.most, me.coat + RULES.coat.step);
     return `A new coat with room for ${me.coat}, for ${paid} SGC!`;
   },
@@ -451,7 +487,7 @@ const ACTS = {
   train(me, spot, { to }, name) {
     at(spot, 'train', "There's no train here.");
     if (!cities.IDS.includes(to) || to === me.city) throw conflict('Which city?');
-    const paid = sgc.balance(me.uid) >= RULES.fare ? sgc.spend(me.uid, name, RULES.fare, GAME, 'fare', { exact: true }) : 0;
+    const paid = me.satchel >= RULES.fare ? pay(me, RULES.fare, 'fare') : sgc.balance(me.uid) >= RULES.fare ? sgc.spend(me.uid, name, RULES.fare, GAME, 'fare', { exact: true }) : 0; // coins first, then her card
     me.city = to; me.calm = Math.max(me.calm, nowMs() + 5000);                      // time to look around on the platform
     seen.delete(me.uid);                                                            // her page says where she stands there
     return `${paid ? '' : 'No coins? I hop over the gate. Nobody saw that! '}Next stop: ${cities.name(to)}! 🚂`;
@@ -461,13 +497,15 @@ const ACTS = {
   face(me, spot, { how }, name) {                                                   // an officer holds her: a real fight (arrest.js), or a bribe, or down the drain
     if (!me.cop) throw conflict('Nobody is after me.');
     const { name: who, fight } = me.cop, calm = RULES.police.calm * 1000;
-    if (how === 'bribe') { const paid = sgc.spend(me.uid, name, bribe(me), GAME, 'bribe', { exact: true }); release(me, 'bribe', calm); return `${who} takes ${paid} SGC and looks at the clouds.`; }
+    if (how === 'bribe') { const paid = pay(me, bribe(me), 'bribe'); release(me, 'bribe', calm); return `${who} takes ${paid} SGC and looks at the clouds.`; }
     if (how === 'drop') { release(me, 'drop', calm); return `${lose(me.bag, 1)} things go down the drain. "Move along."`; }
     const { over, said } = arrest.turn(me.uid, fight, how || 'run', rand);          // her turn, and the officer's answer
     if (!over) { me.cop.until = nowMs() + RULES.police.answer * 1000; return said; } // on it goes, with new time to think
     const got = release(me, over, over === 'victory' ? 2 * calm : calm);            // a beaten officer needs a longer break
     if (over === 'victory') return `${said} ${who} needs a little lie-down. Everything is still in my coat! ${got}`;
-    return over === 'ran' ? said : `${said} ${who} empties half my coat: ${lose(me.bag, RULES.police.loss_costs)} things are gone. A potion or a rest mends the bruises.`;
+    if (over === 'ran') return said;
+    const coins = seize(me, RULES.police.loss_coins);                               // as in the dungeons: a lost fight empties the satchel
+    return `${said} ${who} empties half my coat: ${lose(me.bag, RULES.police.loss_costs)} things are gone${coins ? `, and the ${coins} SGC in my satchel` : ''}. What's in the bank is safe. A potion or a rest mends the bruises.`;
   },
 };
 
@@ -485,7 +523,7 @@ function act(uid, action, { good = null, n = null, how = null, to = null, userna
   if (!Object.prototype.hasOwnProperty.call(ACTS, action)) throw badRequest("I don't know how to do that.");
   if (me.cop && action !== 'face') throw conflict(`${me.cop.name} is holding my coat! I have to answer first.`);
   if (NEEDS_GOOD.includes(action) && !GOOD[good]) throw badRequest("I don't know those goods.");
-  if ((NEEDS_GOOD.includes(action) || action === 'repay') && !(Number.isSafeInteger(n) && n >= 1)) throw badRequest('How many? At least one.');
+  if ((NEEDS_GOOD.includes(action) || ['repay', 'withdraw', 'deposit'].includes(action)) && !(Number.isSafeInteger(n) && n >= 1)) throw badRequest('How many? At least one.');
   const said = ACTS[action](me, action === 'face' ? null : spotOf(uid, me.city, me.house), { good, n, how, to }, username, now);
   save(me);
   return { said, ...view(uid) };
@@ -497,7 +535,7 @@ function view(uid) {
   const now = nowMs(), me = load(uid), spot = spotOf(uid, me.city, me.house), houses = lumicity.plotsOf(uid), n = news(now), list = (pile) => Object.entries(pile || {}).map(([id, p]) => ({ id, name: GOOD[id].name, n: p.n, cost: p.cost }));
   if (spot.kind === 'store' && spot.door && me.house !== spot.door) { me.house = spot.door; save(me); } // at her own door: from here she goes into this one
   const out = {
-    city: me.city, city_name: cities.name(me.city), coins: sgc.balance(uid), debt: me.debt, coat: me.coat, carrying: count(me.bag), bag: list(me.bag), cut: RULES.cut, bulk: RULES.bulk,
+    city: me.city, city_name: cities.name(me.city), coins: sgc.balance(uid), satchel: me.satchel, debt: me.debt, /* coins: in the bank */ coat: me.coat, carrying: count(me.bag), bag: list(me.bag), cut: RULES.cut, bulk: RULES.bulk,
     cop: me.cop && { name: me.cop.name, until: me.cop.until - now, bribe: bribe(me), fight: arrest.view(uid, me.cop.fight) }, news: n && n.words,
     job: me.job && now < me.job.until ? { city: me.job.city, door: me.job.door, address: me.job.address, pay: me.job.pay, left: me.job.until - now } : null, job_wait: Math.max(0, (me.parcel || 0) - now), // ms until the next parcel
     stores: ['flat', ...houses].map((s) => ({ id: s, name: safeName(s), room: s === 'flat' ? RULES.store.flat : RULES.store.house, used: count(me.stash[s]) })), house_room: RULES.store.house, // where her things are
@@ -540,7 +578,7 @@ function caught(uid, officer) {
 /** She vanished in the middle of a chase (page closed): some of it is gone. INSIDE db.tx(). */
 function vanished(uid) {
   const me = load(uid);
-  lose(me.bag, RULES.police.gone_costs); me.calm = nowMs() + RULES.police.calm * 1000;
+  lose(me.bag, RULES.police.gone_costs); seize(me, RULES.police.gone_costs); me.calm = nowMs() + RULES.police.calm * 1000;
   save(me);
 }
 

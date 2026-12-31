@@ -1377,7 +1377,7 @@ function payThenRun(moves, action) {
 function collectMonthlyTaxes() {
   // Big Business accounts (legacy + per-guild) are deliberately NOT excluded — they get taxed like normal citizens
   // Lumi-Town's accounts are excluded too: taxing them would drain the Lumi Holdings reserve below its floor.
-  const systemAccounts = ['__SHADOW_BROKER__', CENTRAL_BANK_USER_ID, DOLL_STREET_USER_ID, MOMIJI_CASINO_USER_ID, ...LUMI_ACCOUNT_IDS]; // never taxed
+  const systemAccounts = ['__SHADOW_BROKER__', '__LUMI_SATCHELS__', CENTRAL_BANK_USER_ID, DOLL_STREET_USER_ID, MOMIJI_CASINO_USER_ID, ...LUMI_ACCOUNT_IDS]; // never taxed
 
   // Load tax settings (configurable via web panel)
   const tier1Threshold = _loadSetting('tax.tier1Threshold', 100);

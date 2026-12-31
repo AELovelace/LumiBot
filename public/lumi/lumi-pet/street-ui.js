@@ -16,6 +16,7 @@
     dealer: { icon: "🎩", hint: "The hat Lumi: goods for sale, no questions" }, shark: { icon: "🐇", hint: "Pay Tewi back, or buy a bigger coat" },
     jobs: { icon: "📦", hint: "Honest work: carry a parcel to somebody's door" },
     train: { icon: "🚆", hint: "Off to another city" },
+    atm: { icon: "🏧", hint: "Coins between my satchel and the bank" },
   };
   const money = function (n) { return Number(n || 0).toLocaleString() + " SGC"; };
   const steps = function (most) { return [1, 5, 10, 25].filter(function (n) { return n < most; }).concat(most > 0 ? [most] : []); }; // 1, 5, 10, 25 and everything there is
@@ -23,7 +24,7 @@
   function word(kind) { return SPOT[kind] || { icon: "❔", hint: "" }; }
 
   function status(d) { // The line over the picture: what she owes, what she carries, her parcel.
-    return (d.debt ? "TEWI " + money(d.debt) : "NO DEBT ✨") + "  ·  COAT " + d.carrying + "/" + d.coat + (d.job ? "  ·  📦 " + d.job.address : "");
+    return (d.debt ? "TEWI " + money(d.debt) : "NO DEBT ✨") + "  ·  SATCHEL " + money(d.satchel) + "  ·  COAT " + d.carrying + "/" + d.coat + (d.job ? "  ·  📦 " + d.job.address : "");
   }
 
   function note(key, icon, name, hint) { return { key: key, icon: icon, name: name, hint: hint, note: hint || name }; } // a row that only says something
@@ -39,6 +40,7 @@
     if (d.customer) return customer(d, ctx);
     if (d.spot.kind === "dealer") return dealer(d, ctx);
     if (d.spot.kind === "shark") return shark(d, ctx);
+    if (d.spot.kind === "atm") return atm(d, ctx);
     if (d.spot.kind === "jobs") return jobs(d, ctx);
     if (d.spot.kind === "train") return trains(d, ctx);
     if (d.land) return land(d, ctx);
@@ -61,7 +63,7 @@
       return { key: "cop-" + it.id, icon: it.icon || "✨", name: it.name + " (" + it.n + ")", hint: it.about, local: does(it.id) };
     }), [
       { key: "cop-run", icon: "🏃", name: "Run!", hint: f.run + " in 100 that I get away: speed helps", local: does("run") },
-      { key: "cop-bribe", icon: "💴", name: "Bribe " + d.cop.name, hint: money(d.cop.bribe) + " and they look away", local: does("bribe") },
+      { key: "cop-bribe", icon: "💴", name: "Bribe " + d.cop.name, hint: money(d.cop.bribe) + " and they look away" + (d.cop.bribe > d.satchel ? " · my satchel only has " + d.satchel : ""), local: does("bribe") },
       { key: "cop-drop", icon: "🕳", name: "Drop it all", hint: d.carrying + " things down the drain", local: ctx.sure("cop-drop", "All " + d.carrying + " things down the drain? Press again!", { action: "face", how: "drop" }) },
     ]);
   }
@@ -103,18 +105,27 @@
     if (!g || !g.traded) return [note("good-gone", "🌙", "Not traded here right now", "Prices and goods change all the time"), ctx.back()];
     const out = [];
     g.buy.forEach(function (o) { out.push({ key: "buy-" + o[0], icon: ICON[g.id], name: "Buy " + o[0], hint: "Costs " + money(o[1]), local: function () { ctx.act({ action: "buy", good: g.id, n: o[0] }); } }); });
-    if (!g.buy.length) out.push(note("buy-none", "💴", "I can't buy any", d.coat - d.carrying < d.bulk ? "Bulk only: my coat has no room for " + d.bulk + " more" : "Bulk only: " + d.bulk + " cost " + money(g.lot)));
+    if (!g.buy.length) out.push(note("buy-none", "💴", "I can't buy any", d.coat - d.carrying < d.bulk ? "Bulk only: my coat has no room for " + d.bulk + " more" : "Bulk only: " + d.bulk + " cost " + money(g.lot) + ", my satchel has " + d.satchel + (d.coins + d.satchel >= g.lot ? " (an ATM has the rest)" : "")));
     return out.concat([ctx.back()]);
   }
 
   function shark(d, ctx) { // Tewi: pay her back, and her coats.
-    const most = Math.min(d.debt, d.coins), out = [];
+    const most = Math.min(d.debt, d.satchel), out = [];
     if (d.debt) out.push(note("tewi-debt", "🐇", "I owe Tewi " + money(d.debt), "A bad deal. No hurry and no interest: jobs, minigames, the dungeon or the streets"));
     else out.push(note("tewi-free", "✨", "I owe Tewi nothing!", "All my profit is mine"));
     [10, 50, 100, 500].filter(function (n) { return n < most; }).concat(most > 0 ? [most] : []).forEach(function (n) {
       out.push({ key: "repay-" + n, icon: "💴", name: "Pay " + money(n) + (n === d.debt ? ": all of it!" : ""), hint: "Then I owe " + money(d.debt - n), local: ctx.sure("repay-" + n, "Give Tewi " + money(n) + "? Press again!", { action: "repay", n: n }) });
     });
+    if (d.satchel < Math.max(d.debt, d.coat_price || 0)) out.push(note("tewi-cash", "🏧", "Tewi only takes coins", "In my satchel: " + money(d.satchel) + ". An ATM has the rest"));
     if (d.coat_price) out.push({ key: "coat", icon: "🧥", name: "A bigger coat", hint: money(d.coat_price) + " · 20 more than the " + d.coat + " it holds now", local: ctx.sure("coat", "A bigger coat for " + money(d.coat_price) + "? Press again!", { action: "coat" }) });
+    return out.concat([ctx.back()]);
+  }
+
+  function atm(d, ctx) { // The cash machine: into the bank, out of the bank. Only what is in the satchel can be lost to the police.
+    const bank = Math.floor(d.coins), out = [note("atm-sum", "🏧", "Bank " + money(bank) + " · satchel " + money(d.satchel), "The police can only take what I carry")];
+    const some = function (most) { return [100, 500, 1000, 5000].filter(function (n) { return n < most; }).concat(most > 0 ? [most] : []); };
+    some(d.satchel).reverse().forEach(function (n) { out.push({ key: "deposit-" + n, icon: "📥", name: "Put in " + money(n) + (n === d.satchel ? " (all)" : ""), hint: "Safe in the bank", local: function () { ctx.act({ action: "deposit", n: n }); } }); });
+    some(bank).forEach(function (n) { out.push({ key: "withdraw-" + n, icon: "💴", name: "Take out " + money(n) + (n === bank ? " (all)" : ""), hint: "Into my satchel", local: n === bank && n > 5000 ? ctx.sure("withdraw-" + n, "All " + money(n) + " onto the street? Press again!", { action: "withdraw", n: n }) : function () { ctx.act({ action: "withdraw", n: n }); } }); });
     return out.concat([ctx.back()]);
   }
 
@@ -164,6 +175,9 @@
   function spot(s, cx, base) { // One spot's picture.
     if (s.kind === "shark") return cat(cx, base, "#5a2a4e", "#ff8ecb", path("M" + (cx - 9) + " " + (base - 56) + " q-5 -26 3 -26 q7 0 5 26 Z M" + (cx + 1) + " " + (base - 56) + " q-2 -26 5 -26 q8 0 3 26 Z", "#f3e4ee")) + board(cx, base, "TEWI", "#ff8ecb", 106); // Tewi and her rabbit ears
     if (s.kind === "dealer") return "";                                   // the hat Lumi is a real Lumi: game.js draws her there, in hat()
+    if (s.kind === "atm") return oval(cx, base, 23, 5, "#000", 'opacity=".35"') + rect(cx - 21, base - 58, 42, 58, "#2a2440", 'rx="4"') + tube(box(cx - 21, base - 58, 42, 58), "#8dff7a", 1.4) + // a cash machine: a green screen, keys, and a slot with a note in it
+      rect(cx - 15, base - 51, 30, 17, "#0b1a12", 'rx="2"') + neon(cx, base - 39, "SGC", 10, "#8dff7a", 'font-family="monospace" font-weight="bold"') +
+      [0, 1, 2, 3, 4, 5].map(function (i) { return rect(cx - 14 + (i % 3) * 6, base - 30 + Math.floor(i / 3) * 6, 4, 4, "#8d7bd6"); }).join("") + rect(cx + 6, base - 28, 9, 3, "#0b0618") + rect(cx - 13, base - 14, 26, 4, "#0b0618") + rect(cx - 9, base - 12, 18, 7, "#c9f3ff") + board(cx, base, "ATM", "#8dff7a", 80);
     if (s.kind === "jobs") return rect(cx - 20, base - 58, 40, 40, "#3a2a1a", 'rx="3"') + rect(cx - 17, base - 18, 4, 18, "#5a4630") + rect(cx + 13, base - 18, 4, 18, "#5a4630") +
       rect(cx - 15, base - 53, 13, 15, "#f6efe0") + rect(cx + 2, base - 51, 13, 17, "#ffdc83") + rect(cx - 12, base - 34, 15, 12, "#c9f3ff") + board(cx, base, "JOBS", "#ffdc83", 82); // notes pinned on a board
     if (s.kind === "train") return rect(cx - 27, base - 62, 54, 5, "#3f3762") + rect(cx - 24, base - 57, 4, 57, "#5a5280") + rect(cx + 20, base - 57, 4, 57, "#5a5280") + rect(cx - 16, base - 14, 32, 4, "#5a4630") + rect(cx - 13, base - 10, 3, 10, "#5a4630") + rect(cx + 10, base - 10, 3, 10, "#5a4630") +

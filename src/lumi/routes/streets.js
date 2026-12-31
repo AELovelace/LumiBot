@@ -16,13 +16,13 @@ const cities = require('../city/cities');
 const lumitown = require('../town/lumitown');
 const { form } = require('../town/forms');
 
-tuning.define(streets.GAME, { label: 'Sad Girl Streets (Lumi City)', priceKeys: { fare: null, goods: null, debt: null, coat: null, bribe: null }, payoutKeys: { sale: null } }); // exact SGC; its limits are in streets.json
+tuning.define(streets.GAME, { label: 'Sad Girl Streets (Lumi City)', priceKeys: { fare: null, goods: null, debt: null, coat: null, bribe: null, fine: null }, payoutKeys: { sale: null } }); // exact SGC; its limits are in streets.json
 tuning.define('jobs', { label: 'Lumi City jobs', payoutKeys: { delivery: null, shift: null, salary: null }, defaults: { dailyCap: streets.RULES.job.day } }); // honest work: no daily limit (Doll, 2026-12-31), unless an admin sets one
 
 const FORM = {
   action: { type: 'str', choices: streets.ACTS },                                   // what
   good: { type: 'str', choices: streets.GOODS.map((g) => g.id), nullable: true, default: null }, // which goods
-  n: { type: 'int', min: 1, max: 100_000, nullable: true, default: null },          // how many, or how much for Tewi
+  n: { type: 'int', min: 1, max: 100_000_000, nullable: true, default: null },          // how many, or how many coins
   how: { type: 'str', choices: ['bribe', 'drop', 'run', 'move0', 'move1', 'move2', 'move3', 'defend', 'potion', ...Object.keys(KIT)], nullable: true, default: null }, // the answer to an officer: a turn of the fight, or a way out of it
   to: { type: 'str', choices: cities.IDS, nullable: true, default: null },          // a train's city
 };

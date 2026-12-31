@@ -12,7 +12,7 @@ const C = require('../../../public/lumi/lumi-pet/city-map.js');                 
 const { cities: SMALL_RAW } = require('../data/cities.json');
 
 const HOME = 'lumi';                                                                // Lumi City's id: where everyone lives
-const KINDS = ['dealer', 'shark', 'jobs', 'train', 'work'];                         // what can stand on a street
+const KINDS = ['atm', 'dealer', 'shark', 'jobs', 'train', 'work'];                         // what can stand on a street
 
 /** A small city's data, with everything that is the same in all of them filled in. */
 function complete(raw) {

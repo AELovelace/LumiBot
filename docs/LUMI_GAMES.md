@@ -259,6 +259,13 @@ The streets of Lumi City are a trading game (Doll, 2026-12-31, SLB-17). Everythi
 * **The debt.** Everyone owes Tewi 2,000 SGC from a bad deal. There is no deadline and no interest, and nobody's balance is
   touched for it. She takes coins from anywhere (jobs, minigames, the dungeon, voice chat) at her spot Downtown, and keeps a
   quarter of every street profit until the debt is gone.
+* **Satchel and bank** (Doll, 2026-12-31: "only the money on your lumi is at risk in police encounters"; like the satchel in the
+  dungeons). On the street she pays from her satchel (goods, bribes, Tewi, coats, trains) and is paid into it. The rest is the player's
+  ordinary SadGirlCoin balance, the bank, which the police can never touch. **ATMs** (`atm` spots: three in Lumi City, one in every other
+  city) move coins between the two, free. Losing a fight, or giving an officer no answer, empties the satchel; vanishing in a chase
+  costs a third; winning, running or dropping the goods costs none of it. Houses are paid from the bank and job wages go to it. The carried coins lie in one
+  account, `__LUMI_SATCHELS__`; whose they are stands in `lumi_streets.state.satchel`, and the two always add up (ledger:
+  `lumi_streets_withdraw`, `_deposit`, `_fine`). Share lost: `police.loss_coins` and `police.gone_costs` in `streets.json`.
 * **The safe** in the bedroom of the apartment holds the first goods: 8 Sad Girl Tea and 4 Fairy Fizz. It holds 60.
 * **Houses are storage** (Doll, 2026-12-31: "that's the incentive to buying more houses"). Anyone may own as many plots as they like, in
   all six cities, and **every house has a safe of its own for 250**. It opens in the house's doorway (where
@@ -325,7 +332,7 @@ Tests: `tests/lumi/city_streets.test.mjs`.
 
 The same city in plain characters, for callers with a linked Discord account (`src/lumi/mud/city.js`). It is one more way to look and walk:
 rules, prices, limits, police and people are the website's, and both see each other. Its menus come from the page's own `street-ui.js`,
-so a new row there appears on the BBS by itself. Buildings show their name and `[]` for the door; `$$` hat Lumi, `!!` and `zz` customers, `Tw` Tewi, `??` job board,
+so a new row there appears on the BBS by itself. Buildings show their name and `[]` for the door; `$$` hat Lumi, `!!` and `zz` customers, `At` ATM, `Tw` Tewi, `??` job board,
 `==` train, `P` police, a plot nobody has says `for sale`, `@` Lumis (your own is pink). Arrows walk, Enter uses what is near, Esc opens the menu, Tab lists places to walk to.
 A step takes as long as on the website however fast the keys come, or a held key would outrun the police. Shifts at work are only on the website.
 

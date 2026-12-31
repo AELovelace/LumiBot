@@ -16,14 +16,14 @@ const total = () => eco.getEconomyDb().prepare("SELECT SUM(balance) AS n FROM ac
 const WIDE = { w: 78, h: 12, book: 16 };
 /** Somebody at a terminal. */
 function caller(name, view = WIDE, coins = 1000) {
-  const uid = player(coins), ev = []; users.remember(uid, name); const p = city.connect({ key: `u${uid}`, uid, name, view }, (e) => ev.push(e));
+  const uid = player(coins), ev = []; users.remember(uid, name); db.tx(() => { const me = S.load(uid); me.satchel += env.sgc.withdraw(uid, name, Math.floor(coins / 2)); S.save(me); }); const p = city.connect({ key: `u${uid}`, uid, name, view }, (e) => ev.push(e));
   const last = (k) => ev.filter((e) => e.t === k).at(-1);
   return { uid, p, ev, run(ms) { for (const end = t + ms; t < end;) { t += 60; city.tick(); } }, type(line, pick = null) { city.input(p, line, pick); this.run(700); }, get view() { return last("view"); }, get state() { return last("state"); }, get words() { return ev.filter((e) => e.t === "line").map((e) => e.x).join("\n"); },
     at(id) { const s = cities.map(p.city).spots.find((x) => x.id === id); p.at = { x: s.x, y: s.y }; p.hiding = false; city.refresh(p); }, choose(words) { const i = this.state.choices.findIndex((c) => c.startsWith(words)); assert.ok(i >= 0, `${words} in ${this.state.choices}`); this.type(String(i + 1), this.state.choices[i]); } };
 }
 
 test("in at her own front door, 2,000 in debt; the picture always fits, in every city and size", () => {
-  const a = caller("Anna"); assert.match(a.words, /owes Tewi 2,000/); assert.match(a.state.line, /Tewi: 2,000 SGC {3}Coat 0\/30/); assert.equal(a.state.sgc, 1000); assert.match(a.state.keys, /home, to the safe/);
+  const a = caller("Anna"); assert.match(a.words, /owes Tewi 2,000/); assert.match(a.state.line, /Tewi: 2,000 SGC {3}Satchel 500 SGC {3}Coat 0\/30/); assert.equal(a.state.sgc, 500); assert.match(a.state.keys, /home, to the safe/);
   for (const [w, h] of [[78, 12], [38, 9], [130, 30], [200, 50]]) for (const id of cities.IDS) { db.tx(() => { const me = S.load(a.uid); me.city = id; S.save(me); }); a.p.view = { w, h, book: h }; a.run(3200); assert.equal(a.p.city, id);
     const v = a.view; assert.equal(v.rows.length, h); assert.equal(v.ink.length, h); for (const l of [...v.rows, ...v.ink]) assert.equal(l.length, w); assert.equal(v.rows[v.me[1]][v.me[0]], "@"); assert.ok(v.rows.every((l) => /^[ -~]*$/.test(l))); assert.ok(v.rows.join("").includes("==")); }
 });
@@ -36,7 +36,7 @@ test("a step takes its time however fast the keys come, walls stay walls, and th
 
 test("the safe, a dealer, a parcel and a train: the website's own rules, and no coin is made", () => {
   const a = caller("Cleo"), before = total(); a.type("use"); assert.match(a.state.place, /bedroom/); a.choose("Sad Girl Tea"); a.choose("Take 8"); assert.match(a.state.line, /Coat 8\/30/); a.type("esc"); a.type("esc"); assert.equal(a.p.home, null); assert.equal(a.state.choices.length, 0);
-  a.at("deal-down"); a.type("use"); const g = a.p.d.stall.find((x) => x.traded && x.buy.length); a.choose(g.name); a.choose("Buy 1"); assert.match(a.words, /Bought 1/); a.type("esc"); a.type("esc"); a.at("jobs"); a.type("use"); a.choose("Take a parcel"); a.type("esc"); assert.match(a.state.line, /Parcel/);
+  a.at("deal-down"); a.type("use"); const g = a.p.d.stall.find((x) => x.traded && x.buy.length); a.choose(g.name); a.choose("Buy 1"); assert.match(a.words, /Bought 1/); a.type("esc"); a.type("esc"); a.at("atm-down"); a.type("use"); a.choose("Put in 100 SGC"); assert.match(a.words, /100 SGC safe in the bank/); a.type("esc"); a.at("jobs"); a.type("use"); a.choose("Take a parcel"); a.type("esc"); assert.match(a.state.line, /Parcel/);
   a.type("book"); a.choose("Deliver the parcel"); a.run(60_000); assert.match(a.words, /Delivered/); assert.equal(total(), before); a.at("train"); a.type("use"); a.choose("Kappa Docks"); assert.equal(a.p.city, "docks"); assert.match(a.words, /Next stop/); assert.equal(total(), before);
 });
 

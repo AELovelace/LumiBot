@@ -77,10 +77,11 @@ function spend(uid, username, native, game, kind, { key, note, exact = false } =
  * @param {string} game, kind      tuning game id and what it is ('win', 'visit', 'buyback' ...)
  * @param {string} ref             pay-once reference, e.g. 'lumi-prism:<run id>' (see CONTRACT.md)
  * @param {{key?: string, note?: string, cap?: boolean, exact?: boolean}} [opts] key: tuning override key (default kind); cap:false skips the daily cap;
+ *        satchel:true puts what is PAID into her satchel account (streets.js counts it as hers); what is owed goes to her bank later
  *        exact:true means `native` is ALREADY whole SGC (e.g. a stored SGC price): no scaling, no override (the cap still applies unless cap:false)
  * @returns {{paid:number, owed:number, capped:boolean, duplicate?:true}}
  */
-function pay(uid, username, native, game, kind, ref, { key, note, cap = true, exact = false } = {}) {
+function pay(uid, username, native, game, kind, ref, { key, note, cap = true, exact = false, satchel = false } = {}) {
   mustBeInTx('pay');                                                                // must commit with the game change
   checkIds('pay', uid, game, kind);                                                 // sane ids
   if (typeof ref !== 'string' || !REF.test(ref)) throw new Error(`sgc.pay: bad ref "${ref}".`); // every prize needs a ref
@@ -113,7 +114,8 @@ function pay(uid, username, native, game, kind, ref, { key, note, cap = true, ex
   };
   if (tuning.treasuryPolicy().payoutsPaused) return owe();                          // admin pause: owe everything
   if (!treasury.ensureCovers(amount)) return owe();                                 // pool can't cover it: owe it
-  moveCoins(LUMI_TOWN_BANK_USER_ID, uid, amount, `lumi_${game}_${kind}`, note || ref); // bank -> player
+  if (satchel) ensureAccount(SATCHELS, 'Satchels in Lumi City');
+  moveCoins(LUMI_TOWN_BANK_USER_ID, satchel ? SATCHELS : uid, amount, `lumi_${game}_${kind}`, satchel ? `${uid} ${note || ref}` : note || ref); // bank -> player (or into her satchel)
   db.prepare('UPDATE lumi_coin_refs SET amount = ? WHERE ref = ?').run(amount, ref); // the ref shows it paid
   events.publish(events.NEWS_CHANNEL, 'win', { uid, game, kind, amount, ref });     // news.js keeps the big ones (after checking the ref committed)
   return { paid: amount, owed: 0, capped };                                         // done
@@ -193,6 +195,37 @@ function transfer(fromUid, fromName, toUid, toName, amount, game, kind, ref) {
   return { moved: amount };                                                         // done
 }
 
+// ---------------------------------------------------------------------------------------------- the satchel (Lumi City's streets)
+/* Coins a Lumi carries on the street are out of her player's bank account, and lie together in one account of their own. How much of
+   it is whose stands in her streets row (city/streets.js me.satchel); both change in the same transaction, so the sum always agrees. */
+const SATCHELS = '__LUMI_SATCHELS__';                                                // (__NAME__: no leaderboard, no lottery, no tax)
+
+/** At an ATM: `amount` whole SGC from her bank account into her satchel. Throws 402 when the bank hasn't that much. */
+function withdraw(uid, username, amount) {
+  mustBeInTx('withdraw'); checkIds('withdraw', uid, 'streets', 'withdraw');
+  ensureAccount(uid, username || ''); ensureAccount(SATCHELS, 'Satchels in Lumi City');
+  try { moveCoins(uid, SATCHELS, amount, 'lumi_streets_withdraw', 'ATM'); } catch (error) {
+    if (error instanceof CoinMoveError && error.code === 'insufficient_funds') throw notEnoughSGC(amount, error.have);
+    throw error;
+  }
+  return amount;
+}
+
+/** At an ATM: from her satchel back into the bank. The caller has checked that she carries it. */
+function deposit(uid, username, amount) {
+  mustBeInTx('deposit'); checkIds('deposit', uid, 'streets', 'deposit');
+  ensureAccount(uid, username || '');
+  moveCoins(SATCHELS, uid, amount, 'lumi_streets_deposit', 'ATM');
+  return amount;
+}
+
+/** Coins leave her satchel for a shop of Lumi-Town (or, for a fine, are taken). The caller has checked that she carries them. */
+function spendSatchel(uid, amount, game, kind, note = '') {
+  mustBeInTx('spendSatchel'); checkIds('spendSatchel', uid, game, kind);
+  moveCoins(SATCHELS, treasury.categoryAccount(game, kind).accountId, amount, `lumi_${game}_${kind}`, `${uid} ${note}`.trim()); // the note says whose
+  return amount;
+}
+
 /** The player's SGC balance (0 when they have no account yet). Safe outside a transaction. */
 function balance(uid) {
   return getBalance(String(uid));                                                   // accounts.balance
@@ -209,5 +242,6 @@ module.exports = {
   refund,   // give back an exact earlier charge
   transfer, // player -> player, exact SGC, pay-once (Lumi City listings)
   balance,  // the coin chip
+  withdraw, deposit, spendSatchel, SATCHELS, // coins she carries on the street
   inGame,   // = db.tx
 };

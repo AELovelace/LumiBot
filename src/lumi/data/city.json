@@ -119,6 +119,9 @@
     {"id": "deal-down", "kind": "dealer", "chunk": "down", "at": [25, 6], "name": "Downtown hat Lumi"},
     {"id": "deal-left", "kind": "dealer", "chunk": "l1", "at": [5, 6], "name": "Petal Avenue hat Lumi"},
     {"id": "deal-right", "kind": "dealer", "chunk": "r1", "at": [5, 6], "name": "Starlight hat Lumi"},
+    {"id": "atm-down", "kind": "atm", "chunk": "down", "at": [30, 6], "name": "Downtown ATM"},
+    {"id": "atm-left", "kind": "atm", "chunk": "l1", "at": [10, 6], "name": "Petal Avenue ATM"},
+    {"id": "atm-right", "kind": "atm", "chunk": "r1", "at": [10, 6], "name": "Starlight ATM"},
     {"id": "holdings", "kind": "work", "place": "holdings", "chunk": "down", "at": [20, 6], "name": "Lumi Holdings Inc.", "sign": "HOLDINGS", "neon": "#ffdc83"},
     {"id": "coffee", "kind": "work", "place": "coffee", "chunk": "down", "at": [0, 6], "name": "Moonbeam Coffee"}
   ],
