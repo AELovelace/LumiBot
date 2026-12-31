@@ -59,7 +59,11 @@ test("every doorstep, sign and gate is on the street and reachable from either g
       assert.ok(C.free(MAP, t.x, t.y), t.id + " stands on the street");
       const route = C.path(MAP, from, t);
       assert.ok(route.length, "a way from the " + side + " gate to " + t.id);
-      assert.deepEqual(route[route.length - 1], { x: t.x, y: t.y });
+      assert.deepEqual(route[route.length - 1], C.snap(MAP, t));          // its tile's middle
+      assert.equal(C.reach(MAP, C.snap(MAP, t)).id, t.id, t.id + " is in reach from its tile");
+      let at = C.snap(MAP, from); route.forEach(p => { // one tile at a time, never across a corner
+        assert.equal(Math.abs(p.x - at.x) / MAP.tile[0] + Math.abs(p.y - at.y) / MAP.tile[1], 1); assert.ok(C.free(MAP, p.x, p.y)); at = p;
+      });
     });
   });
 });
@@ -93,7 +97,7 @@ test("old addresses still arrive somewhere, and a fresh visit comes in through h
     assert.ok(C.free(MAP, spot.x, spot.y), at + " arrives on the street");
   });
   assert.deepEqual(C.arrive(MAP, "", "right"), MAP.gates.right.arrive);
-  assert.deepEqual(C.arrive(MAP, "home", "right"), C.door(MAP, "lobby-r"));
+  assert.deepEqual(C.arrive(MAP, "home", "right"), C.snap(MAP, C.door(MAP, "lobby-r")));
 });
 
 test("a TV remote hops to the next stop that way, and districts follow the blocks", () => {
@@ -157,4 +161,16 @@ test("a doorstep is their front door from outside: their name (escaped), flat nu
   assert.doesNotMatch(house, /NaN|undefined/);
   assert.doesNotMatch(house, />3B</);                               // a house has no flat number
   assert.match(house, /#3a3352" opacity=".95"/);                    // nobody in: the dark gap under the door
+});
+
+test("the grid, as in Lumi-Dungeons: one press is one tile, walls stop her, and the newer of two arrows counts", () => {
+  const start = C.snap(MAP, { x: 5, y: 300 });                    // on the avenue
+  assert.deepEqual([(start.x / MAP.tile[0]) % 1, (start.y / MAP.tile[1]) % 1], [0.5, 0.5]);
+  assert.deepEqual(C.stride(MAP, start, C.way({ x: 1, y: 0 }, "")), { x: start.x + 64, y: start.y });
+  let at = start, steps = 0; for (let n; (n = C.stride(MAP, at, [[0, -1]])); at = n) steps += 1; // up until the houses
+  assert.ok(steps > 0 && steps < 4); assert.equal(C.stride(MAP, at, [[0, -1]]), null);
+  assert.deepEqual(C.stride(MAP, at, C.way({ x: 1, y: -1 }, "x")), { x: at.x + 64, y: at.y }); // up is shut: along the wall
+  assert.deepEqual(C.way({ x: 1, y: -1 }, "x"), [[0, -1], [1, 0]]); assert.deepEqual(C.way({ x: 1, y: -1 }, "y"), [[1, 0], [0, -1]]);
+  assert.deepEqual(C.way({ x: 0.9, y: 0.2 }, "x"), [[1, 0], [0, 1]]); assert.deepEqual(C.way({ x: 0, y: 0 }, ""), []); // a stick that leans to the right
+  ["left", "right", "up", "down"].forEach(d => C.things(MAP).forEach(t => { const from = C.snap(MAP, t), s = C.step(MAP, from, d); if (s) assert.notDeepEqual([s.x, s.y], [from.x, from.y]); })); // a remote always gets on
 });

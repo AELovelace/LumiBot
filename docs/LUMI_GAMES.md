@@ -29,6 +29,14 @@ and use its buildings: the **Arcade** (Yarn Pop, Lumi Conga, Teacup Tower, Prism
 **Sign out** is the last row of the settings list in Lumi Pet (and in Dungeons and the Garden): choose it twice and it
 POSTs `/lumipet/auth/logout` (ends the session, clears `lumi_sess`) and goes to the Sign in page.
 
+### Walking in Lumi City
+
+Out on the streets she walks from tile to tile, as in Lumi-Dungeons: one press is one tile, a held arrow walks on at the
+same pace (122 ms a tile), and she always stops in the middle of a tile. Two arrows at once: the newer one counts, and at
+a wall she goes along it. A click, "Go to…" and a TV remote walk the same tiles. Inside a place she still walks freely:
+those rooms are seen from the front. The rules are in `public/lumi/lumi-pet/city-map.js` (`PACE`, `snap`, `way`, `stride`,
+`path`), the walking itself in `game.js` (`cityTick`), the map in `src/lumi/data/city.json`.
+
 ### Decorating your plot (Lumi City)
 
 Once you own a plot (buy one at the **Land for sale** counter in Lumi Realty, Downtown):

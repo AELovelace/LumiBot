@@ -9,7 +9,11 @@
 
    This file is pure (no page): it builds the map for the current number of blocks, says where a Lumi may stand,
    finds the doors, the street names and addresses, the stops a TV remote hops between, and a route from anywhere to
-   anywhere ("Go to…"). city-art.js draws it; game.js walks her on it with walker.js. */
+   anywhere ("Go to…"). city-art.js draws it; game.js walks her on it.
+
+   She walks from tile to tile, as in Lumi-Dungeons (Doll, 2026-12-31): one press is one tile, she always stops in the
+   middle of one, and a held key goes on at PACE. snap() finds a tile's middle, way() says which way she goes,
+   stride() is one step, and path() is a walk of such steps. */
 (function (root, make) {
   const node = typeof module === "object" && module.exports;                // Node (the tests) or a page
   const city = make(node ? require("./walker.js") : root.LumiWalker);       // the shared walker
@@ -20,6 +24,7 @@
   const HALF = 14;   // Half a Lumi's width at her feet, in drawing units: how close she may come to a wall or a hedge.
   const NEAR = 44;   // A door is in reach when her feet are this close to its doorstep (across), and within REACH_Y in depth.
   const REACH_Y = 30;
+  const PACE = 122;  // Milliseconds for one tile, the same as in Lumi-Dungeons (dungeon-world/game.js), whichever way she goes.
   const ROMAN = ["", "", " II", " III", " IV", " V", " VI", " VII", " VIII", " IX", " X"]; // a street name's second, third... time round
 
   function placeNames() { // Each Downtown place's name and what Lumi says about it (the server's ids, city.json's letters).
@@ -193,19 +198,29 @@
     return { x: map.gates.left.arrive.x, y: map.gates.left.arrive.y }; // (can't happen on a real map)
   }
 
-  function clear(map, a, b) { // A straight walk from a to b stays on walkable ground (checked every few units).
-    const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 8);
-    for (let i = 1; i <= steps; i++) {
-      const k = i / steps;
-      if (!free(map, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k)) return false;
-    }
-    return true;
+  function middle(map, c, r) { return { x: (c + 0.5) * map.tile[0], y: (r + 0.5) * map.tile[1] }; } // Where she stands on a tile: its middle.
+
+  function snap(map, at) { // The middle of the tile under a point, or of the nearest one she may stand on.
+    const spot = nearestFree(map, at.x, at.y), t = tileOf(map, spot.x, spot.y);
+    return middle(map, t.c, t.r);
   }
 
-  function path(map, from, to) { // A route from one point to another along the streets: a list of points to walk through, the last one `to`
-    // (or the nearest walkable spot to it). Breadth-first over tiles, then straightened wherever a straight line is clear. [] when already there.
-    const tw = map.tile[0], th = map.tile[1];
-    const goal = nearestFree(map, to.x, to.y), start = nearestFree(map, from.x, from.y);
+  function way(held, last) { // Which way she goes when `held` ({x, y}) is held: along one axis at a time, first choice first: [[dx, dy], ...].
+    // Two arrows at once: the newer one counts (`last` is the axis she went along when only one was held), and the other one where that way is shut.
+    const x = held.x ? [Math.sign(held.x), 0] : null, y = held.y ? [0, Math.sign(held.y)] : null;
+    if (!x || !y) return x ? [x] : y ? [y] : [];
+    const across = Math.abs(Math.abs(held.x) - Math.abs(held.y)) > 0.15 ? Math.abs(held.x) > Math.abs(held.y) : last === "y"; // a stick leans one way; keys don't
+    return across ? [x, y] : [y, x];
+  }
+
+  function stride(map, at, ways) { // One step from the tile she's on: the middle of the next tile, or null when every way is shut.
+    const t = tileOf(map, at.x, at.y), open = ways.find(function (d) { return walkable(map, t.c + d[0], t.r + d[1]); });
+    return open ? middle(map, t.c + open[0], t.r + open[1]) : null;
+  }
+
+  function path(map, from, to) { // A walk from one point to another along the streets, tile by tile: the middle of every tile she steps on, the last one
+    // the tile of `to` (or the nearest she may stand on). Breadth-first, so no shorter way exists. [] when already there.
+    const goal = snap(map, to), start = snap(map, from);
     const a = tileOf(map, start.x, start.y), b = tileOf(map, goal.x, goal.y), W = map.x1 - map.x0;
     const key = function (c, r) { return (r * W) + (c - map.x0); };   // one number per tile
     const came = new Map(), queue = [[a.c, a.r]];
@@ -220,22 +235,13 @@
       });
     }
     if (!came.has(key(b.c, b.r))) return [];                              // no way there (shouldn't happen: city.json is checked)
-    const tiles = [];
-    for (let cur = [b.c, b.r]; cur; cur = came.get(key(cur[0], cur[1]))) tiles.unshift(cur);
-    const points = tiles.map(function (t) { return { x: (t[0] + 0.5) * tw, y: (t[1] + 0.5) * th }; });
-    points[0] = start; points[points.length - 1] = goal;                  // begin where she is, end exactly at the spot
     const out = [];
-    let here = points[0], i = 0;
-    while (i < points.length - 1) { // straighten: from where she is, jump to the furthest point she can walk to in a straight line
-      let j = points.length - 1;
-      while (j > i + 1 && !clear(map, here, points[j])) j--;
-      out.push(points[j]); here = points[j]; i = j;
-    }
+    for (let cur = [b.c, b.r]; came.get(key(cur[0], cur[1])); cur = came.get(key(cur[0], cur[1]))) out.unshift(middle(map, cur[0], cur[1])); // back from the goal to (not with) her own tile
     return out;
   }
 
   function stops(map) { // The spots a TV remote's arrows hop between: every doorstep, sign and gate, and each lane's corners.
-    const tw = map.tile[0], th = map.tile[1], out = things(map).map(function (t) { return { x: t.x, y: t.y, id: t.id }; });
+    const tw = map.tile[0], th = map.tile[1], out = things(map).map(function (t) { return Object.assign(snap(map, t), { id: t.id }); }); // (a doorstep: the tile she stands on there)
     map.chunks.forEach(function (ch) { // where each block's lane crosses the back lanes and the bottom pavement
       if (ch.kind !== "block") return;
       for (let r = 0; r < map.rows; r++) {
@@ -274,7 +280,9 @@
     return sign ? { x: sign.x + map.tile[0] * (to.kind === "downtown" ? 0 : 1), y: road } : { x: (to.c0 + to.c1) / 2 * map.tile[0], y: road };
   }
 
-  function arrive(map, at, home) { // Where a page opened at ?at=<id> starts her: a place's or a lot's doorstep, a gate, or (nothing given) her home town's gate.
+  function arrive(map, at, home) { return snap(map, arrival(map, at, home)); } // ... in the middle of its tile.
+
+  function arrival(map, at, home) { // Where a page opened at ?at=<id> starts her: a place's or a lot's doorstep, a gate, or (nothing given) her home town's gate.
     // Older addresses still work: "home" (her old house on the High Street) is her apartment building's lobby door.
     const town = home === "right" ? "right" : "left";
     let id = at || "";
@@ -301,10 +309,10 @@
 
   function clean(map, at) { // A remembered spot made safe: on walkable ground (the nearest, if the map changed under it).
     if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return null;
-    return nearestFree(map, at.x, at.y);
+    return snap(map, at);
   }
 
-  return { HALF: HALF, NEAR: NEAR, PLACES: PLACES, build: build, laneName: laneName, sym: sym, walkable: walkable, free: free, freeFn: freeFn, move: move,
+  return { HALF: HALF, NEAR: NEAR, PLACES: PLACES, PACE: PACE, middle: middle, snap: snap, way: way, stride: stride, build: build, laneName: laneName, sym: sym, walkable: walkable, free: free, freeFn: freeFn, move: move,
            chunkAt: chunkAt, district: district, blockIndex: blockIndex, streetAt: streetAt, things: things, reach: reach, nearestFree: nearestFree,
            path: path, stops: stops, step: step, hop: hop, arrive: arrive, door: door, nearestDoor: nearestDoor, clean: clean };
 });

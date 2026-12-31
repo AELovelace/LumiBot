@@ -93,13 +93,14 @@
   // she's inside (the Arcade, the Casino or the Lumi-Soft field), or null on the map; the list's cursor is where she
   // stands. The page opens where ?at= says (media.js sends it when a game opened from here closes), and remembers on
   // this device which cabinet or table each place's cursor was on.
-  // Lumi City (Doll's design, 2026-11-19; docs/plans/lumi-city.md) replaced the two-street map: she walks the city freely.
+  // Lumi City (Doll's design, 2026-11-19; docs/plans/lumi-city.md) replaced the two-street map: she walks about the city, tile by tile.
   const TOWN = APP === "lumi-town", KEYS_TOWN = "Arrows, WASD, a stick or a middle-click walk her · Enter or E uses what's in reach<br>⏮ ⏭ go through the list (a whole block, out in the city) · T talks<br>A TV remote's arrows hop to the next door or corner<br>Mouse: press a door, a sign or the ground · Escape / Back returns";
   const C = window.LumiCity, CA = window.LumiCityArt, TI = window.LumiTownInside, WK = window.LumiWalker; // the city's map and pictures, the insides, the walker
   const START_AT = TOWN ? new URLSearchParams(location.search).get("at") || "" : "", townPicks = TOWN ? G.store.get("town-picks", {}) : {}; // where the page opens; each place's last cabinet
   let townAt = null, townSpace = null, insideAt = null;           // the place she's inside (null: out in the city), its room (town-inside.js), her feet in it
   let cityMap = null, cityData = null, cityAt = null, cityTowns = ""; // the city (city-map.js), GET city's answer, her feet out in it, the towns it was built for
   let route = null, routeThen = null, townList = null;            // a walk she's on (points), what she does at its end, a list open in the panel
+  let cityStep = null, cityTap = null, cityAxis = "";             // out in the city she goes tile by tile: the step she's on ({from, to, gone}), a quick press not walked yet, and the axis she last went along
   let hallDoors = null, nearThing = null, townStarted = false;    // a floor's eight doors (GET heights), what's in reach, whether she's been placed yet
   let marketStall = null, marketDrawer = null, cityParts = {}, citySig = ""; // the Market's stall she's at (and its garden drawer); the city's drawn parts
   const RETRO_ON = $("gm").dataset.retro === "1";                 // Media → Retro is on, so the café is open
@@ -147,13 +148,13 @@
   }
 
   // ---- Lumi City (Doll's design, 2026-11-19; docs/plans/lumi-city.md): the old Lumi Town grown into a city to walk about
-  // in freely. Out in the city she walks the streets of LefTown, Downtown and Right-City (city-map.js, drawn by
+  // in. Out in the city she walks from tile to tile (as in Lumi-Dungeons, Doll 2026-12-31); inside a place, freely. She walks the streets of LefTown, Downtown and Right-City (city-map.js, drawn by
   // city-art.js); inside a place she walks its floor (town-inside.js), like her flat. Whatever she walks up to is "in
   // reach" (a doorstep, a cabinet, the lift...), the first row of the list, and Enter (or E, or a press on it) uses it.
   // A TV remote's single presses hop from stop to stop; "Go to…" walks her anywhere by herself.
   const STALL_HELLO = { store: "Everything a little Lumi could want~", capsules: "Turn the handle... what's inside?", seeds: "Every seed here grows in the Stardust Garden.",
                         garden: "Lanterns, planters and pretty things for the garden." };
-  const T_SPEED = { city: { x: 340, y: 215 }, inside: { x: 260, y: 130 } }; // drawing units a second: the city's tiles are wider than deep
+  const T_SPEED = { inside: { x: 260, y: 130 } }; // drawing units a second, inside a place. (Out in the city she goes tile by tile: city-map.js PACE)
   const ZOOM = 1.6;                                                     // the city's camera shows 1.6 times as much as a room does (1600 x 800 units): a city, not a room
   const MAIL = ["No letters today. Just a Lumi Realty flyer! 🏡", "A postcard from the Stardust Garden! 🌸", "A coupon for the Retro café. Free cocoa! ☕",
                 "Nothing but a little glitter. Someone's been sparkly~ ✨", "A note: “Welcome to Lumi Heights!” 💌"];
@@ -184,7 +185,7 @@
     cityData = data;
     if (snap && data.me && typeof data.me.coins === "number") { snap.coins = data.me.coins; $("lp-coins").textContent = money(data.me.coins); }
     const towns = JSON.stringify(data.towns);
-    if (towns !== cityTowns || !cityMap) { cityTowns = towns; cityMap = C.build(data.layout, data.towns); if (cityAt) cityAt = C.clean(cityMap, cityAt); }
+    if (towns !== cityTowns || !cityMap) { cityTowns = towns; cityMap = C.build(data.layout, data.towns); cityStep = null; if (cityAt) cityAt = C.clean(cityMap, cityAt); }
     cityParts = {}; citySig = ""; lastList = "";                          // the lots' pictures are drawn afresh
     townStart();
     if (snap) render();
@@ -227,7 +228,7 @@
     if (!p) return;
     route = null; routeThen = null; townList = null; chatOn = false; marketStall = null; marketDrawer = null; picks[tab] = 0;
     if (p.kind === "hall" && !(hallDoors && hallDoors.id === id)) { hallDoors = { id: id, doors: null }; loadHall(id); }
-    townAt = id; townSpace = TI.space(id, hallCtx(id)); insideAt = townSpace.start; stepThrough();
+    cityStep = cityTap = null; townAt = id; townSpace = TI.space(id, hallCtx(id)); insideAt = townSpace.start; stepThrough();
     if (fresh && p.kind === "games") { // back from a game: by the cabinet she played
       const at = townSpace.things.findIndex(function (t) { return t.id === townPicks[id]; });
       if (at >= 0) insideAt = townSpace.walk.stand(at);
@@ -242,7 +243,7 @@
     const was = townAt, p = TI.parse(was);
     if (p && p.kind === "hall") { enterInside(TI.lobbyId(p.town)); say("Ding! The lobby."); return; }
     townAt = null; townSpace = null; townList = null; marketStall = null; marketDrawer = null; route = null; routeThen = null; picks[tab] = 0; stepThrough();
-    cityAt = (cityMap && C.door(cityMap, was)) || (cityMap ? C.arrive(cityMap, was, homeTown()) : null);
+    const step = cityMap && C.door(cityMap, was); cityStep = cityTap = null; cityAt = step ? C.snap(cityMap, step) : cityMap ? C.arrive(cityMap, was, homeTown()) : null; // its doorstep, on a tile
     nearThing = townReach();
     say("Back out on " + streetName() + ". Where next?");
     lastHouse = ""; lastList = ""; townHere();
@@ -336,6 +337,8 @@
     startWalk();
   }
 
+  function cityFoot() { return cityStep ? cityStep.to : cityAt; } // The tile she's on, or the one she's stepping onto.
+
   function goTo(t, use) { // Walk up to a thing (its doorstep, or where she stands to use it) and, if `use`, use it there.
     if (!t) return;
     if (townAt) {
@@ -343,7 +346,7 @@
       walkRoute([spot], use ? function () { nearThing = townReach(); useInside(t); lastList = ""; render(); } : null);
       return;
     }
-    walkRoute(C.path(cityMap, cityAt, { x: t.x, y: t.y }), use ? function () { nearThing = townReach(); useCity(t); lastList = ""; render(); } : null);
+    walkRoute(C.path(cityMap, cityFoot(), { x: t.x, y: t.y }), use ? function () { nearThing = townReach(); useCity(t); lastList = ""; render(); } : null);
   }
 
   function townSnap(action) { // A TV remote's press (no key held): hop to the next stop that way.
@@ -353,7 +356,7 @@
       return;
     }
     const s = C.step(cityMap, cityAt, action);
-    if (s) walkRoute(C.path(cityMap, cityAt, s)); else say("That's as far as this street goes!");
+    if (s) walkRoute(C.path(cityMap, cityFoot(), s)); else say("That's as far as this street goes!");
   }
 
   function townKey(action, arrow, meta) { // The keys in Lumi City. True when used here; false lets the usual handling run (Enter chooses the row).
@@ -368,10 +371,10 @@
       }
       return false;
     }
-    if (arrow && meta && meta.held) return true;                         // a held key, stick or pad: free walking moves her
+    if (arrow && meta && meta.held) return true;                         // a held key, stick or pad: townTick moves her
     if (arrow) { townSnap(action); return true; }
     if (action === "next" || action === "prev") { // ⏮ ⏭: out in the city a whole block; inside, through the list
-      if (!townAt && cityMap) { walkRoute(C.path(cityMap, cityAt, C.hop(cityMap, cityAt, action === "prev" ? -1 : 1))); return true; }
+      if (!townAt && cityMap) { walkRoute(C.path(cityMap, cityFoot(), C.hop(cityMap, cityAt, action === "prev" ? -1 : 1))); return true; }
       const count = rows().length; if (count) picks[tab] = (picks[tab] + (action === "prev" ? count - 1 : 1)) % count;
       render(); return true;
     }
@@ -398,7 +401,7 @@
     const at = floorAt(event);
     if (!at) return;
     if (townAt && townSpace) walkRoute([townSpace.walk.point(at.x, at.y)]);
-    else if (cityMap && cityAt) walkRoute(C.path(cityMap, cityAt, C.nearestFree(cityMap, at.x, at.y)));
+    else if (cityMap && cityAt) walkRoute(C.path(cityMap, cityFoot(), at));
     render();
   }
 
@@ -406,14 +409,45 @@
   function townWalkable() { // The space she's walking on now: {kind, at, free, speed}, or null.
     if (!TOWN || !snap) return null;
     if (townAt && townSpace && insideAt) return { kind: "inside", at: insideAt, free: townSpace.walk.free, speed: T_SPEED.inside };
-    if (!townAt && cityMap && cityAt) return { kind: "city", at: cityAt, free: C.freeFn(cityMap), speed: T_SPEED.city };
+    if (!townAt && cityMap && cityAt) return { kind: "city", at: cityAt };
     return null;
   }
 
   function townCanWalk() { return Boolean(townWalkable()) && !townList && !chatOn && room.dataset.leaving !== "true"; } // no list open, not going through a door
 
+  function cityTick(ms) { // One frame of walking out in the city, tile by tile as in Lumi-Dungeons. A step once begun is always finished, so she never stands between two tiles.
+    let left = ms;                                                         // what's left of this frame's time: the end of one step runs into the next
+    for (let i = 0; i < 4; i++) {
+      if (!cityStep) { // in the middle of a tile: where to now?
+        const held = heldWay(), press = held.x || held.y ? held : cityTap; cityTap = null;
+        let to = null;
+        if (!townCanWalk()) { route = null; routeThen = null; }
+        else if (press) { // the keys take over from a walk she was on
+          route = null; routeThen = null;
+          if (!press.x || !press.y) cityAxis = press.x ? "x" : "y";
+          const ways = C.way(press, cityAxis); if (ways[0][0]) facing = ways[0][0]; // she looks that way, even at a wall
+          to = C.stride(cityMap, cityAt, ways);
+        } else if (route) { to = route.shift(); if (!route.length) route = null; }
+        if (!to) return false;                                            // standing still
+        if (to.x !== cityAt.x) facing = to.x < cityAt.x ? -1 : 1;
+        cityStep = { from: cityAt, to: to, gone: 0 };
+      }
+      const s = cityStep, took = Math.min(left, C.PACE - s.gone); s.gone += took; left -= took;
+      if (s.gone < C.PACE) { const k = s.gone / C.PACE; cityAt = { x: s.from.x + (s.to.x - s.from.x) * k, y: s.from.y + (s.to.y - s.from.y) * k }; return true; }
+      cityAt = s.to; cityStep = null;                                     // there, exactly in its middle
+      if (!route && routeThen) { const then = routeThen; routeThen = null; townMoved(); townStopWalk(); then(); return null; } // the end of a walk: use what she came for
+    }
+    return true;
+  }
+
   function townTick(now) { // One frame of walking in Lumi City.
     walkFrame = 0;
+    if (TOWN && snap && !townAt && cityMap && cityAt) { // out on the streets
+      const ms = walkLast ? Math.min(50, now - walkLast) : 0, was = cityAt; walkLast = now; // (capped: a slow frame never jumps her)
+      const on = cityTick(ms); if (on === null) return;
+      if (!on) { if (cityAt !== was) townMoved(); else drawTown(); townStopWalk(); return; }
+      room.dataset.walking = "true"; townMoved(); walkFrame = requestAnimationFrame(walkTick); return;
+    }
     const dt = walkLast ? Math.min(0.05, (now - walkLast) / 1000) : 0; walkLast = now; // (capped: a slow frame never jumps her)
     const sp = townWalkable(), way = heldWay();
     if (!sp || !townCanWalk() || (!(way.x || way.y) && !route)) { if (!townCanWalk()) { route = null; routeThen = null; } townStopWalk(); return; }
@@ -426,7 +460,7 @@
       if (went.done) { arrived = routeThen; route = null; routeThen = null; }
     }
     if (Math.abs(next.x - sp.at.x) > 0.01) facing = next.x < sp.at.x ? -1 : 1;
-    if (sp.kind === "city") cityAt = next; else insideAt = next;
+    insideAt = next;
     townMoved();
     if (arrived) { townStopWalk(); arrived(); return; }                  // there: use it
     walkFrame = requestAnimationFrame(walkTick);
@@ -819,7 +853,7 @@
 
   function townHere() { // Tell the server where she stands (unless "Show me in town" is off), and hear who else is near, and what's been said here.
     if (!TOWN || !snap) return;
-    const inside = Boolean(townAt), spot = inside ? insideAt : cityAt;
+    const inside = Boolean(townAt), spot = inside ? insideAt : cityFoot(); // (out in the city: always the middle of a tile)
     if (!spot || (!inside && !cityMap)) return;                           // not placed yet
     townPolled = Date.now(); townPinged = Date.now();
     townListen();
@@ -1195,9 +1229,9 @@
   // layer over its picture. (Visits happen by walking to a door now: tap-a-Lumi-to-visit is gone, Doll 2026-11-19.)
   function npcSpot(n, i) { // A townsfolk's stroll along one of Downtown's pavements: {s (their stroll), y, min, max}.
     const ch = cityMap.chunks.find(function (c) { return c.kind === "downtown"; }), tw = cityMap.tile[0], th = cityMap.tile[1];
-    const min = (ch.c0 + 1) * tw, max = (ch.c1 - 1) * tw;                  // Downtown, end to end
-    const s = strolls[n.id] || (strolls[n.id] = { x: min + (max - min) * ((i * 0.37 + 0.13) % 1), until: 0, left: false });
-    return { s: s, y: (n.street === "market" ? cityMap.layout.avenue[1] + 1.6 : cityMap.layout.avenue[0] - 0.4) * th, min: min, max: max }; // the High Street folk up top, Market Street's down below
+    const min = (ch.c0 + 1.5) * tw, max = (ch.c1 - 1.5) * tw;              // Downtown, end to end, from tile to tile
+    const s = strolls[n.id] || (strolls[n.id] = { x: min + Math.round((max - min) / tw * ((i * 0.37 + 0.13) % 1)) * tw, until: 0, left: false });
+    return { s: s, y: (n.street === "market" ? cityMap.layout.avenue[1] + 1.5 : cityMap.layout.avenue[0] - 0.5) * th, min: min, max: max }; // the High Street folk up top, Market Street's down below
   }
 
   function cityPutStyle(node, x, y, faceLeft) { // Stand a Lumi on the folk layer (inside a place): moved by CSS, so a step eases.
@@ -1208,7 +1242,7 @@
   function placeVisitor(v) { // Move someone else's Lumi to where they stand now.
     const g = folkNode("guest-" + v.id);
     if (!g) { drawFolk(); return; }
-    if (townAt) cityPutStyle(g, v.x, v.y, v.face < 0); else if (cityMap) cityPut(g, v.x, v.y, v.face < 0);
+    if (townAt) cityPutStyle(g, v.x, v.y, v.face < 0); else if (cityMap) { const at = C.snap(cityMap, v); cityPut(g, at.x, at.y, v.face < 0); }
   }
 
   function cityFolkAll() { folkSig = ""; drawFolk(); } // After the city's picture is drawn afresh: everyone back into it.
@@ -1240,7 +1274,7 @@
       const id = "guest-" + v.id; want.add(id);
       let g = houseArt.querySelector('[data-id="' + id + '"]');
       if (!g) g = cityFigure(id, v.look, (v.look.name || "Lumi") + " · " + v.name, 62);
-      cityPut(g, v.x, v.y, v.face < 0);
+      const at = C.snap(cityMap, v); cityPut(g, at.x, at.y, v.face < 0); // (an older page may still say a spot between two tiles)
     });
     houseArt.querySelectorAll(".lp-cw-lumi").forEach(function (g) { if (g.dataset.id !== "me" && !want.has(g.dataset.id)) g.remove(); }); // gone home, or out of range
   }
@@ -1251,7 +1285,7 @@
     out.forEach(function (n, i) {
       const spot = npcSpot(n, i), s = spot.s;
       if (now < s.until) return;
-      const by = (70 + Math.random() * 140) * (Math.random() < 0.5 ? -1 : 1), to = Math.max(spot.min, Math.min(spot.max, s.x + by)); // a stroll, turning back at Downtown's ends
+      const by = (1 + Math.floor(Math.random() * 3)) * cityMap.tile[0] * (Math.random() < 0.5 ? -1 : 1), to = Math.max(spot.min, Math.min(spot.max, s.x + by)); // a stroll of one to three tiles, turning back at Downtown's ends
       const seconds = Math.abs(to - s.x) / 35, g = houseArt.querySelector('[data-id="npc-' + n.id + '"]');
       s.until = now + seconds * 1000 + TF.pause(Math.random()); s.left = to < s.x; s.x = to;   // about 35 units a second, then a while standing about
       if (g) { g.style.transitionDuration = seconds.toFixed(1) + "s"; cityPut(g, to, spot.y, s.left); }
@@ -1542,7 +1576,7 @@
   // (Its state is declared with roomAt, near the top: SPEED, holds, target, walkFrame, walkLast, walkSaved, facing.)
 
   function onHold(who, x, y) { // A keyboard, pad or panel holds a direction (x, y each -1..1), or lets go (0, 0).
-    if (x || y) { holds[who] = { x: x, y: y }; target = null; } // The keys take over from a click's walk.
+    if (x || y) { if (TOWN && !townAt && !holds[who] && townCanWalk()) cityTap = { x: x, y: y }; holds[who] = { x: x, y: y }; target = null; } // The keys take over from a click's walk. (Lumi City: even the shortest press is one tile.)
     else delete holds[who];
     startWalk();
   }

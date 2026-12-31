@@ -105,6 +105,8 @@
 
   function ring(x, y) { return oval(x, y, 34, 9, "none", 'class="lp-cw-ring lp-tw-mark" stroke="#ff8ecb" stroke-width="2.5" stroke-dasharray="6 4"'); } // in reach (game.css shows it)
 
+  function foot(map, door) { return { x: (Math.floor(door.x / map.tile[0]) + 0.5) * map.tile[0], y: door.y }; } // the tile she stands on at a door (city-map.js snap): the ring goes round her
+
   function thing(id, inner, hitBox, door) { // Something she can use: its drawing, its doorstep ring, and a press box over it (game.js: data-click="thing:<id>").
     return '<g class="lp-cw-thing" data-thing="' + id + '">' + ring(door.x, door.y + 8) + inner +
       rect(hitBox[0], hitBox[1], hitBox[2], hitBox[3], "transparent", 'data-click="thing:' + id + '"') + "</g>";
@@ -133,7 +135,7 @@
       const sale = !owned ? money(typeof LumiPrice === "function" ? LumiPrice("city", "plot", data.suggested || 0) : data.suggested || 0) : null; // LumiBot: the board shows SGC (sgc.spend city/plot); a FOR SALE board on office land (a neighbour's listed house stays standing: its price is on the office's board)
       const inner = Es ? Es.plot(l.box, { style: owned ? data.style || "" : "", yard: owned ? data.yard || {} : {}, night: night, sale: sale, name: owned ? data.owner.name : null })
         : rect(l.box.x + 8, l.box.y + 8, l.box.w - 16, l.box.h - 16, owned ? "#3a1a4e" : "#14301f", 'rx="6"');  // (no house drawings loaded: a plain patch)
-      put(base, thing("lot:" + l.id, inner, [l.box.x, l.box.y - 120, l.box.w, l.box.h + 120], l.door));
+      put(base, thing("lot:" + l.id, inner, [l.box.x, l.box.y - 120, l.box.w, l.box.h + 120], foot(map, l.door)));
     });
     map.places.filter(function (p) { return p.chunk === ch.id; }).forEach(function (p) { // Downtown's buildings
       const base = p.rect[1] + p.rect[3] - 1, cx = p.box.x + p.box.w / 2, by = p.box.y + p.box.h, north = p.rect[1] < map.layout.avenue[0];
@@ -142,7 +144,7 @@
       else if (p.build === "office") inner = group(office(0, 0, night), 'transform="translate(' + cx + " " + by + ') scale(1.3)"');
       else if (TwA.BUILD[p.build === "home" ? "home" : p.build]) inner = group(TwA.BUILD[p.build](0, 0, night), 'transform="translate(' + cx + " " + by + ") scale(" + (north ? SCALE.north : SCALE.south) + ')"');
       else inner = rect(p.box.x, p.box.y, p.box.w, p.box.h, "#1a1036");
-      put(base, thing("place:" + p.id, rect(p.box.x + 4, p.box.y + 4, p.box.w - 8, p.box.h - 4, "#120a24", 'rx="6"') + inner, [p.box.x, p.box.y - (north ? 80 : 40), p.box.w, p.box.h + (north ? 80 : 40)], p.door));
+      put(base, thing("place:" + p.id, rect(p.box.x + 4, p.box.y + 4, p.box.w - 8, p.box.h - 4, "#120a24", 'rx="6"') + inner, [p.box.x, p.box.y - (north ? 80 : 40), p.box.w, p.box.h + (north ? 80 : 40)], foot(map, p.door)));
     });
     if (ch.kind === "downtown") { // the plaza's fountain, and vending machines by the paths
       const fx = (ch.c0 + 15.5) * tw, fy = 13 * th;
