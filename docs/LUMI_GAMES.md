@@ -256,12 +256,12 @@ The streets of Lumi City are a trading game (Doll, 2026-12-31, SLB-17). Everythi
   everybody, selling makes it cheaper, and it settles again. The news can move a price a lot. Not everything is traded all the time.
 * **The police** only chase a Lumi who carries goods. They are slower than she is; any door shakes them off. Caught: bribe, drop
   it all, or run (55%; else half of it is gone). No answer in 30 seconds, or closing the page in a chase, costs a third.
-* **Jobs:** the board Downtown gives out parcels for somebody's door. They pay by the length of the walk, up to 120 SGC a day.
+* **Jobs:** the board Downtown gives out parcels for somebody's door. They pay by the length of the walk, up to 1,000 SGC a day.
 
 **Where the coins come from.** Nothing is minted. Purchases go to Lumi-Town, sales are paid by Lumi-Town Bank. A pile of goods
-remembers what it cost: a sale gives that back, and only the rest is profit. Profit is limited to 500 SGC a person and 2,500 for
-everybody a day (Los Angeles days), so a day can cost the bank 2,500 at most. When the bank would fall below 50,000, **Momiji
-Casino** pays for the sale (the mob finances the street trade), as long as it keeps 250,000 itself: ledger `lumi_streets_bailout`.
+remembers what it cost: a sale gives that back, and only the rest is profit. Profit is limited to 3,000 SGC a person and 15,000 for
+everybody a day (Los Angeles days); jobs come on top, up to 1,000 a person. When the bank would fall below 50,000, **Momiji
+Casino** pays for the sale or the wage (the mob finances the street trade), as long as it keeps 250,000 itself: ledger `lumi_streets_bailout`.
 
 | What | Where |
 |---|---|

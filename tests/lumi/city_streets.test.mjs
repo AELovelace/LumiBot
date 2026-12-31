@@ -83,12 +83,12 @@ test("no debt grows and there is no deadline", () => { const p = person(); view(
 test("a day's profit has an end, for one person and for all together; what the goods cost always comes back", () => {
   const p = person(0); give(p, "dust", 30, 0); stand(p, "deal-down");
   while (!S.traded("deal-down", "dust", clock)) clock += 600_000; stand(p, "deal-down");
-  const row = view(p).stall.find((g) => g.id === "dust"); const most = row.sell.length ? row.sell.at(-1)[0] : 0; assert.ok(most < 30 && row.sell.every((o) => o[1] <= 500)); refused(() => act(p, "sell", { good: "dust", n: most + 1 }), /Sell fewer/);
+  const row = view(p).stall.find((g) => g.id === "dust"); const most = row.sell.length ? row.sell.at(-1)[0] : 0; assert.ok(most < 30 && row.sell.every((o) => o[1] <= S.RULES.profit_day)); refused(() => act(p, "sell", { good: "dust", n: most + 1 }), /Sell fewer/);
   if (most) assert.equal(act(p, "sell", { good: "dust", n: most }).coins, row.sell.at(-1)[1] - Math.floor(row.sell.at(-1)[2] / 4)); // exactly what the menu said, less Tewi's
-  db.tx(() => { const me = S.load(p); me.profit = 500; S.save(me); }); refused(() => act(p, "sell", { good: "dust", n: 1 }), /tomorrow/);
+  db.tx(() => { const me = S.load(p); me.profit = S.RULES.profit_day; S.save(me); }); refused(() => act(p, "sell", { good: "dust", n: 1 }), /tomorrow/);
   give(p, "dust", 2, 100_000); const r = act(p, "sell", { good: "dust", n: 2 }); assert.ok(r.coins > 0);   // at a loss: always allowed
-  const others = Array.from({ length: 5 }, () => person()); for (const o of others) db.tx(() => { const me = S.load(o); me.profit = 500; S.save(me); });
-  assert.equal(view(person()).left, 0); clock += 26 * 3600e3; assert.equal(view(p).left, 500);
+  const others = Array.from({ length: 5 }, () => person()); for (const o of others) db.tx(() => { const me = S.load(o); me.profit = S.RULES.profit_day; S.save(me); });
+  assert.equal(view(person()).left, 0); clock += 26 * 3600e3; assert.equal(view(p).left, S.RULES.profit_day);
 });
 
 test("the mob pays when the bank runs low, and keeps its own floor", () => {
@@ -114,7 +114,7 @@ test("a coat and a store have an end", () => {
 });
 
 test("a job: a parcel to a door, paid once, at walking speed, with a daily end; the police don't mind", () => {
-  const p = person(0); stand(p, "jobs"); const job = act(p, "job").job; assert.ok(job.pay >= 2); assert.equal(S.wanted(p), false); refused(() => act(p, "job"), /still have a parcel/);
+  const p = person(0); stand(p, "jobs"); const job = act(p, "job").job; assert.ok(job.pay >= S.RULES.job.base); assert.equal(S.wanted(p), false); refused(() => act(p, "job"), /still have a parcel/);
   stand(p, job.lot); refused(() => act(p, "deliver"), /faster than anyone/); clock += 60_000; stand(p, "jobs"); refused(() => act(p, "deliver"), /This parcel is for/);
   stand(p, job.lot); assert.equal(act(p, "deliver").coins, job.pay); refused(() => act(p, "deliver"), /no parcel/);
   for (let i = 0; i < 80; i++) { stand(p, "jobs"); const j = act(p, "job").job; clock += 60_000; stand(p, j.lot); act(p, "deliver"); }

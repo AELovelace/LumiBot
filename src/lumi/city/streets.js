@@ -376,6 +376,7 @@ const ACTS = {
     if (!job || now > job.until) { me.job = null; throw conflict('I have no parcel to deliver.'); }
     if (spot.lot !== job.lot) throw conflict(`This parcel is for ${job.address}.`);
     if (now < job.from) throw conflict('That was faster than anyone can walk! Give it a moment.'); // a page that jumped there
+    bailout(job.pay);                                                               // wages too: the casino steps in when the bank is low
     const done = sgc.pay(me.uid, name, job.pay, 'jobs', 'delivery', `lumi-job:${job.id}`, { exact: true });
     me.job = null;
     return done.paid + done.owed ? `Delivered! ${done.paid + done.owed} SGC, honestly earned.` : "Delivered! That was enough work for today, though: no more pay until tomorrow.";
