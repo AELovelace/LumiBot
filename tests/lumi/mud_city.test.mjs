@@ -40,6 +40,13 @@ test("the safe, a dealer, a parcel and a train: the website's own rules, and no 
   a.type("book"); a.choose("Deliver the parcel"); a.run(60_000); assert.match(a.words, /Delivered/); assert.equal(total(), before); a.at("train"); a.type("use"); a.choose("Kappa Docks"); assert.equal(a.p.city, "docks"); assert.match(a.words, /Next stop/); assert.equal(total(), before);
 });
 
+test("customers on the BBS: she shows on the map, says her line, buys from the coat, and the hat Lumi only sells in bulk", () => {
+  const S = require("../../src/lumi/city/streets.js"), a = caller("Tess"); a.at("deal-down"); const w = S.customers.list("lumi", db.nowMs()).find((x) => S.customers.list("lumi", db.nowMs() + 100_000).some((y) => y.id === x.id)), good = w.fav, name = S.GOODS.find((g) => g.id === good).name;
+  db.tx(() => { const me = S.load(a.p.uid); me.bag[good] = { n: 3, cost: 0 }; S.save(me); });
+  a.type("book"); a.choose(w.name); for (let i = 0; i < 200 && !a.p.win.length; i++) a.run(500); a.run(500); assert.match(a.words, new RegExp(`${w.name}: "`));
+  a.choose(name); a.choose("Sell 1"); assert.match(a.words, new RegExp(`Sold 1 .* to ${w.name}`)); a.type("esc"); a.type("esc"); assert.ok(a.view.rows.some((l) => l.includes(w.kind === "tweak" ? "!!" : "zz")));
+});
+
 test("houses on the BBS: walk to a plot, buy it, use its own safe, and the next house has another one", () => {
   const a = caller("Hana", WIDE, 50_000), before = total(); db.tx(() => { const me = S.load(a.uid); me.city = "bamboo"; S.save(me); }); a.run(3200); a.type("book"); a.choose("A plot for sale"); a.run(60_000); assert.match(a.state.place, /Lost Path|Dango Lane/);
   assert.match(a.state.choices[0], /Buy this plot/); a.choose("Buy this plot"); assert.match(a.words, /Enter again: yes/); a.choose("Buy this plot"); assert.match(a.words, /A home of my own on Dango Lane/); assert.equal(total(), before); const house = a.p.d.stores[1].id; assert.match(house, /^b-1-/);

@@ -195,6 +195,12 @@
     return best;
   }
 
+  function beside(map, at, people) { // The person (of [{x, y}], each in the middle of a tile) on her tile or the one next to it, never across a corner; or null.
+    let best = null, gap = 1.5;                                          // in tiles
+    (people || []).forEach(function (p) { const d = Math.abs(p.x - at.x) / map.tile[0] + Math.abs(p.y - at.y) / map.tile[1]; if (d < gap) { gap = d; best = p; } });
+    return best;
+  }
+
   function nearestFree(map, x, y) { // The walkable tile nearest a point (a press on a building walks her to the street in front), as its centre.
     const tw = map.tile[0], th = map.tile[1], start = tileOf(map, x, y);
     if (walkable(map, start.c, start.r) && free(map, x, y)) return { x: x, y: y };
@@ -329,6 +335,6 @@
   }
 
   return { HALF: HALF, NEAR: NEAR, PLACES: PLACES, PACE: PACE, middle: middle, snap: snap, way: way, stride: stride, build: build, laneName: laneName, sym: sym, walkable: walkable, free: free, freeFn: freeFn, move: move,
-           tileOf: tileOf, chunkAt: chunkAt, district: district, blockIndex: blockIndex, streetAt: streetAt, things: things, reach: reach, nearestFree: nearestFree,
+           tileOf: tileOf, chunkAt: chunkAt, district: district, blockIndex: blockIndex, streetAt: streetAt, things: things, reach: reach, beside: beside, nearestFree: nearestFree,
            path: path, stops: stops, step: step, hop: hop, arrive: arrive, door: door, nearestDoor: nearestDoor, clean: clean };
 });

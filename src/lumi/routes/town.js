@@ -158,7 +158,7 @@ function register(router) {
       if (!person) continue;                                                        // a stranger isn't drawn
       here.push({ ...p, name: person.username, look: lumitown.lookOf(p.id) });      // with name + look
     }
-    return { seen, here, place: where, lines: TOWN.recent(where), phrases: lumitown.phrases(), emotes: lumitown.emotes(), you: me, police: body.inside ? [] : STATIONS[body.city].list() }; // erinne's answer
+    return { seen, here, place: where, lines: TOWN.recent(where), phrases: lumitown.phrases(), emotes: lumitown.emotes(), you: me, police: body.inside ? [] : STATIONS[body.city].list(), people: streets.people(body.city) }; // erinne's answer
   });
 
   router.post('/api/lumi-pet/town/say', (ctx) => {                                  // erinne pet_town_say

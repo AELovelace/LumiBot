@@ -199,7 +199,7 @@
 
   function cityArrive(id) { // The train has brought her to another city: its map, and her on the platform.
     cityId = id; cityBuild(); cityAt = C.arrive(cityMap, id === "lumi" ? "train" : "", homeTown());
-    cityStep = cityTap = hiding = route = routeThen = townList = null; officers = []; visitors = []; hunted = false; picks[tab] = 0;
+    cityStep = cityTap = hiding = route = routeThen = townList = null; officers = []; buyers = []; visitors = []; hunted = false; picks[tab] = 0;
     Object.keys(strolls).forEach(function (k) { delete strolls[k]; });    // the townsfolk here stroll other pavements
     cityParts = {}; citySig = ""; lastHouse = ""; lastList = ""; nearThing = townReach(); stepThrough();
     townHere();
@@ -321,6 +321,7 @@
 
   function useCity(t) { // Use what she's walked up to in the city: go into a place, home, a friend's house, a sign, a gate.
     if (!t) return;
+    if (t.kind === "customer") { if (!buyers.some(function (b) { return b.id === t.id; })) { say(t.who.name + " has wandered off. Somebody else will want some!"); return; } buyerSays(t.who); streetOpen(t); return; }    // somebody who wants to buy
     if (parcelFor(t)) { hiding = null; streetAsk({ action: "deliver" }); return; } // the parcel first
     if (t.kind === "place" && cityMap.small) { hiding = { id: t.id, x: cityAt.x, y: cityAt.y }; say(t.place.say); townHere(); lastHouse = ""; return; } // the other cities' houses: she ducks inside, out of sight of the police
     if (t.kind === "place") {
@@ -347,6 +348,7 @@
 
   function thingWords(t) { // What the first row says about whatever's in reach (city or inside): {icon, name, hint}.
     if (townAt) return { icon: t.icon, name: t.name, hint: t.hint };
+    if (t.kind === "customer") return { icon: t.who.kind === "tweak" ? "⚡" : "💤", name: t.who.name, hint: St.wants(t.who) };
     if (t.kind === "place" && parcelFor(t)) return { icon: "📦", name: "Deliver the parcel", hint: t.place.name + " · " + money(street.job.pay) + " SGC" };
     if (t.kind === "place") { const p = t.place; return { icon: p.icon, name: p.name, hint: p.id === "cafe" && !RETRO_ON ? "Closed until Retro is turned on" : p.hint }; }
     if (t.kind === "lot") {
@@ -361,9 +363,16 @@
     return { icon: "🚪", name: TI.TOWN_NAME[t.gate.town] + " gate", hint: "The way out of the city" };
   }
 
+  function buyerThing(b) { return { kind: "customer", id: b.id, x: b.x, y: b.y, who: b }; } // a Lumi who buys, as something she can walk up to
+  function buyerSays(b) { // A customer says her line (city/customers.js).
+    const g = b && houseArt.querySelector('[data-id="buyer-' + b.id + '"]'), words = g && g.querySelector(".lp-folk-say");
+    if (!words) return;
+    words.textContent = b.says; g.classList.add("saying"); clearTimeout(g.lpSay); g.lpSay = setTimeout(function () { g.classList.remove("saying"); }, 3600);
+  }
+
   function townReach() { // What's in reach where she stands: a thing inside, or a doorstep, sign or gate out in the city (or null).
     if (townAt && townSpace && insideAt) { const i = townSpace.walk.reach(insideAt); return i >= 0 ? townSpace.things[i] : null; }
-    if (!townAt && cityMap && cityAt) return C.reach(cityMap, cityAt);
+    if (!townAt && cityMap && cityAt) { const b = C.reach(cityMap, cityAt) ? null : C.beside(cityMap, cityAt, buyers); return b ? buyerThing(b) : C.reach(cityMap, cityAt); }
     return null;
   }
 
@@ -385,7 +394,8 @@
       walkRoute([spot], use ? function () { nearThing = townReach(); useInside(t); lastList = ""; render(); } : null);
       return;
     }
-    walkRoute(C.path(cityMap, cityFoot(), { x: t.x, y: t.y }), use ? function () { nearThing = townReach(); useCity(t); lastList = ""; render(); } : null);
+    const steps = C.path(cityMap, cityFoot(), { x: t.x, y: t.y }); if (t.kind === "customer") steps.pop(); // up to her, not onto her paws
+    walkRoute(steps, use ? function () { nearThing = townReach(); useCity(t); lastList = ""; render(); } : null);
   }
 
   function townSnap(action) { // A TV remote's press (no key held): hop to the next stop that way.
@@ -428,12 +438,18 @@
         : Object.keys(old).reduce(function (found, k) { return found || (click.indexOf(k) === 0 ? click.slice(k.length) : ""); }, ""); // the old pictures' own presses too
       const t = id ? townSpace.things.find(function (x) { return x.id === id; }) : null;
       if (t) { goTo(t, true); render(); return; }
+    } else if (cityMap && buyerAt(event)) { goTo(buyerAt(event), true); render(); return;
     } else if (cityMap && click.indexOf("thing:") === 0) {
       const what = click.slice(6), kind = what.split(":")[0], id = what.slice(kind.length + 1);
       const t = C.things(cityMap).find(function (x) { return x.kind === kind && (x.id === id || x.id === id.replace(/^gate-/, "gate-")); });
       if (t) { goTo(t, true); render(); return; }
     }
     townWalkTo(event);
+  }
+
+  function buyerAt(event) { // The customer under a press, as a thing; or null.
+    const at = floorAt(event), b = at && buyers.find(function (w) { return Math.abs(at.x - w.x) < 28 && at.y < w.y + 10 && at.y > w.y - 62; });
+    return b ? buyerThing(b) : null;
   }
 
   function townWalkTo(event) { // A press on the ground (or a middle-click anywhere): she walks there and uses nothing.
@@ -513,6 +529,7 @@
   function townMoved() { // After a step: what's in reach now, her place in the picture, and (now and then) the others told.
     const was = nearThing ? nearThing.id : null;
     nearThing = townReach();
+    if (nearThing && nearThing.who && nearThing.id !== was) buyerSays(nearThing.who);
     if ((nearThing ? nearThing.id : null) !== was) { if (nearThing) say(townAt ? nearThing.say : thingWords(nearThing).name + " · " + thingWords(nearThing).hint); lastList = ""; render(); }
     else drawTown();
     townHereSoon(false);
@@ -675,6 +692,7 @@
     const placeThing = function (id) { return C.things(map).find(function (t) { return t.kind === "place" && t.id === id; }); };
     if (!map.small) go("go-home", "🏢", "Home: " + (town === "right" ? "Lumi Heights East" : "Lumi Heights West"), "My apartment building" + (cityData.me.apt ? " · flat " + cityData.me.apt.label : ""), placeThing(TI.lobbyId(town)));
     myPlots().forEach(function (l) { const t = C.things(map).find(function (x) { return x.kind === "lot" && x.id === l.id; }); if (t) go("go-house-" + l.id, "🏡", "My house", l.address, t); }); // the ones in this city
+    buyers.filter(function (b) { return !b.done; }).forEach(function (b) { const t = buyerThing(b), w = thingWords(t); go("go-buyer-" + b.id, w.icon, w.name, w.hint, t); }); // who wants something
     map.places.forEach(function (p) { if (p.id !== TI.lobbyId(town)) go("go-" + p.id, p.icon, p.name, p.hint, placeThing(p.id)); });
     if (street && street.job) { const t = C.things(map).find(parcelFor); if (t) go("go-job", "📦", "Deliver the parcel", street.job.address, t); }
     map.spots.forEach(function (s) { const w = spotWord(s); go("go-" + s.id, w.icon, s.name, w.hint, C.things(map).find(function (t) { return t.kind === "spot" && t.id === s.id; })); }); // Sad Girl Streets
@@ -725,6 +743,7 @@
       const had = street ? street.debt : null; streetTake(data);
       if (data.said) say(data.said);
       if (send && send.action === "house") { hiding = { id: data.spot.door, x: cityAt.x, y: cityAt.y }; townHere(); cityLoad(); effect("play", "✧ ✦ ✧"); setTimeout(refresh, 50); } // a new house: it stands there now
+      if (send && send.action === "sell") townHere().then(function () { buyerSays(buyers.find(function (b) { return data.customer && b.id === data.customer.id; })); }); // how she likes it
       if (send) { G.sound.unlock(); G.sound.tone(data.debt === 0 && had ? 1174.66 : 783.99, .1, 0, .12); if (send.action === "deliver") effect("cuddle", "📦"); }
     }).catch(function (refused) { say(refused.message); if (send && !(refused.status === 402)) setTimeout(streetAsk, 50); }) // refused: look again, something has changed
       .then(function () { streetBusy = false; lastList = ""; render(); });
@@ -996,6 +1015,7 @@
   let emoteList = [], emoteTimer = 0; // the emotes the server offers (lumitown.EMOTES); her own emote's end
   const heardIds = new Set(), mine = new Set(), muted = new Set(G.store.get("town-muted", [])); // lines already shown; my own lines; who this device has muted
 
+  let buyers = [];                                                       // the Lumis who buy, in this city (POST town's people)
   let hereNow = null, hereNext = null; // the message about where she stands that is on its way, and the one waiting behind it
   function townHere() { // One at a time, so an older place never arrives after a newer one. Whoever asks meanwhile shares the next one, which says where she stands by then.
     if (!hereNow) { const go = hereSend(), done = function () { if (hereNow === go) hereNow = null; }; hereNow = go; go.then(done, done); return go; }
@@ -1014,6 +1034,10 @@
     else if (!inside) body.district = C.district(cityMap, spot.x);             // which block she's in: who's near, and who hears her
     return G.api(API + "town", body).then(function (data) {
       if (data.police) officers = data.police;
+      if (data.people && data.people.every(function (b) { return b.id.indexOf(cityId + "-") === 0; })) { // who buys here now (an answer about the last city is let go)
+        const was = nearThing && nearThing.who ? nearThing.id : null; buyers = data.people;
+        if (!townAt) { nearThing = townReach(); if (was && !(nearThing && nearThing.id === was)) { lastList = ""; render(); } } // she has wandered off
+      }
       if (!street && !streetBusy) streetAsk();                               // the first look: what she owes and carries
       if (data.place && data.place !== chatPlace) { chatPlace = data.place; chatLog = []; drawLog(); } // A new place: its own chatter.
       if (data.phrases) phrases = data.phrases;
@@ -1432,6 +1456,19 @@
       let g = houseArt.querySelector('[data-id="' + id + '"]');
       if (!g) g = cityFigure(id, v.look, (v.look.name || "Lumi") + " · " + v.name, 62);
       const at = C.snap(cityMap, v); cityPut(g, at.x, at.y, v.face < 0); // (an older page may still say a spot between two tiles)
+    });
+    buyers.forEach(function (b) { // who wants to buy: the twitchy ones and the sleepy ones
+      const id = "buyer-" + b.id, sig = b.kind + b.done; want.add(id);
+      let g = houseArt.querySelector('[data-id="' + id + '"]');
+      if (g && g.dataset.mood !== sig) { g.remove(); g = null; }           // she has had enough: drawn afresh
+      if (!g) { g = cityFigure(id, b.look, "", 58); g.dataset.mood = sig; g.classList.add("lp-cw-buyer", "lp-buy-" + b.kind); if (b.done) g.classList.add("lp-buy-done"); g.firstChild.insertAdjacentHTML("beforeend", St.mood(b)); g.style.setProperty("--late", -(b.x % 7) / 2 + "s"); }
+      cityPut(g, b.x, b.y, false);
+    });
+    cityMap.spots.filter(function (s) { return s.kind === "dealer"; }).forEach(function (s) { // the creepy hat Lumi (Doll, 2026-12-31), on the tile behind the doorstep
+      const id = "hat-" + s.id; want.add(id);
+      let g = houseArt.querySelector('[data-id="' + id + '"]');
+      if (!g) { g = cityFigure(id, { glow: "wisp", colour: "#4a3a66", outfit: {} }, "", 64); g.classList.add("lp-cw-hat"); g.querySelector(".lp-folk-anim").insertAdjacentHTML("beforeend", St.hat()); }
+      cityPut(g, s.x, s.y - cityMap.tile[1] + 14, false);
     });
     houseArt.querySelectorAll(".lp-cw-lumi").forEach(function (g) { if (g.dataset.id !== "me" && g.dataset.id.indexOf("cop-") !== 0 && !want.has(g.dataset.id)) g.remove(); }); // gone home, or out of range
     drawOfficers();

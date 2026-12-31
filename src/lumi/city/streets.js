@@ -5,7 +5,7 @@
  *
  * Everyone owes Tewi 2,000 SGC from a bad deal. There is no deadline and no interest. She is paid back with coins from
  * anywhere (jobs, minigames, the dungeon, voice chat), and she keeps a quarter of every street profit until it is done.
- * Goods are bought cheap and sold dear from the dealers on the street; everybody trades in the same markets. The police
+ * Goods are bought from the dealers and sold to the Lumis on the street who want them (customers.js); everybody trades in the same markets. The police
  * (police.js) only chase a Lumi who CARRIES goods, so goods are stored: in the safe in her bedroom (her flat's), or in
  * the safe of a house she bought. Every house has its own, in whichever city it stands: more houses, more storage
  * (Doll, 2026-12-31: "that's the incentive to buying more houses"). The first goods wait in the flat's safe.
@@ -32,6 +32,7 @@ const lumicity = require('./lumicity');
 const arrest = require('./arrest');                                                  // the fight with an officer
 const cities = require('./cities');
 const C = require('../../../public/lumi/lumi-pet/city-map.js');                     // the map: pure, shared with the page
+const { createCustomers } = require('./customers');
 const RULES = require('../data/streets.json');
 
 const GAME = 'streets';                                                             // tuning/ledger id
@@ -164,7 +165,7 @@ function houseIn(uid, city, last) {
 
 const safeName = (store) => (store === 'flat' ? 'The safe in my apartment' : `My safe at ${lumicity.address(store)}`);
 
-/** What she stands at in her city: {kind: dealer | shark | jobs | train | work | store | land | door | null, ...}. A "store" is a safe of hers:
+/** What she stands at in her city: {kind: dealer | customer | shark | jobs | train | work | store | land | door | null, ...}. A "store" is a safe of hers:
  *  in a bedroom, or at the door of a house she owns. "land" is a plot for sale. `last`: the house she was at last (her state). */
 function spotOf(uid, city, last = null) {
   const room = bedroom(uid);
@@ -175,7 +176,10 @@ function spotOf(uid, city, last = null) {
   if (!p || p.city !== city) return { kind: null };
   if (p.inside) return lumicity.plotsOf(uid).includes(p.at) && lumicity.cityOf(p.at) === city ? { kind: 'store', id: p.at, door: p.at, store: p.at, name: safeName(p.at) } : { kind: null }; // in the doorway of her own house (nobody outside sees her); else nothing to trade inside the shops, nor in a city she isn't in
   const t = p.x === null || p.y === null ? null : C.reach(cities.map(city), p);                // the doorstep she stands on
-  if (!t) return { kind: null };
+  if (!t) {                                                                         // no doorstep: somebody who wants to buy?
+    const who = p.x === null || p.y === null ? null : CUSTOMERS.beside(city, p, nowMs());
+    return who ? { kind: 'customer', id: who.id, name: who.name, who } : { kind: null };
+  }
   if (t.kind === 'spot') return { kind: t.spot.kind, id: t.id, name: t.spot.name };
   if (t.kind === 'lot') {                                                           // a parcel goes to any door; her own has a safe behind it, and nobody's is for sale
     const { owner } = lumicity.deed(t.id);
@@ -232,12 +236,28 @@ function local(dealer, good) {
   return c.cheap.includes(good) ? RULES.city.cheap : c.dear.includes(good) ? RULES.city.dear : 1;
 }
 
-/** One unit, in the middle between buying and selling. */
-function price(dealer, good, now) {
-  const G = GOOD[good], t = now / 1000 / RULES.market.move, a = Math.floor(t), f = t - a, n = news(now);
+/** One unit at a dealer as the hour has it, before anybody's trades and the news. */
+function wave(dealer, good, now) {
+  const G = GOOD[good], t = now / 1000 / RULES.market.move, a = Math.floor(t), f = t - a;
   const u = luck('price', dealer, good, a) * (1 - f) + luck('price', dealer, good, a + 1) * f; // slides from one height to the next
-  return G.low * (G.high / G.low) ** u * local(dealer, good) * (n && n.dealer === dealer && n.good === good ? n.times : 1) * Math.exp(push(dealer, good, now));
+  return G.low * (G.high / G.low) ** u * local(dealer, good);
 }
+
+/** One unit at a dealer now. */
+function price(dealer, good, now) {
+  const n = news(now);
+  return wave(dealer, good, now) * (n && n.dealer === dealer && n.good === good ? n.times : 1) * Math.exp(push(dealer, good, now));
+}
+
+/** One unit on the streets of a city: its dealers' prices together, and the news. What people buy up doesn't count, or a full coat could make its own price. */
+function worth(city, good, now) {
+  const here = cities.DEALERS.filter((d) => d.city === city), n = news(now);
+  return here.reduce((sum, d) => sum + wave(d.id, good, now), 0) / here.length * (n && n.good === good && DEALER[n.dealer].city === city ? n.times : 1);
+}
+
+const CUSTOMERS = createCustomers({ rules: RULES.customers, goods: GOOD, luck, worth }); // who buys
+/** The customers in a city, for the pages and the BBS. */
+const people = (city) => CUSTOMERS.shown(city, nowMs());
 
 /** What n units cost in one go: each a little dearer than the one before. */
 function cost(dealer, good, n, now) {
@@ -245,13 +265,7 @@ function cost(dealer, good, n, now) {
   return Math.ceil(price(dealer, good, now) * (1 + RULES.market.spread) * (Math.exp(k * n) - 1) / k);
 }
 
-/** What n units bring in one go: each a little cheaper. */
-function gain(dealer, good, n, now) {
-  const k = GOOD[good].push;
-  return Math.floor(price(dealer, good, now) * (1 - RULES.market.spread) * (1 - Math.exp(-k * n)) / k);
-}
-
-/** A trade moves the price for everybody. */
+/** What is bought moves the price for everybody. */
 function nudge(dealer, good, by, now) {
   const next = Math.max(-3, Math.min(3, push(dealer, good, now) + by));
   getDb().prepare('INSERT INTO lumi_streets_market (key, push, at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET push = excluded.push, at = excluded.at')
@@ -282,15 +296,15 @@ function wage(uid, name, amount, kind, ref) {
   return sgc.pay(uid, name, amount, 'jobs', kind, ref, { exact: true });
 }
 
-/** Selling n of a good here: what it gets, what those cost her, and the profit (never below 0). */
-function sale(me, dealer, good, n, now) {
-  const p = me.bag[good], gets = gain(dealer, good, n, now), was = n === p.n ? p.cost : Math.round(p.cost * n / p.n);
+/** Selling n of a good to somebody: what it gets, what those cost her, and the profit (never below 0). */
+function sale(me, who, good, n, now) {
+  const p = me.bag[good], gets = CUSTOMERS.offer(who, good, n, now), was = n === p.n ? p.cost : Math.round(p.cost * n / p.n);
   return { gets, was, profit: Math.max(0, gets - was) };
 }
 
 const choices = (most) => [1, 5, 10, 25].filter((n) => n < most).concat(most > 0 ? [most] : []); // what a menu offers: 1, 5, 10, 25 and all there is
 
-/** The dealer's list for her: prices, and the numbers she could buy ([n, costs]) and sell ([n, brings, profit]). */
+/** The dealer's list for her: prices, and the numbers she could buy ([n, costs]). Only in bulk (Doll, 2026-12-31): RULES.bulk at least. */
 function stall(me, dealer, now) {
   const have = sgc.balance(me.uid), room = me.coat - count(me.bag);
   return GOODS.map((g) => {
@@ -298,10 +312,19 @@ function stall(me, dealer, now) {
     if (!traded(dealer, g.id, now)) return { id: g.id, name: g.name, have: mine.n, traded: false };
     const buy = largest(room, (n) => cost(dealer, g.id, n, now) <= have);
     return { id: g.id, name: g.name, have: mine.n, traded: true, paid: mine.n ? Math.round(mine.cost / mine.n) : 0, // paid: on average, each
-      buys: cost(dealer, g.id, 1, now), sells: gain(dealer, g.id, 1, now), most: buy,
-      buy: choices(buy).map((n) => [n, cost(dealer, g.id, n, now)]),
-      sell: choices(mine.n).map((n) => { const s = sale(me, dealer, g.id, n, now); return [n, s.gets, s.gets - s.was]; }) };
+      buys: cost(dealer, g.id, 1, now), lot: cost(dealer, g.id, RULES.bulk, now), most: buy >= RULES.bulk ? buy : 0,
+      buy: (buy < RULES.bulk ? [] : [1, 2, 5, 10].map((k) => k * RULES.bulk).filter((n) => n < buy).concat(buy)).map((n) => [n, cost(dealer, g.id, n, now)]) };
   });
+}
+
+/** A customer as she sees her: what she wants, what one brings, and the numbers she could sell ([n, brings, profit]). The favourite comes first. */
+function buyer(me, who, now) {
+  const wants = Object.keys(who.pays).sort((a, b) => (b === who.fav) - (a === who.fav));
+  return { id: who.id, name: who.name, kind: who.kind, done: who.done, goods: wants.map((id) => {
+    const mine = me.bag[id] || { n: 0, cost: 0 };
+    return { id, name: GOOD[id].name, favourite: id === who.fav, have: mine.n, paid: mine.n ? Math.round(mine.cost / mine.n) : 0, each: CUSTOMERS.offer(who, id, 1, now), most: CUSTOMERS.most(who, id, now),
+      sell: choices(Math.min(mine.n, CUSTOMERS.most(who, id, now))).map((n) => { const s = sale(me, who, id, n, now); return [n, s.gets, s.gets - s.was]; }) };
+  }) };
 }
 
 // ---------------------------------------------------------------------------------------------- what she can do
@@ -326,24 +349,29 @@ const ACTS = {
   buy(me, spot, { good, n }, name, now) {
     at(spot, 'dealer', "There's nobody selling here.");
     if (!traded(spot.id, good, now)) throw conflict(`Nobody has ${GOOD[good].name} here right now.`);
+    if (n < RULES.bulk) throw conflict(`The hat Lumi only does bulk: ${RULES.bulk} or more.`);
     if (n > me.coat - count(me.bag)) throw conflict(`My coat only has room for ${me.coat - count(me.bag)} more.`);
     const paid = sgc.spend(me.uid, name, cost(spot.id, good, n, now), GAME, 'goods', { exact: true, note: plural(n, good) }); // 402 when she can't
     put(me.bag, good, n, paid); nudge(spot.id, good, GOOD[good].push * n, now);
     return `Bought ${plural(n, good)} for ${paid} SGC. Mind the police!`;
   },
 
-  /** Sell n of a good. What they cost her comes back whole; Tewi keeps her share of the profit. */
+  /** Sell n of a good to the Lumi beside her. What they cost her comes back whole; Tewi keeps her share of the profit. */
   sell(me, spot, { good, n }, name, now) {
-    at(spot, 'dealer', "There's nobody buying here.");
+    if (spot.kind === 'dealer') throw conflict('The hat Lumi only sells. The twitchy ones and the sleepy ones on the street buy!');
+    at(spot, 'customer', "There's nobody buying here.");
+    const { who } = spot, most = CUSTOMERS.most(who, good, now);
     if (!me.bag[good] || n > me.bag[good].n) throw conflict(`I only have ${me.bag[good] ? me.bag[good].n : 0} of those.`);
-    if (!traded(spot.id, good, now)) throw conflict(`Nobody wants ${GOOD[good].name} here right now.`);
-    const { gets, profit } = sale(me, spot.id, good, n, now);
+    if (who.done) throw conflict(`${who.name} has had enough for now.`);
+    if (!who.pays[good]) throw conflict(`${who.name} doesn't want ${GOOD[good].name}.`);
+    if (n > most) throw conflict(most ? `${who.name} can only pay for ${most}.` : `${who.name} hasn't got the coins for that any more.`);
+    const { gets, profit } = sale(me, who, good, n, now);
     const cut = Math.min(me.debt, Math.floor(profit * RULES.cut));                  // Tewi's
-    take(me.bag, good, n); nudge(spot.id, good, -GOOD[good].push * n, now);
+    take(me.bag, good, n); CUSTOMERS.paid(who, gets, now);
     me.debt -= cut; me.profit += profit; me.trades += 1;
     bailout(gets - cut);                                                            // the casino steps in when the bank is low
     const done = sgc.pay(me.uid, name, gets - cut, GAME, 'sale', `lumi-streets:${me.uid}:${me.trades}`, { exact: true, cap: false, note: plural(n, good) }); // no daily cap on the streets
-    return `Sold ${plural(n, good)} for ${gets} SGC${cut ? `. Tewi took ${cut} of it` : ''}${cut && !me.debt ? ', and that was the last of my debt! ✨' : '.'}${done.owed ? ' The bank will pay it a little later.' : ''}`;
+    return `Sold ${plural(n, good)} to ${who.name} for ${gets} SGC${cut ? `. Tewi took ${cut} of it` : ''}${cut && !me.debt ? ', and that was the last of my debt! ✨' : '.'}${done.owed ? ' The bank will pay it a little later.' : ''}`;
   },
 
   /** Pay Tewi back, from coins earned anywhere. */
@@ -469,13 +497,14 @@ function view(uid) {
   const now = nowMs(), me = load(uid), spot = spotOf(uid, me.city, me.house), houses = lumicity.plotsOf(uid), n = news(now), list = (pile) => Object.entries(pile || {}).map(([id, p]) => ({ id, name: GOOD[id].name, n: p.n, cost: p.cost }));
   if (spot.kind === 'store' && spot.door && me.house !== spot.door) { me.house = spot.door; save(me); } // at her own door: from here she goes into this one
   const out = {
-    city: me.city, city_name: cities.name(me.city), coins: sgc.balance(uid), debt: me.debt, coat: me.coat, carrying: count(me.bag), bag: list(me.bag), cut: RULES.cut,
+    city: me.city, city_name: cities.name(me.city), coins: sgc.balance(uid), debt: me.debt, coat: me.coat, carrying: count(me.bag), bag: list(me.bag), cut: RULES.cut, bulk: RULES.bulk,
     cop: me.cop && { name: me.cop.name, until: me.cop.until - now, bribe: bribe(me), fight: arrest.view(uid, me.cop.fight) }, news: n && n.words,
     job: me.job && now < me.job.until ? { city: me.job.city, door: me.job.door, address: me.job.address, pay: me.job.pay, left: me.job.until - now } : null, job_wait: Math.max(0, (me.parcel || 0) - now), // ms until the next parcel
     stores: ['flat', ...houses].map((s) => ({ id: s, name: safeName(s), room: s === 'flat' ? RULES.store.flat : RULES.store.house, used: count(me.stash[s]) })), house_room: RULES.store.house, // where her things are
     spot: { kind: spot.kind, id: spot.id || null, name: spot.name || null, door: spot.door || null },
   };
   if (spot.kind === 'dealer') out.stall = stall(me, spot.id, now);
+  if (spot.kind === 'customer') out.customer = buyer(me, spot.who, now);
   if (spot.kind === 'train') out.trains = cities.IDS.filter((id) => id !== me.city).map((id) => { const c = cities.LAYOUTS[id], names = (list) => list.map((g) => GOOD[g].name); return { id, name: c.name, fare: RULES.fare, cheap: names(c.cheap), dear: names(c.dear), houses: houses.filter((h) => lumicity.cityOf(h) === id).length }; });
   if (spot.kind === 'shark') out.coat_price = me.coat < RULES.coat.most ? coatPrice(me) : null;
   if (spot.kind === 'land') out.land = { price: lumicity.deed(spot.door).price, room: RULES.store.house, more: houses.length > 0 }; // a plot for sale
@@ -519,8 +548,9 @@ module.exports = {
   GAME, RULES, GOODS, ACTS: Object.keys(ACTS),                             // constants
   createTables, load, save, count,                                                  // her row
   here, upstairs, whereIs, outside, spotOf,                                              // where she stands
-  news, traded, price, cost, gain,                                                  // the market
+  news, traded, price, worth, cost, people,                                                  // the market
   act, view, stored, wage, wanted, caught, vanished,                                              // the game
   setRand(fn) { rand = typeof fn === 'function' ? fn : Math.random; },              // tests: their own dice
-  forget() { seen.clear(); },                                                       // tests: nobody is anywhere
+  customers: CUSTOMERS,                                                             // tests: who stands where, with her purse
+  forget() { seen.clear(); CUSTOMERS.forget(); },                                                       // tests: nobody is anywhere
 };

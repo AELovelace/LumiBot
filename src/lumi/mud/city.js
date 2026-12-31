@@ -39,7 +39,7 @@ const FRAME_MS = 100;                                                           
 const LOOK = { lumi: ['^^', 'e', 'U', 'm', 't'], bamboo: ['||', 'e', 'U', 'e', 'g'], scarlet: ['^^', 'R', 'R', 'R', 'r'], docks: ['##', 'o', 'U', 'C', 'c'], forest: ['Oo', 'm', 'U', 'm', 't'], hell: ['::', 'o', 'R', 'o', 'y'] };
 const GROUND = { '=': ['  ', 'k'], '.': ['. ', 'k'], '|': ['. ', 'k'], _: ['. ', 'k'], ':': ['. ', 'k'], '~': ['" ', 'e'], w: ['~~', 'U'] };
 const SPOT = { dealer: ['$$', 'y'], shark: ['Tw', 't'], jobs: ['??', 'g'], train: ['==', 'c'], work: ['Wk', 'c'] }; // who or what stands there
-const LEGEND = '$$ dealer   Tw Tewi   ?? jobs   == train   [] door   P police';
+const LEGEND = '$$ hat Lumi   !! zz buyers   Tw Tewi   ?? jobs   == train   [] door   P police';
 
 const petOf = (uid) => save.peek(uid) || {};                                        // her save, if she has one already
 const money = (n) => `${Number(n || 0).toLocaleString('en-US')} SGC`;
@@ -69,7 +69,7 @@ function createCity({ now = nowMs } = {}) {
     const held = p.win[0] && p.win[0].cop;
     if (p.d.cop && !held) { p.queue = []; p.then = null; p.home = null; menu.open(world, p, 'street', { kind: 'street-cop' }); p.win[0].cop = true; p.hunted = false; tell(p, 'bad', `Caught! ${p.d.cop.name} has her by the coat. Fight, run, or pay!`); }
     if (!p.d.cop && held) p.win = [];
-    p.near = p.home ? null : C.reach(mapOf(p), p.at); p.dirty = true;
+    p.near = p.home ? null : reachOf(p); p.dirty = true;
   }
 
   /** She gets off in a city: on the platform, or at her own front door in Lumi City when she has just come in. */
@@ -89,10 +89,18 @@ function createCity({ now = nowMs } = {}) {
     refresh(p); tell(p, 'good', said);
   }
 
+  const buyerThing = (b) => ({ kind: 'customer', id: b.id, x: b.x, y: b.y, who: b }); // a Lumi who buys (city/customers.js), as something to walk up to
+  /** What she stands at: a doorstep, a spot, or a customer on the next tile. */
+  function reachOf(p) {
+    const t = C.reach(mapOf(p), p.at), b = t ? null : C.beside(mapOf(p), p.at, streets.people(p.city));
+    return b ? buyerThing(b) : t;
+  }
+
   /** Enter: whatever is in reach. */
   function use(p) {
     const t = p.near, job = p.d.job;
     if (!t) { menu.open(world, p, 'main'); return; }
+    if (t.kind === 'customer') { p.hiding = false; ping(p); refresh(p); tell(p, 'story', `${t.who.name}: "${t.who.says}"`); if (!p.d.cop) menu.open(world, p, 'street', { kind: 'street' }); return; }
     if (t.kind === 'spot') {
       if (t.spot.kind === 'work') { tell(p, 'info', `${t.spot.name}: shifts are little games with pictures. They are on the website, in Lumi City.`); return; }
       p.hiding = false; ping(p); refresh(p); if (!p.d.cop) menu.open(world, p, 'street', { kind: 'street' }); return; // out of hiding to deal
@@ -118,7 +126,7 @@ function createCity({ now = nowMs } = {}) {
 
   /** Walk to a thing and use it. */
   function goTo(p, t) {
-    outside(p); p.win = []; p.queue = C.path(mapOf(p), p.at, { x: t.x, y: t.y }); p.then = () => { refresh(p); if (p.near && p.near.id === t.id) use(p); };
+    outside(p); p.win = []; p.queue = C.path(mapOf(p), p.at, { x: t.x, y: t.y }); if (t.kind === 'customer') p.queue.pop(); p.then = () => { refresh(p); if (p.near && p.near.id === t.id) use(p); else if (t.kind === 'customer') tell(p, 'info', `${t.who.name} has wandered off. Somebody else will want some.`); };
     if (!p.queue.length) { const f = p.then; p.then = null; f(); }
   }
 
@@ -128,7 +136,7 @@ function createCity({ now = nowMs } = {}) {
     if (!to) return;                                                               // a wall
     p.stepped = now(); if (to.x !== p.at.x) p.face = to.x < p.at.x ? -1 : 1;
     p.at = to; p.hiding = false; p.sure = null; ping(p);
-    const was = p.near; p.near = C.reach(mapOf(p), p.at); p.dirty = true;
+    const was = p.near; p.near = reachOf(p); p.dirty = true;
     if (p.near && (!was || was.id !== p.near.id) && !p.then) p.hint = true;
     if (!p.queue.length && p.then) { const f = p.then; p.then = null; f(); }
   }
@@ -151,7 +159,7 @@ function createCity({ now = nowMs } = {}) {
         sure: (key, ask, send) => () => { if (p.sure !== key) { p.sure = key; tell(p, 'help', ask.replace('Press again!', 'Enter again: yes.')); return; } p.sure = null; act(p, send); }, // coins: asked twice
       };
       const rows = St.rows(p.d, win.arg, ctx);
-      return { title: p.d.cop ? `${p.d.cop.name} - level ${p.d.cop.fight.enemy.level}` : p.d.store ? p.d.store.name : p.d.spot.name || 'Lumi City', about: 3, items: rows.map((r) => ({ label: r.name, about: r.hint || '', back: r.back, run: r.local || null, stay: true })) };
+      return { title: p.d.cop ? `${p.d.cop.name} - level ${p.d.cop.fight.enemy.level}` : p.d.store ? p.d.store.name : p.d.customer ? `${p.d.customer.name} (${p.d.customer.kind === 'tweak' ? 'twitchy' : 'half asleep'})` : p.d.spot.name || 'Lumi City', about: 3, items: rows.map((r) => ({ label: r.name, about: r.hint || '', back: r.back, run: r.local || null, stay: true })) };
     },
     main: (w, p) => ({ title: p.d.city_name, about: 2, items: [
       { label: 'Go to ...', about: 'She walks there by herself.', to: ['places'] },
@@ -168,6 +176,7 @@ function createCity({ now = nowMs } = {}) {
       if (!lumicity.plotsOf(p.uid).some((plot) => lumicity.cityOf(plot) === p.city)) go('A plot for sale', 'A house here, with a safe of its own.', things(p).find((t) => t.kind === 'lot' && !lumicity.deed(t.id).owner));
       for (const t of things(p)) if (t.kind === 'spot' && t.spot.kind !== 'work') go(t.spot.name, St.word(t.spot.kind).hint, t);
       for (const t of things(p)) if (t.kind === 'place' && t.id !== lobby(p)) go(t.place.name, t.place.hint || '', t);
+      for (const b of streets.people(p.city)) if (!b.done) go(b.name, St.wants(b).replace('·', '-'), buyerThing(b)); // last: they come and go, and the rest of the list stays put
       return { title: 'Go to ...', about: 1, items: rows };
     },
     coat(w, p) {
@@ -177,7 +186,7 @@ function createCity({ now = nowMs } = {}) {
     },
     tavern: () => ({ title: 'The tavern', about: 2, items: [
       { label: 'Into the tavern', about: 'The fire, the shop, and the stairs to Lumi-Dungeons.', run: 'dungeon' }, { label: 'Just hide in here', about: 'Nobody on the street sees her.', back: true }] }),
-    help: () => ({ title: 'How it works', items: ['Your Lumi owes Tewi 2,000 SGC. No hurry.', 'Goods wait in the safe in her bedroom.', 'Buy a plot in any city: every house', 'has a safe of its own.', 'Buy low, sell high: other cities, other', 'prices. Trains (==) go everywhere.', 'Police (P) only chase who carries goods.', 'Any door hides her from them. Caught?', 'Then she fights, with her own moves.', 'Honest work: parcels from the board (??).', 'It is the same city as on the website.'].map((label) => ({ label })) }),
+    help: () => ({ title: 'How it works', items: ['Your Lumi owes Tewi 2,000 SGC. No hurry.', 'Goods wait in the safe in her bedroom.', 'Buy a plot in any city: every house', 'has a safe of its own.', 'The hat Lumi ($$) sells, in bulk only.', 'Twitchy Lumis (!!) and sleepy ones (zz)', 'buy. Each has a favourite she pays more', 'for. Other cities, other prices: trains', '(==) go everywhere.', 'Police (P) only chase who carries goods.', 'Any door hides her from them. Caught?', 'Then she fights, with her own moves.', 'Honest work: parcels from the board (??).', 'It is the same city as on the website.'].map((label) => ({ label })) }),
   };
   const world = { windows, no, run: (p, line) => command(p, line) };               // what menu.js needs of a world
 
@@ -203,6 +212,7 @@ function createCity({ now = nowMs } = {}) {
     for (const b of map.places) house(b.rect, b.name, look[3], look[4], b.door);
     { const owners = p.owners; for (const l of map.lots) house(l.rect, owners.get(l.id) || 'for sale', owners.has(l.id) ? 'o' : 'e', owners.has(l.id) ? 'n' : 'k', l.door); } // plots
     for (const s of map.spots) { const t = C.tileOf(map, s.x, s.y); put(t.c, t.r - 1, ...SPOT[s.kind]); }
+    for (const b of streets.people(p.city)) { const t = C.tileOf(map, b.x, b.y); put(t.c, t.r, b.kind === 'tweak' ? '!!' : 'zz', b.done ? 'k' : b.kind === 'tweak' ? 'y' : 'm'); } // who buys
     const people = p.home || p.hiding ? [] : TOWN.here(p.uid, TOWN.where(p.uid)).filter((o) => !o.inside && Number.isFinite(o.x) && Number.isFinite(o.y));
     for (const o of people) { const t = C.tileOf(map, o.x, o.y); put(t.c, t.r, '@', 'c'); }
     for (const o of STATIONS[p.city].list()) { const t = C.tileOf(map, o.x, o.y); put(t.c, t.r, o.chasing === p.uid ? 'P!' : 'P', o.chasing ? 'r' : 'u'); }
@@ -215,7 +225,7 @@ function createCity({ now = nowMs } = {}) {
   /** The words around the picture. */
   function state(p) {
     const { d } = p, t = p.near, job = d.job, wide = p.view.w >= 66, open = menu.top(world, p);
-    const here = !t ? '' : t.kind === 'spot' ? t.spot.name : t.kind === 'place' ? t.place.name : t.kind === 'lot' ? t.lot.address : t.kind === 'sign' ? 'the sign' : 'the gate';
+    const here = !t ? '' : t.kind === 'customer' ? t.who.name : t.kind === 'spot' ? t.spot.name : t.kind === 'place' ? t.place.name : t.kind === 'lot' ? t.lot.address : t.kind === 'sign' ? 'the sign' : 'the gate';
     const does = !t ? 'menu' : job && job.door === t.id && job.city === p.city ? 'deliver the parcel' : t.id === lobby(p) || (t.kind === 'lot' && lumicity.plotsOf(p.uid).includes(t.id)) ? 'home, to the safe' : here;
     return {
       t: 'state', place: text.ascii(p.home ? 'Her bedroom' : C.streetAt(mapOf(p), p.at.x, p.at.y), 40), level: petOf(p.uid).level || 1, trial: false, sgc: d.coins, here: p.others.length, foes: [], turn: d.cop ? Math.max(0, Math.ceil(d.cop.until / 1000)) : 0,
@@ -227,7 +237,7 @@ function createCity({ now = nowMs } = {}) {
   }
 
   function flush(p) { // Sends her what changed.
-    if (!p.send || now() - p.sent < FRAME_MS) return;
+    if (!p.send || p.quit || now() - p.sent < FRAME_MS) return;                   // (nothing more after goodbye)
     if (now() - p.asked > 5000) { p.asked = now(); p.owners = new Map(lumicity.view(p.uid).lots.filter((l) => l.owner).map((l) => [l.id, l.owner.name])); } // who lives where: seldom changes
     const base = picture(p), v = menu.top(world, p) ? menu.draw(world, p, base, p.view) : base, sign = JSON.stringify(v);
     if (sign !== p.drawn) { p.drawn = sign; p.sent = now(); p.send(v); p.dirty = true; }

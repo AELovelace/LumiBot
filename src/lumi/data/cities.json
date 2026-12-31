@@ -15,8 +15,8 @@
         {"id": "bam-train", "kind": "train", "chunk": "down", "at": [20, 6], "name": "Bamboo station"},
         {"id": "bam-tewi", "kind": "shark", "chunk": "down", "at": [7, 6], "name": "Tewi's Loans, main burrow"},
         {"id": "bam-jobs", "kind": "jobs", "chunk": "down", "at": [32, 6], "name": "Bamboo job board"},
-        {"id": "bam-deal-1", "kind": "dealer", "chunk": "down", "at": [5, 2], "name": "Grove dealer"},
-        {"id": "bam-deal-2", "kind": "dealer", "chunk": "down", "at": [31, 13], "name": "Kiln dealer"},
+        {"id": "bam-deal-1", "kind": "dealer", "chunk": "down", "at": [5, 2], "name": "Grove hat Lumi"},
+        {"id": "bam-deal-2", "kind": "dealer", "chunk": "down", "at": [31, 13], "name": "Kiln hat Lumi"},
         {"id": "bam-work", "kind": "work", "place": "holdings", "chunk": "down", "at": [22, 6], "name": "Lunar Pharma", "sign": "PHARMA", "neon": "#8be9a8"}
       ],
       "downtown": {
@@ -63,8 +63,8 @@
       "spots": [
         {"id": "sca-train", "kind": "train", "chunk": "down", "at": [8, 6], "name": "Scarlet station"},
         {"id": "sca-jobs", "kind": "jobs", "chunk": "down", "at": [26, 6], "name": "Manor job board"},
-        {"id": "sca-deal-1", "kind": "dealer", "chunk": "down", "at": [1, 6], "name": "Clock tower dealer"},
-        {"id": "sca-deal-2", "kind": "dealer", "chunk": "down", "at": [23, 13], "name": "Rose garden dealer"},
+        {"id": "sca-deal-1", "kind": "dealer", "chunk": "down", "at": [1, 6], "name": "Clock tower hat Lumi"},
+        {"id": "sca-deal-2", "kind": "dealer", "chunk": "down", "at": [23, 13], "name": "Rose garden hat Lumi"},
         {"id": "sca-work", "kind": "work", "place": "holdings", "chunk": "down", "at": [33, 6], "name": "Scarlet Estates", "sign": "SCARLET", "neon": "#ff4d6d"}
       ],
       "downtown": {
@@ -111,8 +111,8 @@
       "spots": [
         {"id": "doc-train", "kind": "train", "chunk": "down", "at": [10, 6], "name": "Docks station"},
         {"id": "doc-jobs", "kind": "jobs", "chunk": "down", "at": [20, 6], "name": "Harbour job board"},
-        {"id": "doc-deal-1", "kind": "dealer", "chunk": "down", "at": [27, 6], "name": "Fish hall dealer"},
-        {"id": "doc-deal-2", "kind": "dealer", "chunk": "down", "at": [18, 13], "name": "Pier dealer"},
+        {"id": "doc-deal-1", "kind": "dealer", "chunk": "down", "at": [27, 6], "name": "Fish hall hat Lumi"},
+        {"id": "doc-deal-2", "kind": "dealer", "chunk": "down", "at": [18, 13], "name": "Pier hat Lumi"},
         {"id": "doc-work", "kind": "work", "place": "holdings", "chunk": "down", "at": [33, 6], "name": "Kappa Industries", "sign": "KAPPA", "neon": "#4dc3ff"}
       ],
       "downtown": {
@@ -159,8 +159,8 @@
       "spots": [
         {"id": "for-train", "kind": "train", "chunk": "down", "at": [17, 6], "name": "Forest halt"},
         {"id": "for-jobs", "kind": "jobs", "chunk": "down", "at": [9, 6], "name": "Forest job board"},
-        {"id": "for-deal-1", "kind": "dealer", "chunk": "down", "at": [4, 3], "name": "Moss dealer"},
-        {"id": "for-deal-2", "kind": "dealer", "chunk": "down", "at": [27, 13], "name": "Toadstool dealer"},
+        {"id": "for-deal-1", "kind": "dealer", "chunk": "down", "at": [4, 3], "name": "Moss hat Lumi"},
+        {"id": "for-deal-2", "kind": "dealer", "chunk": "down", "at": [27, 13], "name": "Toadstool hat Lumi"},
         {"id": "for-work", "kind": "work", "place": "holdings", "chunk": "down", "at": [33, 6], "name": "Mushroom & Moon Magic Works", "sign": "MAGIC", "neon": "#c9a8ff"}
       ],
       "downtown": {
@@ -208,8 +208,8 @@
         {"id": "hel-train", "kind": "train", "chunk": "down", "at": [9, 6], "name": "Old Hell station"},
         {"id": "hel-tewi", "kind": "shark", "chunk": "down", "at": [26, 6], "name": "Tewi's Loans, hot branch"},
         {"id": "hel-jobs", "kind": "jobs", "chunk": "down", "at": [18, 6], "name": "Oni job board"},
-        {"id": "hel-deal-1", "kind": "dealer", "chunk": "down", "at": [7, 3], "name": "Bridge dealer"},
-        {"id": "hel-deal-2", "kind": "dealer", "chunk": "down", "at": [15, 14], "name": "Smokehouse dealer"},
+        {"id": "hel-deal-1", "kind": "dealer", "chunk": "down", "at": [7, 3], "name": "Bridge hat Lumi"},
+        {"id": "hel-deal-2", "kind": "dealer", "chunk": "down", "at": [15, 14], "name": "Smokehouse hat Lumi"},
         {"id": "hel-work", "kind": "work", "place": "holdings", "chunk": "down", "at": [33, 6], "name": "Hellfire Energy", "sign": "ENERGY", "neon": "#ff9a4d"}
       ],
       "downtown": {

@@ -265,7 +265,13 @@ The streets of Lumi City are a trading game (Doll, 2026-12-31, SLB-17). Everythi
   the police can't see her) and in its bedroom, and what lies
   in it stays in that house. There are no separate drophouses. A house can't be listed or sold while its safe has something in it, and a
   listed house takes nothing in. All of a player's houses share one furnished inside; each has its own style and yard.
-* **Dealers** (one Downtown, one in each town) buy and sell. All players share the prices: buying makes a good dearer for
+* **Customers** (`src/lumi/city/customers.js`) are the Lumis who buy: eight in Lumi City, five in each other city, the same for
+  everybody. *Twitchy* ones (shaking, `!!` on the BBS) want Pixie Dust, Phoenix Ash, juice and fizz; *sleepy* ones (nodding off,
+  `zz`) want shrooms, brew, kush and tea. The bubble over her head shows her favourite, which she pays best for (35 to 60% over the
+  city's price; other goods of her mood 10 to 25%). She has 150 to 600 SGC, leaves after 2.5 to 4.5 minutes, and is done once 85% is
+  spent. Who first comes, first sells. Her price follows the city's hour and the news, but not what players buy up, so nobody can
+  push a price and cash in on it. Numbers: `customers` in `src/lumi/data/streets.json`.
+* **The hat Lumis** (dealers: one Downtown, one in each town) only sell, and only in bulk: `bulk` (10) or more at a time. All players share the prices: buying makes a good dearer for
   everybody, selling makes it cheaper, and it settles again. The news can move a price a lot. Not everything is traded all the time.
 * **The police** only chase a Lumi who carries goods. They are slower than she is; any door shakes them off. Whoever is
   caught is in a **real fight, with her own Lumi's skills**: her moves, MP, mods, glow, stats and fight items against one officer of her
@@ -319,7 +325,7 @@ Tests: `tests/lumi/city_streets.test.mjs`.
 
 The same city in plain characters, for callers with a linked Discord account (`src/lumi/mud/city.js`). It is one more way to look and walk:
 rules, prices, limits, police and people are the website's, and both see each other. Its menus come from the page's own `street-ui.js`,
-so a new row there appears on the BBS by itself. Buildings show their name and `[]` for the door; `$$` dealer, `Tw` Tewi, `??` job board,
+so a new row there appears on the BBS by itself. Buildings show their name and `[]` for the door; `$$` hat Lumi, `!!` and `zz` customers, `Tw` Tewi, `??` job board,
 `==` train, `P` police, a plot nobody has says `for sale`, `@` Lumis (your own is pink). Arrows walk, Enter uses what is near, Esc opens the menu, Tab lists places to walk to.
 A step takes as long as on the website however fast the keys come, or a held key would outrun the police. Shifts at work are only on the website.
 

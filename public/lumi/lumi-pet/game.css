@@ -392,6 +392,29 @@
 @keyframes lp-shuffle { 0%, 50%, 100% { transform: none; } 12.5% { transform: translateY(-5px) rotate(2.8deg); } 25% { transform: translateY(-7px) rotate(4deg); } 37.5% { transform: translateY(-5px) rotate(2.8deg); }
   62.5% { transform: translateY(-5px) rotate(-2.8deg); } 75% { transform: translateY(-7px) rotate(-4deg); } 87.5% { transform: translateY(-5px) rotate(-2.8deg); } }
 @media (prefers-reduced-motion: reduce) { .lp-cw-lumi.lp-shuffle .lp-folk-anim { animation: none !important; } }
+/* The Lumis who buy (city/customers.js): the twitchy ones can't keep still, the sleepy ones nod off and catch themselves. */
+.lp-buy-tweak .lp-folk-anim { animation: lp-tweak .34s linear infinite var(--late, 0s); }
+.lp-buy-tweak.lp-buy-done .lp-folk-anim { animation: lp-tweak-hop .42s ease-in-out infinite; }
+.lp-buy-tweak .lp-buy-jit { animation: lp-buy-jit .17s steps(2) infinite; }
+.lp-buy-nod .lp-folk-anim { animation: lp-nod 5.2s ease-in-out infinite var(--late, 0s); }
+.lp-buy-nod.lp-buy-done .lp-folk-anim { animation: lp-nod-deep 4.6s ease-in-out infinite; }
+.lp-buy-nod .lp-buy-zzz { animation: lp-buy-zzz 3.2s ease-in-out infinite; }
+.lp-buy-want { animation: lp-buy-want 2.4s ease-in-out infinite; }
+@keyframes lp-tweak { 0%, 100% { transform: translate(0, 0); } 15% { transform: translate(-1.8px, -1px) rotate(-1.6deg); } 35% { transform: translate(1.9px, 0) rotate(1.8deg); } 55% { transform: translate(-1.2px, -2px) rotate(-.6deg); } 80% { transform: translate(1.6px, -.6px) rotate(2deg); } }
+@keyframes lp-tweak-hop { 0%, 100% { transform: translateY(0) rotate(-5deg); } 25% { transform: translateY(-9px); } 50% { transform: translateY(0) rotate(5deg); } 75% { transform: translateY(-9px); } }
+@keyframes lp-nod { 0%, 100% { transform: none; } 58% { transform: rotate(11deg) scaleY(.93); } 74% { transform: rotate(17deg) scaleY(.88); } 79% { transform: rotate(-3deg) scaleY(1.02); } 86% { transform: none; } }
+@keyframes lp-nod-deep { 0%, 100% { transform: rotate(17deg) scaleY(.88); } 50% { transform: rotate(20deg) scaleY(.84); } }
+@keyframes lp-buy-jit { 0% { opacity: 1; } 100% { opacity: .15; } }
+@keyframes lp-buy-zzz { 0% { opacity: 0; transform: translateY(6px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translate(5px, -10px); } }
+@keyframes lp-buy-want { 0%, 100% { transform: none; } 50% { transform: translateY(-3px); } }
+/* (her line goes above the bubble over her head) */
+.lp-house .lp-cw-buyer .lp-folk-say { transform: translateY(-42px); }
+/* The hat Lumi who sells: she hardly moves. Her eyes do. */
+.lp-cw-hat .lp-folk-anim { animation: lp-hat 6s ease-in-out infinite; }
+.lp-hat-eyes { animation: lp-hat-eyes 5.5s linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes lp-hat { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
+@keyframes lp-hat-eyes { 0%, 38%, 100% { transform: none; } 41% { transform: scaleY(.1); } 44%, 60% { transform: translateX(-2px); } 66%, 90% { transform: translateX(2px); } }
+@media (prefers-reduced-motion: reduce) { .lp-cw-buyer *, .lp-cw-hat * { animation: none !important; } .lp-buy-nod .lp-folk-anim { transform: rotate(13deg) scaleY(.92); } }
 .lp-cw-cop .lp-cop-lamp { opacity: .5; }
 .lp-cw-cop.chasing .lp-cop-lamp { opacity: 1; animation: lp-cop-lamp .5s steps(1) infinite; }
 @keyframes lp-cop-lamp { 0%, 100% { fill: #ff4d6d; } 50% { fill: #4d8bff; } }
