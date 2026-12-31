@@ -290,7 +290,8 @@ A step takes as long as on the website however fast the keys come, or a held key
 
 * The door is the dungeon's: `POST /api/mud/door` with `game: "city"` (403 without a linked account). The answer names the game, so the
   BBS knows whether this LumiBot has a city; before that it opens its old Sad Girl Streets.
-* The tavern has two doors on the BBS and on the website: ADVENTURE to the dungeons, and LUMI CITY out to the street. The city's
+* The tavern has two doors side by side at the bottom, on the BBS (DOOR, CITY) and on the website: ADVENTURE to the dungeons, and
+  BACK TO CITY out to the street. The city's
   tavern leads back in.
 * **Old BBS money:** what somebody still had in the old game is paid once, $1,000 = 1 SGC after their old debt, out of Lumi-Town Bank
   (`src/bbs/streets.js`): no new coins. The BBS side is `sgc_lumicity.js` (nec-re, `fleet/bbs`).

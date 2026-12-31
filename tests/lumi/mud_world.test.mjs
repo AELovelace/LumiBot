@@ -234,7 +234,7 @@ test("the tavern from above: walls hold, two see each other, the counter is the 
   const a = visitor("Anna", { uid: player(), view: VIEW }); const b = visitor("Bea", { view: { w: 42, h: 9 } }); assert.equal(a.view.land, "tavern"); assert.ok(b.view.rows.every((l) => l.length <= 42)); assert.match(a.view.rows.join("\n"), /SHOP.*SKILLS/);
   world.stand(b.p, [10, 5]); a.do("walk w"); assert.equal(a.view.rows.join("").split("@").length - 1, 2); world.stand(a.p, [19, 5]); a.do(`walk ${"w".repeat(50)}`); assert.equal(a.p.x, 1); const [x, y] = a.p.y ? [a.p.x, a.p.y] : []; b.view = null; a.do("walk n"); assert.ok(b.view, "the others see the step"); b.view = null; world.stand(a.p, [x, y]); a.do("walk w"); assert.equal(a.p.x, 1);
   world.stand(a.p, [4, 3]); assert.match(a.do("walk nn"), /Outfitters/); assert.deepEqual(a.state.choices.slice(0, 2), ["Potion", "Mana potion"]); const purse = coins(a.uid); assert.match(a.do("1"), /Thank you/); assert.ok(coins(a.uid) < purse); assert.equal(a.state.choices[0], "Potion", "the shop stays open"); a.do(String(a.state.choices.length)); assert.equal(a.state.choices[0], "Explore");
-  world.stand(a.p, [19, 7]); assert.match(a.do("walk s"), /Where to/); assert.equal(a.state.choices[0], "Moonlit Shrine"); a.do("1"); assert.equal(a.view.land, PLACE); assert.equal(a.view.rows[a.view.me[1]][a.view.me[0]], "@");
+  world.stand(a.p, [16, 7]); assert.match(a.do("walk s"), /Where to/); assert.equal(a.state.choices[0], "Moonlit Shrine"); a.do("1"); assert.equal(a.view.land, PLACE); assert.equal(a.view.rows[a.view.me[1]][a.view.me[0]], "@");
 });
 
 test("walking: a new room appears, treasure is picked up, stairs and the way home wait for Enter", () => {

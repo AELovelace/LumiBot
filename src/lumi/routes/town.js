@@ -71,7 +71,7 @@ function relay(kind, data, me, walkPlace) {
     return said.uid !== me && said.place === whereNow(me) ? ['said', said] : null;  // not her own; same place
   }
   if (kind === 'walk') return data.uid !== me && lumitown.near(walkPlace, data.place) ? ['walk', data] : null; // a step she can see
-  if (kind === 'police') return lumitown.cityOf(walkPlace) === data.city ? ['police', { officers: data.officers }] : null; // every officer's step, for whoever is outside
+  if (kind === 'police') return lumitown.cityOf(walkPlace) === data.city ? ['police', { city: data.city, officers: data.officers }] : null; // every officer's step, for whoever is outside
   if (kind === 'street') return data.uid === me ? ['street', { what: data.what }] : null; // she is chased, caught or got away
   if (kind === 'city') return ['city', {}];                                         // a plot changed: fetch the city again
   if (kind === 'emote') {                                                           // someone where she is waved ...

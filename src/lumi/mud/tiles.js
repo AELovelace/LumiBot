@@ -24,22 +24,22 @@ const ORNAMENTS = {                                                             
 /** The tavern: words are signs; walking against one does what TAVERN_DOES says. */
 const TAVERN = [
   '#######################################',
-  '#.SHOP............^^^..CITY....SKILLS.#',
-  '#.====............^^^..[||]....======.#',
+  '#.SHOP............^^^..........SKILLS.#',
+  '#.====............^^^..........======.#',
   '#.....................................#',
   '#....oTo......................oTo.....#',
   '#.....................................#',
   '#....oTo......................oTo.....#',
   '#.....................................#',
-  '##################DOOR#################',
+  '###############DOOR#CITY###############',
 ];
-const TAVERN_START = [19, 6];                                                      // just inside the door
+const TAVERN_START = [19, 6];                                                      // just inside, between the two doors
 /** What walking against this tile of the tavern does: a command, or '' for a wall. */
 function tavernDoes(x, y) {
   if (y <= 2 && x >= 2 && x <= 5) return 'shop';                                   // the counter
   if (y <= 2 && x >= 31 && x <= 36) return 'skills';                               // the trainer's corner
-  if (y === 8 && x >= 18 && x <= 21) return 'go';                                  // off to adventure
-  if (y <= 2 && x >= 23 && x <= 26) return 'city';                                // out to the street: Lumi City
+  if (y === 8 && x >= 15 && x <= 18) return 'go';                                  // the two doors at the bottom: off to adventure
+  if (y === 8 && x >= 20 && x <= 23) return 'city';                                // and back out to Lumi City
   if (y <= 2 && x >= 18 && x <= 20) return 'fire';                                 // warm
   return '';
 }

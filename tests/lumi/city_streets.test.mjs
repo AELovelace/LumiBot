@@ -214,3 +214,9 @@ test("every city is drawn whole in its own colours, day and night, and the stati
   const p = person(100), sent = []; stand(p, "train"); const rows = Ui.rows(view(p), { kind: "street" }, { act: (x) => sent.push(x), back: () => ({ key: "back" }) });
   assert.deepEqual(rows.map((r) => r.key), ["train-bamboo", "train-scarlet", "train-docks", "train-forest", "train-hell", "back"]); rows[2].local(); assert.deepEqual(sent, [{ action: "train", to: "docks" }]);
 });
+
+test("every officer's step reaches the pages with its city's name: without it the page drops them, and officers leap", () => {
+  const { relay } = require("../../src/lumi/routes/town.js"), { cityOf } = require("../../src/lumi/town/lumitown.js"), page = require("node:fs").readFileSync(new URL("../../public/lumi/lumi-pet/game.js", import.meta.url), "utf8");
+  const place = ["downtown", "city:downtown", "city"].find((p) => cityOf(p) === "lumi"); assert.ok(place, "a place in Lumi City"); const data = { kind: "police", city: "lumi", officers: [{ id: 0 }] };
+  assert.deepEqual(relay("police", data, "1", place), ["police", { city: "lumi", officers: [{ id: 0 }] }]); assert.equal(relay("police", { ...data, city: "docks" }, "1", place), null); assert.match(page, /p\.city === cityId/);
+});

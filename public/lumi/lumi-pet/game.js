@@ -545,8 +545,16 @@
     return g;
   }
 
-  function cityPut(node, x, y, faceLeft) { // Stand a Lumi at x, y in the city, in the row of the picture her feet are on (so whoever's in front is drawn in front).
-    node.style.transform = "translate(" + Math.round(x) + "px, " + Math.round(y) + "px)"; // (CSS, so the townsfolk's and visitors' steps ease; hers has no easing: game.css .lp-cw-me)
+  function shuffles(node, ms) { // Her paws are moving: the little hop and tilt from the tavern (game.css .lp-shuffle), until nothing has moved her for `ms`.
+    if (G.reducedMotion) return;
+    node.classList.add("lp-shuffle"); clearTimeout(node.lpRest);
+    node.lpRest = setTimeout(function () { node.classList.remove("lp-shuffle"); }, ms); // a step in between only puts this off, so a long walk is one even shuffle
+  }
+
+  function cityPut(node, x, y, faceLeft, ms) { // Stand a Lumi at x, y in the city, in the row of the picture her feet are on (so whoever's in front is drawn in front).
+    const to = "translate(" + Math.round(x) + "px, " + Math.round(y) + "px)";
+    if (node.lpAt && node.lpAt !== to) shuffles(node, ms || (node.dataset.id === "me" ? 90 : 460)); // she walks (somebody just drawn doesn't): as long as the step takes on the screen
+    node.lpAt = to; node.style.transform = to; // (CSS, so the townsfolk's and visitors' steps ease; hers has no easing: game.css .lp-cw-me)
     node.firstChild.dataset.flip = faceLeft ? "true" : "false";
     const row = Math.max(0, Math.min(cityMap.rows - 1, Math.floor(y / cityMap.tile[1]))), slot = houseArt.querySelector('.lp-cw-folk[data-row="' + row + '"]');
     if (slot && node.parentNode !== slot) slot.appendChild(node);
@@ -780,9 +788,9 @@
     officers.forEach(function (o) {
       const id = "cop-" + o.id; let g = houseArt.querySelector('[data-id="' + id + '"]');
       const was = g ? Number(g.dataset.x) : o.x;
-      if (!g) { g = cityFigure(id, { glow: "lagoon", outfit: {}, name: o.name }, o.name, 60); g.classList.add("lp-cw-cop"); g.firstChild.insertAdjacentHTML("beforeend", St.officer()); }
+      if (!g) { g = cityFigure(id, { glow: "lagoon", outfit: {}, name: o.name }, o.name, 60); g.classList.add("lp-cw-cop"); g.querySelector(".lp-folk-anim").insertAdjacentHTML("beforeend", St.officer()); }
       g.classList.toggle("chasing", Boolean(o.chasing)); g.dataset.x = o.x;
-      cityPut(g, o.x, o.y, o.x === was ? g.firstChild.dataset.flip === "true" : o.x < was);
+      cityPut(g, o.x, o.y, o.x === was ? g.firstChild.dataset.flip === "true" : o.x < was, o.chasing ? 260 : 440);
     });
   }
 
@@ -1417,7 +1425,7 @@
       const by = (1 + Math.floor(Math.random() * 3)) * cityMap.tile[0] * (Math.random() < 0.5 ? -1 : 1), to = Math.max(spot.min, Math.min(spot.max, s.x + by)); // a stroll of one to three tiles, turning back at Downtown's ends
       const seconds = Math.abs(to - s.x) / 35, g = houseArt.querySelector('[data-id="npc-' + n.id + '"]');
       s.until = now + seconds * 1000 + TF.pause(Math.random()); s.left = to < s.x; s.x = to;   // about 35 units a second, then a while standing about
-      if (g) { g.style.transitionDuration = seconds.toFixed(1) + "s"; cityPut(g, to, spot.y, s.left); }
+      if (g) { g.style.transitionDuration = seconds.toFixed(1) + "s"; cityPut(g, to, spot.y, s.left, seconds * 1000); }
     });
     if (now < folkSay || !out.length) return;
     folkSay = now + 9000 + Math.random() * 9000;

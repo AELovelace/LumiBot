@@ -1010,7 +1010,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     else tell(p, 'info', p.guest ? 'You play a trial Lumi. She is gone when you leave.' : 'You play a trial Lumi. Link Discord (You > Discord) and your own Lumi from Lumi-Town plays, with everything she finds.'); // honest
     if (p.floor) { tell(p, 'info', 'Your Lumi is where you left her.'); all(near(p), 'info', `${label(p)} looks up again.`); if (!p.view) look(p); } // still there
     else if (p.trip) { tell(p, 'info', 'Your Lumi is still out exploring, her satchel in her paw.'); arrive(p, 'again'); } // a trip from before
-    else { arriveTavern(p, `${p.name} comes in.`); if (p.view) tell(p, 'help', p.view.scene ? 'The arrows walk. The door below leads to the dungeons, the one beside the fire out to LUMI CITY.' : 'You are the pink @. The arrows walk. Through the DOOR adventures wait, and CITY leads out to Lumi City.'); else look(p); } // the tavern
+    else { arriveTavern(p, `${p.name} comes in.`); if (p.view) tell(p, 'help', p.view.scene ? 'The arrows walk. Two doors at the bottom: ADVENTURE leads to the dungeons, BACK TO CITY out to Lumi City.' : 'You are the pink @. The arrows walk. Through the DOOR adventures wait, and CITY leads out to Lumi City.'); else look(p); } // the tavern
     touch(p); flush();
     return p;
   }

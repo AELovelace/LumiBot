@@ -54,8 +54,8 @@ test("two callers see and hear each other, a guest only listens, one line each, 
 });
 
 test("the tavern has its own door to Lumi City: walk into it, or choose it in the menu; a trial Lumi has to stay", () => {
-  const world = createWorld({ now: () => t }), ev = [], uid = player(); const p = world.connect({ key: "a", uid, name: "Gil", view: WIDE }, (e) => ev.push(e)); const tiles = require("../../src/lumi/mud/tiles.js"); assert.equal(tiles.tavernDoes(24, 2), "city"); assert.equal(tiles.tavernDoes(18, 8), "go");
-  world.input(p, "esc"); world.tick(); assert.ok(ev.filter((e) => e.t === "state").at(-1).choices.some((c) => /^Lumi City/.test(c))); world.input(p, "esc"); world.stand(p, [24, 6]); world.input(p, "walk nnnn"); assert.deepEqual(ev.at(-1).t === "bye" ? ev.at(-1) : ev.find((e) => e.t === "bye"), { t: "bye", to: "city" });
+  const world = createWorld({ now: () => t }), ev = [], uid = player(); const p = world.connect({ key: "a", uid, name: "Gil", view: WIDE }, (e) => ev.push(e)); const tiles = require("../../src/lumi/mud/tiles.js"); assert.equal(tiles.tavernDoes(21, 8), "city"); assert.equal(tiles.tavernDoes(17, 8), "go"); assert.equal(tiles.tavernDoes(24, 2), ""); assert.match(tiles.TAVERN[8], /#DOOR#CITY#/);
+  world.input(p, "esc"); world.tick(); assert.ok(ev.filter((e) => e.t === "state").at(-1).choices.some((c) => /^Lumi City/.test(c))); world.input(p, "esc"); world.stand(p, [21, 6]); world.input(p, "walk ss"); assert.deepEqual(ev.at(-1).t === "bye" ? ev.at(-1) : ev.find((e) => e.t === "bye"), { t: "bye", to: "city" });
   const no = [], q = world.connect({ key: "b", uid: null, name: "Trial", view: WIDE }, (e) => no.push(e)); world.input(q, "city"); assert.ok(no.some((e) => /linked Discord/.test(e.x || ""))); assert.ok(!no.some((e) => e.t === "bye"));
 });
 

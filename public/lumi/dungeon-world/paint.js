@@ -40,15 +40,9 @@
     { name: "window", art: function () { return PARTS.window(true); }, box: [766, 100, 134, 140], x: 28.4, y: -0.4, size: 0.9 },
     { name: "bar", art: PARTS.bar, box: [48, 46, 288, 342], x: 3.9, y: 3, size: 0.86 }, { name: "hearth", art: PARTS.hearth, box: [544, 28, 184, 328], x: 19.5, y: 3, size: 0.9 },
     { name: "quests", art: PARTS.questBoard, box: [342, 140, 120, 120], x: 34, y: 2.4, size: 1.5 }, { name: "sign", art: PARTS.sign, box: [436, 24, 128, 100], x: 15.2, y: -1.4, size: 1 },
-    { name: "lantern", art: function () { return PARTS.lantern(30, 52); }, box: [-20, 24, 100, 96], x: 7.6, y: -1, size: 1 }, { name: "lantern", art: function () { return PARTS.lantern(30, 52); }, box: [-20, 24, 100, 96], x: 22.2, y: -1, size: 1 }, { name: "street", art: street, box: [0, 0, 170, 250], x: 25, y: 3, size: 0.95 }, { name: "lantern", art: function () { return PARTS.lantern(30, 52); }, box: [-20, 24, 100, 96], x: 31, y: -1, size: 1 },
+    { name: "lantern", art: function () { return PARTS.lantern(30, 52); }, box: [-20, 24, 100, 96], x: 7.6, y: -1, size: 1 }, { name: "lantern", art: function () { return PARTS.lantern(30, 52); }, box: [-20, 24, 100, 96], x: 22.2, y: -1, size: 1 }, { name: "lantern", art: function () { return PARTS.lantern(30, 52); }, box: [-20, 24, 100, 96], x: 31, y: -1, size: 1 },
     { name: "barrels", art: PARTS.barrels, box: [-4, 336, 56, 140], x: 0.95, y: 7.9, size: 0.6 }, { name: "barrels", art: PARTS.barrels, box: [-4, 336, 56, 140], x: 38, y: 7.9, size: 0.6 },
   ];
-  function street() { // The tavern's street door, half open on Lumi City's lights, with its own neon sign (tiles.js: CITY)
-    return '<path d="M12 250 V74 Q85 26 158 74 V250 Z" fill="#2a180e"/><path d="M24 250 V82 Q85 44 146 82 V250 Z" fill="#160b2e"/>' +
-      '<rect x="34" y="130" width="22" height="90" fill="#2b1c55"/><rect x="60" y="104" width="26" height="116" fill="#3a2470"/><rect x="90" y="142" width="20" height="78" fill="#2b1c55"/><g fill="#ffdc83"><rect x="39" y="140" width="5" height="6"/><rect x="47" y="158" width="5" height="6"/><rect x="66" y="114" width="5" height="6"/><rect x="75" y="130" width="5" height="6"/><rect x="66" y="152" width="5" height="6"/><rect x="95" y="152" width="5" height="6"/></g>' +
-      '<path d="M24 250 L60 214 H112 L146 250 Z" fill="#70ebea" opacity=".35"/><path d="M146 82 V250 L112 232 V98 Z" fill="#6b4022" stroke="#3a2011" stroke-width="3"/><circle cx="119" cy="172" r="4" fill="#d8b24a"/><path d="M12 250 V74 Q85 26 158 74 V250" fill="none" stroke="#8a5a30" stroke-width="7"/>' +
-      '<rect x="22" y="8" width="126" height="34" rx="7" fill="#0b0618" stroke="#70ebea" stroke-width="3"/><text x="85" y="32" font-size="19" font-weight="700" font-family="monospace" text-anchor="middle" fill="#ff8ecb">LUMI CITY</text>';
-  }
   const TABLE = { name: "table", art: PARTS.table, box: [770, 318, 202, 154], size: 0.62 };
 
   // ---- The ground: painted once for each floor, and again when more of it is seen.
@@ -124,8 +118,17 @@
     });
     g.fillStyle = TAVERN.wall; g.fillRect(0, 0, T, floor.h * T); g.fillRect(W - T, 0, T, floor.h * T); g.fillRect(0, (floor.h - 1) * T, W, T); // the other three walls, from above
     g.fillStyle = "#3a2416"; g.fillRect(0, (floor.h - 1) * T, W, 5); g.fillRect(T - 5, T, 5, (floor.h - 2) * T); g.fillRect(W - T, T, 5, (floor.h - 2) * T);
-    const X = 18 * T, Y = (floor.h - 1) * T; g.fillStyle = INK; g.fillRect(X, Y, 4 * T, T); const night = g.createLinearGradient(0, Y, 0, Y + T); night.addColorStop(0, "rgba(255,142,203,.55)"); night.addColorStop(1, "rgba(112,235,234,.12)"); g.fillStyle = night; g.fillRect(X, Y, 4 * T, T); // the door out
-    g.fillStyle = TAVERN.accent; g.fillRect(X - 6, Y - 3, 6, T); g.fillRect(X + 4 * T, Y - 3, 6, T); g.fillStyle = "#ffe9c8"; g.font = "700 17px serif"; g.textAlign = "center"; g.fillText("▾  ADVENTURE  ▾", X + 2 * T, Y + 30);
+    exit(g, 15, (floor.h - 1) * T, "ADVENTURE", ["rgba(255,142,203,.55)", "rgba(112,235,234,.12)"]); // the two doors out, side by side (tiles.js: DOOR and CITY)
+    exit(g, 20, (floor.h - 1) * T, "BACK TO CITY", ["rgba(112,235,234,.5)", "rgba(201,168,255,.3)"], true);
+  }
+
+  function exit(g, at, Y, words, light, town) { // One door in the bottom wall, four tiles wide from tile `at`: the light behind it, a skyline when it leads to town, its posts and its words
+    const X = at * T, sky = g.createLinearGradient(0, Y, 0, Y + T); sky.addColorStop(0, light[0]); sky.addColorStop(1, light[1]); g.fillStyle = INK; g.fillRect(X, Y, 4 * T, T); g.fillStyle = sky; g.fillRect(X, Y, 4 * T, T);
+    if (town) [[4, 26, 20], [28, 36, 18], [50, 22, 24], [118, 24, 22], [144, 38, 20], [168, 28, 20]].forEach(function (r) { // x, height, width of each house, with two lit windows
+      g.fillStyle = "#24124a"; g.fillRect(X + r[0], Y + T - r[1], r[2], r[1]); g.fillStyle = "#ffdc83"; g.fillRect(X + r[0] + 4, Y + T - r[1] + 5, 3, 4); g.fillRect(X + r[0] + r[2] - 8, Y + T - r[1] + 12, 3, 4);
+    });
+    g.fillStyle = TAVERN.accent; g.fillRect(X - 6, Y - 3, 6, T); g.fillRect(X + 4 * T, Y - 3, 6, T); g.font = "700 17px serif"; g.textAlign = "center"; g.lineWidth = 4; g.strokeStyle = "rgba(11,6,24,.75)"; g.fillStyle = "#ffe9c8";
+    words = "▾  " + words + "  ▾"; g.strokeText(words, X + 2 * T, Y + 30); g.fillText(words, X + 2 * T, Y + 30);
   }
 
   // ---- Everybody and everything that moves glides from tile to tile.
@@ -183,21 +186,22 @@
       const me = live.get("l" + scene.me); if (!me) return;
       const inn = floor.land === "tavern", tile = Math.max(36, Math.min(84, Math.min(W / 13, H / 12))); zoom = tile / T;
       const ww = W / tile, hh = H / tile, top = inn ? -5 : -1, fit = function (at, size, from, to) { return to - from <= size ? (from + to - size) / 2 : Math.max(from, Math.min(to - size, at - size / 2)); };  // never past the edge of the place
-      const to = { x: fit(me.x + .5, ww, 0, floor.w), y: fit(me.y + .5 - (inn ? .8 : 0), hh, top, floor.h) };
+      const to = { x: fit(me.x + .5, ww, 0, floor.w), y: fit(me.y + .5 - (inn ? .8 : 0), hh, top, floor.h + (inn ? 1 : 0)) };                    // (the tavern: a strip below its doors, for the buttons)
       if (!cam || Math.hypot(to.x - cam.x, to.y - cam.y) > 9) cam = { x: to.x, y: to.y }; else { const k = 1 - Math.pow(.0009, dt); cam.x += (to.x - cam.x) * k; cam.y += (to.y - cam.y) * k; }
       view = { x: cam.x, y: cam.y }; g.setTransform(ratio * zoom, 0, 0, ratio * zoom, -cam.x * tile * ratio, -cam.y * tile * ratio);
+      if (inn) { g.fillStyle = TAVERN.wall; g.fillRect(0, floor.h * T - 1, floor.w * T, 3 * T); }
       g.drawImage(base, 0, -up * T);
 
       const all = []; const add = function (y, draw) { all.push([y, draw]); };                               // from the back to the front
       if (inn) {
         FURNITURE.forEach(function (f, i) { add(i / 100 + (f.y < 1 ? -9 : f.y - 1.2), function () { put("inn " + f.name, f.art, f.box, f.x, f.y, f.box[2] * f.size / T); }); });
-        floor.rows.forEach(function (row, y) { for (let x = 0; x < row.length; x++) if (row.charAt(x) === "T") add(y + .1, function () { put("inn table", TABLE.art, TABLE.box, x + .75, y + 1.05, TABLE.box[2] * TABLE.size / T); }); });
+        floor.rows.forEach(function (row, y) { for (let x = 0; x < row.length; x++) if (row.substr(x - 1, 3) === "oTo") add(y + .1, function () { put("inn table", TABLE.art, TABLE.box, x + .75, y + 1.05, TABLE.box[2] * TABLE.size / T); }); });
       }
       scene.things.forEach(function (t) { add(t.kind === "stairs" || t.kind === "start" ? -5 : t.y, function () { thing(t, now); }); });
       if (scene.foe) add(live.get("foe").y, function () { creature(scene.foe, now); });
       scene.folk.forEach(function (o) { add(live.get("l" + o.id).y + (o.id === scene.me ? .02 : 0), function () { lumi(o, o.id === scene.me, now); }); });
       all.sort(function (a, b) { return a[0] - b[0]; }).forEach(function (a) { a[1](); });
-      if (inn) { const flicker = calm ? 0 : Math.sin(now / 90) * .03 + Math.sin(now / 237) * .04; halo(19.5, 2.4, 6, "#ff9a4a", .32 + flicker); [7.6, 24, 31].forEach(function (x) { halo(x, -1.6, 3.4, "#ffcf7a", .28); }); halo(20, 8.4, 3, "#ff8ecb", .2); }
+      if (inn) { const flicker = calm ? 0 : Math.sin(now / 90) * .03 + Math.sin(now / 237) * .04; halo(19.5, 2.4, 6, "#ff9a4a", .32 + flicker); [7.6, 24, 31].forEach(function (x) { halo(x, -1.6, 3.4, "#ffcf7a", .28); }); halo(17, 8.4, 3, "#ff8ecb", .2); halo(22, 8.4, 3, "#70ebea", .2); }
 
       g.setTransform(ratio, 0, 0, ratio, 0, 0); const cx = (me.x + .5 - cam.x) * tile, cy = (me.y + .5 - cam.y) * tile, far = Math.max(W, H) * .75, dark = g.createRadialGradient(cx, cy, tile * 2.4, cx, cy, far); // it is dark away from her
       dark.addColorStop(0, "rgba(7,2,18,0)"); dark.addColorStop(.55, inn ? "rgba(10,4,16,.18)" : "rgba(7,2,18,.5)"); dark.addColorStop(1, inn ? "rgba(10,4,16,.45)" : "rgba(7,2,18,.88)"); g.fillStyle = dark; g.fillRect(0, 0, W, H);
