@@ -39,7 +39,7 @@ export async function serve(uid, name = "Doll", purse = 1000) {
     });
   }
   return {
-    env,
+    env, port,
     get: (path) => request(path, { headers: { cookie } }),                            // a logged-in GET
     post: (path, body) => request(path, { method: "POST", headers: { cookie, origin, "content-type": "application/json" }, body }), // a logged-in POST
     anon: (path, opts = {}) => request(path, { ...opts, headers: { origin, ...(opts.headers || {}) } }), // no session

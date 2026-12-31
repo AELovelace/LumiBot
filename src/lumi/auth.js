@@ -9,6 +9,7 @@
  *   GET  /lumipet/login                      small page with a "Sign in with Discord" button
  *   GET  /lumipet/auth/discord/login         starts Discord OAuth (rate-limited by webPanelAuth)
  *   GET  /lumipet/auth/discord/callback      Discord comes back here; sets lumi_sess
+ *   GET  /lumipet/auth/comms/...             signed in at comms.sadgirlsclub.wtf: signed in here too (commsSignin.js)
  *   POST /lumipet/auth/logout                ends the session (same-origin only)
  */
 
@@ -21,6 +22,7 @@ const {
 } = require('../webPanelAuth');
 const { ensureAccount } = require('../sadgirlEconomyStore');
 const users = require('./users');
+const comms = require('./commsSignin');   // who is signed in at the phone page is signed in here
 const { unauthorized } = require('./errors');
 
 const BASE = (process.env.LUMI_WEB_BASE_PATH || '/lumipet').replace(/\/+$/u, '') || '/lumipet'; // e.g. /lumipet
@@ -93,7 +95,11 @@ function esc(text) {
 }
 
 /** The /lumipet/login page (no inline script, so it works under script-src 'self'; frame-login.js signs in through a small window when the page stands in a frame). */
-function renderLoginPage(next) {
+function renderLoginPage(next, stay = false) {
+  const phone = comms.settings();                                                   // null: that way is switched off
+  const ask = phone && next && !stay ? ` data-comms="${esc(`${BASE}/auth/comms/start?next=${encodeURIComponent(lumiNext(next))}`)}" data-home="${esc(new URL(phone.home).origin)}"` : ''; // somebody wanted a page: ask the phone page first who this is (once; after logging out, never)
+  const both = phone ? `
+    <p data-both hidden><a class="hub-button" href="${esc(phone.comms)}/in?games" target="_top">Sign in with Discord</a></p>` : ''; // on the phone's games page: one sign-in for the phone and the games
   const href = `${BASE}/auth/discord/login?mode=member&next=${encodeURIComponent(lumiNext(next))}`; // member login, back to where they were
   return `<!doctype html>
 <html lang="en" data-theme="neon">
@@ -108,10 +114,10 @@ function renderLoginPage(next) {
 </head>
 <body>
 <main class="hub hub-login">
-  <section class="hub-card hub-hello">
+  <section class="hub-card hub-hello"${ask}>
     <p class="hub-eyebrow">// LUMI-TOWN</p>
     <h1 class="hub-title">LUMI<span>PET</span></h1>
-    <p>Lumi and her games, for members of the SadGirlsClub Discord. Every coin is real SadGirlCoin.</p>
+    <p>Lumi and her games, for members of the SadGirlsClub Discord. Every coin is real SadGirlCoin.</p>${both}
     <p><a class="hub-button" href="${esc(href)}" data-signin data-next="${esc(lumiNext(next))}">Sign in with Discord</a></p>
   </section>
 </main>
@@ -121,8 +127,9 @@ function renderLoginPage(next) {
 
 /** Register the login/logout routes on the router (index.js calls this first). */
 function register(router) {
+  comms.register(router, { BASE, cookieOptions, lumiNext });                        // the sign-in through SadGirlComm
   router.route('GET', '/login', (ctx) => {                                          // the login page
-    ctx.html(200, renderLoginPage(ctx.query.next));                                 // send it
+    ctx.html(200, renderLoginPage(ctx.query.next, Boolean(ctx.query.stay)));                                 // send it
   }, { auth: false });
   router.route('GET', '/auth/discord/login', (ctx) => {                             // start OAuth
     handleLoginRoute(ctx.req, ctx.res, { authConfig: { redirectUri: redirectUri() } }); // webPanelAuth does the rest

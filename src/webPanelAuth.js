@@ -814,5 +814,8 @@ module.exports = {
   scriptJson,           // JSON that is safe to print inside a <script> block
   getSession,
   destroySession,
+  buildSessionCookieHeader,   // Set-Cookie for a session token (Lumi's sign-in through SadGirlComm)
+  buildSetCookieHeader,       // any Set-Cookie header
+  parseCookies,               // req -> { name: value }
   createSession,        // make a signed session token (used by the OAuth callback; tests use it to fake a login)
 };

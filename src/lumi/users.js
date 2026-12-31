@@ -60,6 +60,7 @@ function avatarUrl(uid, size = 64) {
 
 module.exports = {
   remember,     // remember(uid, name, avatar)
+  lookup,       // lookup(uid) -> { name, avatar } | null
   displayName,  // displayName(uid) -> 'Name'
   avatarUrl,    // avatarUrl(uid, size)
 };

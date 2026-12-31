@@ -42,6 +42,7 @@
   display: inline-block; padding: .8rem 1.4rem; text-decoration: none; text-shadow: none; /* a link that looks like a button */
   background: #5865f2; color: #fff; font-weight: 600; letter-spacing: .04em; /* Discord blurple */
 }
+.hub-button.hub-quiet { background: transparent; border: 1px solid currentColor; }  /* the second choice */
 .hub-button:hover { background: #4752c4; color: #fff; }  /* darker on hover */
 .hub-link { background: none; color: var(--muted); box-shadow: none; padding: 0; font-weight: 400; text-decoration: underline; } /* quiet sign-out */
 .hub-link:hover:not(:disabled) { background: none; color: var(--rose); } /* pink on hover */

@@ -157,6 +157,14 @@ For that `https://comms.sadgirlsclub.wtf` stands in `LUMI_FRAME_ANCESTORS`. Disc
 `public/lumi/frame-login.js` opens it in a small window and then loads the game in the frame. The two addresses are
 the same site for a browser, so the normal `Lax` cookie works there.
 
+**One sign-in for the phone and the games (SLB-19):** whoever is signed in at https://comms.sadgirlsclub.wtf doesn't sign in
+again here. A page that needs a login sends the browser once through `comms.../games/pass`; nginx there asks the members' page
+who it is and tells LumiBot, which gives a code that counts once, for a minute, only in that browser (`src/lumi/commsSignin.js`
+explains every step). Not signed in there: the ordinary login page, as before. In the frame its first button signs in at the
+phone page, so both know; "Only this game" is the old small window. Logging out stays logged out. A sign-in lasts two hours here,
+also when the phone page's (one hour) ends earlier. The other way round (Lumi first, then the phone) isn't built.
+Settings: `LUMI_COMMS_URL`, `LUMI_COMMS_KEY` (the same key in `/etc/nginx/lumi-key.conf` on site-chan); without them it is off.
+
 Sign-in inside the Activity: Discord's `authorize` code → `POST /lumipet/api/activity/session` → token, `/users/@me`,
 the club check → a Lumi session cookie made for iframes (`SameSite=None; Secure; Partitioned`). The SDK is bundled
 locally (`npm run build:activity-sdk` → `public/lumi/vendor/discord-embedded-app-sdk.js`, committed).
