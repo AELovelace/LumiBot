@@ -317,7 +317,7 @@ The streets of Lumi City are a trading game (Doll, 2026-12-31, SLB-17). Everythi
   push a price and cash in on it. Numbers: `customers` in `src/lumi/data/streets.json`.
 * **The hat Lumis** (dealers: one Downtown, one in each town) only sell, and only in bulk: `bulk` (10) or more at a time. All players share the prices: buying makes a good dearer for
   everybody, selling makes it cheaper, and it settles again. The news can move a price a lot. Not everything is traded all the time.
-* **The police** only chase a Lumi who carries goods. They are slower than she is; any door shakes them off. Whoever is
+* **The police** stroll as slowly as the townsfolk (`police.stroll`: turns per tile) and only hurry after a Lumi who carries goods. Even then they are slower than she is; any door shakes them off. Whoever is
   caught is in a **real fight, with her own Lumi's skills**: her moves, MP, mods, glow, stats and fight items against one officer of her
   level. 15 goods or more bring a tougher officer, 40 or more a serious one, and each city's police has its own element, so the right move
   counts (`police.ranks` and `police.squads` in `streets.json`). A win keeps the goods and gives EXP (no coins); a loss costs half of them.

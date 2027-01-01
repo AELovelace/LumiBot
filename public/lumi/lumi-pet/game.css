@@ -385,10 +385,10 @@
 .lp-room[data-town][data-walking] .lp-pet-wrap, .lp-room[data-town][data-walking] .lp-guide { transition: none; } /* free walking moves her every frame */
 .lp-house .lp-cw-folk, .lp-house .lp-cw-lumi { pointer-events: none; }           /* nobody's Lumi takes a press: presses go to the doors and the ground */
 .lp-house .lp-cw-me { transition: none; }                                         /* hers follows the keys exactly */
-.lp-house .lp-cw-cop { transition: transform .36s linear; }                       /* a strolling officer: one step takes two of the server's turns (city/police.js), so the glide does too, or they'd zip and stop */
+.lp-house .lp-cw-cop { transition: transform 1.19s linear; }                      /* a strolling officer: one step takes seven of the server's turns (streets.json police.stroll), so the glide does too, or they'd zip and stop */
 .lp-house .lp-cw-cop.chasing { transition-duration: .18s; }                       /* after somebody: a step every turn (streets.json police.step) */
 .lp-cw-lumi.lp-shuffle:not([class*="lp-emote-"]) .lp-folk-anim { animation: lp-shuffle .15s linear infinite; } /* walking in the city: the same hop and tilt as in Lumi-Dungeons' tavern (dungeon-world/paint.js lumi()) */
-.lp-cw-lumi.lp-folk-npc.lp-shuffle .lp-folk-anim { animation-duration: .56s; }                              /* the townsfolk stroll */
+.lp-cw-lumi.lp-folk-npc.lp-shuffle .lp-folk-anim, .lp-cw-lumi.lp-cw-cop:not(.chasing).lp-shuffle .lp-folk-anim { animation-duration: .56s; } /* the townsfolk stroll, and so do officers who smell nothing */
 @keyframes lp-shuffle { 0%, 50%, 100% { transform: none; } 12.5% { transform: translateY(-5px) rotate(2.8deg); } 25% { transform: translateY(-7px) rotate(4deg); } 37.5% { transform: translateY(-5px) rotate(2.8deg); }
   62.5% { transform: translateY(-5px) rotate(-2.8deg); } 75% { transform: translateY(-7px) rotate(-4deg); } 87.5% { transform: translateY(-5px) rotate(-2.8deg); } }
 @media (prefers-reduced-motion: reduce) { .lp-cw-lumi.lp-shuffle .lp-folk-anim { animation: none !important; } }

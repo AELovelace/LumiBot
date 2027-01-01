@@ -192,6 +192,13 @@ test("the police leave an empty coat alone, chase a full one, lose her indoors, 
   assert.equal(S.wanted(p), false); clock += 31_000; assert.equal(S.wanted(p), true);              // a moment of peace
 });
 
+test("officers stroll like the townsfolk, and only hurry once they smell goods", () => {
+  const p = cash(person(1000), 400), cop = new Police("lumi", { rand: Math.random }), o = cop.officers[0], m = cities.map("lumi"), at = m.spots.find((s) => s.id === "deal-down"), t = C.tileOf(m, at.x, at.y); cop.officers.length = 1; stand(p, "deal-down");
+  const steps = (n) => { let moved = 0; for (let i = 0; i < n; i++) { const was = `${o.c},${o.r}`; cop.tick(); if (`${o.c},${o.r}` !== was) moved++; } return moved; };
+  cop.tick(); Object.assign(o, { c: t.c - 5, r: t.r, way: [] }); const slow = steps(70); assert.ok(slow >= 5 && slow <= 11, `${slow} steps`);       // a tile every 7 turns: 1.2 s
+  give(p, "tea", 20, 40); Object.assign(o, { c: t.c - 5, r: t.r, way: [] }); cop.tick(); assert.equal(o.chasing, p); assert.equal(steps(3), 3);      // after her: a tile every turn
+});
+
 test("the ATM: coins between bank and satchel, only there, never more than there are, and none are made", () => {
   const p = person(1000), before = total(); stand(p, "deal-down"); refused(() => act(p, "withdraw", { n: 10 }), /no ATM/); refused(() => act(p, "deposit", { n: 10 }), /no ATM/); stand(p, "atm-down"); assert.equal(view(p).spot.kind, "atm");
   let v = act(p, "withdraw", { n: 700 }); assert.deepEqual([v.coins, v.satchel], [300, 700]); assert.throws(() => act(p, "withdraw", { n: 301 }), (e) => e.status === 402); refused(() => act(p, "deposit", { n: 701 }), /only 700/);

@@ -819,7 +819,7 @@
       const was = g ? Number(g.dataset.x) : o.x;
       if (!g) { g = cityFigure(id, { glow: "lagoon", outfit: {}, name: o.name }, o.name, 60); g.classList.add("lp-cw-cop"); g.querySelector(".lp-folk-anim").insertAdjacentHTML("beforeend", St.officer()); }
       g.classList.toggle("chasing", Boolean(o.chasing)); g.dataset.x = o.x;
-      cityPut(g, o.x, o.y, o.x === was ? g.firstChild.dataset.flip === "true" : o.x < was, o.chasing ? 260 : 440);
+      cityPut(g, o.x, o.y, o.x === was ? g.firstChild.dataset.flip === "true" : o.x < was, o.chasing ? 260 : 1300); // strolling, the next step comes after 1.2 s: her paws keep moving until then
     });
   }
 

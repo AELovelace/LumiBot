@@ -14,7 +14,7 @@
     "tweak": ["dust", "ash", "juice", "fizz"], "nod": ["shroom", "brew", "kush", "tea"] },
   "fare": 10,
   "job": { "base": 10, "tiles": 2, "minutes": 10, "hour": 900, "day": 0 },
-  "police": { "step": 170, "sees": 6, "loses": 11, "tires": 25, "calm": 30, "answer": 45, "bribe": 0.15, "bribe_least": 5, "loss_coins": 1, "loss_costs": 0.5, "gone_costs": 0.34,
+  "police": { "step": 170, "stroll": 7, "sees": 6, "loses": 11, "tires": 25, "calm": 30, "answer": 45, "bribe": 0.15, "bribe_least": 5, "loss_coins": 1, "loss_costs": 0.5, "gone_costs": 0.34,
     "ranks": [[1, "common"], [15, "uncommon"], [40, "rare"]],
     "squads": {
       "lumi": { "element": "spirit", "magic": false, "moves": [{ "name": "Whistle Tackle", "power": 45, "accuracy": 95, "level": 1 }, { "name": "Long Arm of the Law", "power": 58, "accuracy": 90, "level": 10 }, { "name": "Ferry Fine", "power": 72, "accuracy": 85, "level": 30 }] },

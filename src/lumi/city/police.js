@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * The police of the six cities (Sad Girl Streets, SLB-17): two officers in each. They stroll along the streets, tile by tile like everybody, and only
- * chase a Lumi who carries goods (streets.wanted). A chasing officer is slower than she is, so a clear road or any
+ * The police of the six cities (Sad Girl Streets, SLB-17): two officers in each. They stroll along the streets, tile by tile, as slowly as the townsfolk
+ * (Doll, 2027-01-01: "regular lumi speed unless they smell the stuff on you"), and only hurry to chase a Lumi who carries goods (streets.wanted). A chasing officer is slower than she is, so a clear road or any
  * door shakes them off. Whoever is reached is in a fight (arrest.js), and can also bribe, drop it all, or run (streets.js, face).
  *
  * All in memory, and the clock only does something while somebody is outside. Pages hear every step on the town's event
@@ -61,7 +61,7 @@ class Police {
       const taken = this.officers.map((x) => x.chasing);                            // one officer for one Lumi: that is enough
       const her = people.filter((p) => far(o, p) <= P.sees && !taken.includes(p.uid)).sort((a, b) => far(o, a) - far(o, b)).find((p) => streets.wanted(p.uid));
       if (her) { o.chasing = her.uid; o.since = this.turn; o.way = []; happened.push(['chase', her.uid]); continue; }
-      if (this.turn % 2) continue;                                                  // strolling is half as fast
+      if (this.turn % P.stroll) continue;                                           // strolling: a tile every `stroll` turns, about the townsfolk's 35 units a second
       if (!o.way.length) o.way = C.path(map, C.middle(map, o.c, o.r), C.middle(map, ...Object.values(this._somewhere(map))));
       const next = o.way.shift();
       if (next) Object.assign(o, C.tileOf(map, next.x, next.y));
