@@ -84,7 +84,7 @@ p.dw-turn { position: absolute; left: 0; right: 0; top: 8px; text-align: center;
 .dw-sideways .dw-window { top: 50%; width: min(460px, var(--dw-mid)); max-height: calc(100vh - 16px); padding: 10px 12px; } .dw-sideways .dw-window h2 { font-size: 1.05rem; margin-bottom: 6px; } .dw-sideways .gm .dw-items button { min-height: 40px; } .dw-sideways #dw-about { margin-top: 6px; padding-top: 6px; min-height: 0; font-size: .82rem; flex: none; }
 .dw-sideways .dw-book { width: auto; max-width: calc(100vw - 12px); max-height: none; padding: 6px 8px; z-index: 6; } .dw-sideways #dw-page { font-size: min(3.05vh, 1.95vw); }
 .dw-sideways .dw-book:not([hidden]) ~ .dw-pad, .dw-sideways .dw-book:not([hidden]) ~ .dw-tools { z-index: 7; }
-.dw-sideways .dw-fight { top: 6px; width: calc(100vw - 20px); height: var(--dw-half); } .dw-sideways .dw-art svg { height: 30vh; }
+.dw-sideways .dw-fight { top: 6px; width: calc(100vw - 20px); height: var(--dw-half); } .dw-sideways .dw-art svg { height: min(30vh, calc(var(--dw-half) - 64px)); }   /* room for the names on a low phone */
 .dw-sideways.dw-fighting .dw-window { top: calc(var(--dw-half) + 12px); width: var(--dw-mid); max-height: calc(100vh - var(--dw-half) - 18px); padding: 6px 8px; } .dw-sideways.dw-fighting .dw-log { display: none; } .dw-sideways.dw-fighting .dw-window h2 { display: none; }
 .dw-sideways .dw-board { top: 54px; transform: translateX(-50%); width: min(66vh, var(--dw-mid)); }                       /* below the story, which says how it goes */
 .dw-sideways:has(#dw-window[data-id="lock"]:not([hidden])) .dw-board { top: 6px; width: min(54vh, var(--dw-mid)); } .dw-sideways .dw-board:not([hidden]) ~ .dw-window[data-id="lock"]:not([hidden]) ~ .dw-log { display: none; } /* runes have words of their own */
