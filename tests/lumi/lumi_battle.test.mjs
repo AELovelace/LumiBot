@@ -9,7 +9,7 @@ const UI = require("../../public/lumi/lumi-pet/battle-ui.js");
 const Art = require("../../public/lumi/lumi-pet/enemies.js");
 const catalog = JSON.parse(readFileSync(new URL("../../src/lumi/data/battle.json", import.meta.url), "utf8"));
 const STATS = ["hp", "attack", "defense", "magic", "ward", "speed", "mp"];
-const rules = { costs: [1, 1, 2, 2, 3, 3, 5, 5], respec: 100, potion: 20, potion_cap: 10, heal: 50, moves: 4, max_level: 50,
+const rules = { costs: [1, 1, 2, 2, 3, 3, 5, 5], respec: 100, potion: 20, potion_cap: 10, heal: 50, move_levels: 3, max_level: 50,
   tiers: ["common", "uncommon", "rare", "epic", "legendary"], glows: { rose: "fire" }, kit_cap: 9, stat_reset: 100, points_per_level: 7,
   stat_keys: STATS, stat_names: { hp: "Health", attack: "Attack", defense: "Defense", magic: "Magic", ward: "Ward", speed: "Speed", mp: "MP" },
   kit: { ether: { name: "Mana potion", icon: "💧", price: 25, about: "Gives back half her MP" }, "x-attack": { name: "X-Attack", icon: "⚔", price: 30, about: "Attack and magic up a stage" },
@@ -17,6 +17,7 @@ const rules = { costs: [1, 1, 2, 2, 3, 3, 5, 5], respec: 100, potion: 20, potion
 const itemSgc = native => Math.max(1, Math.round(native * 1));       // the Outfitters sell items: erinne's price x the default item scale 1
 const slots = [["cybertek", 10], ["magitek", 15], ["cybertek", 25], ["magitek", 35], ["cybertek", 45]];
 
+const POINTS = Object.fromEntries([...catalog.basics, ...catalog.trees.flatMap(t => t.nodes)].map(m => [m.id, m.points || 0]));
 function snapshot(pet = {}, fight = null, extra = {}) { // What the server would send, for a pet in a given state.
   const full = { level: 1, exp: 0, skills: [], moves: ["pounce", "glow-spark"], mods: [null, null, null, null, null], mods_owned: [], potions: 0, faint_until: 0, wins: 0, losses: 0, ...pet };
   const placed = Object.fromEntries(STATS.map(key => [key, 0]));
@@ -24,7 +25,7 @@ function snapshot(pet = {}, fight = null, extra = {}) { // What the server would
     progress: { points: full.level - 1, slots: slots.map(([tek, opens], i) => ({ tek, opens, open: full.level >= opens, mod: full.mods[i] })),
       stats: { hp: 58, attack: 12, defense: 9, magic: 12, ward: 9, speed: 11, mp: 22 }, kit: { ether: 0, "x-attack": 0, "x-defend": 0, "x-speed": 0, ...(extra.kit || {}) },
       stat_points: { left: 7 * (full.level - 1), placed, cap: 3 * (full.level - 1), auto: false, free_reset: false, per_point: { hp: 4, attack: 1, defense: 0.75, magic: 1, ward: 0.75, speed: 0.5, mp: 1 },
-        leans: ["attack", "hp", "speed"], ...(extra.points || {}) } } };
+        leans: ["attack", "hp", "speed"], ...(extra.points || {}) }, moves: { basic: "pounce", budget: 5 + Math.floor(full.level / 3), used: full.moves.reduce((sum, id) => sum + POINTS[id], 0) } } };
 }
 function open(snap, view = null, finished = null) { // The rows for one list, and where its local rows would lead.
   const went = [];
@@ -80,6 +81,11 @@ test("a tree offers only its next skill, and says why the others can't be chosen
 test("moves list what she knows and toggles what is ready", () => {
   const moves = open(snapshot({ skills: ["ember", "frost-shard", "deep-mind"], moves: ["pounce", "ember"] }), "moves");
   assert.deepEqual(moves.rows.slice(1).map(r => [r.key, r.icon]), [["pounce", "✓"], ["glow-spark", "○"], ["ember", "✓"], ["frost-shard", "○"]]);
+  assert.match(moves.rows[0].hint, /^2 of 5 move points used · one more every 3 levels/);
+  assert.deepEqual([moves.row("pounce").send, moves.row("ember").name], [undefined, "Ember (2)"]); assert.match(moves.row("pounce").note, /always with her/);
+  const full = open(snapshot({ skills: ["ember", "frost-shard", "heavy-paw"], moves: ["pounce", "ember", "heavy-paw"] }), "moves");
+  assert.deepEqual(full.rows.slice(1).map(r => r.key), ["pounce", "heavy-paw", "glow-spark", "ember", "frost-shard"], "attacks first, then magic");
+  assert.match(full.row("frost-shard").note, /takes 2 move points, and 1 of her 5 are free/); assert.ok(full.row("glow-spark").send && full.row("ember").send, "a small one fits, and what she has can go");
   assert.deepEqual(moves.row("frost-shard").send, { action: "equip", item: "frost-shard" });
   assert.match(moves.row("glow-spark").hint, /her glow's element/);
 });
@@ -98,14 +104,19 @@ test("mod slots open by level and each offers only its own kind", () => {
   assert.match(cyber.row("nano-plating").hint, /yours$/);
 });
 
-test("in a fight the rows are her moves and three standbys, each carrying the turn it was shown for", () => {
+test("in a fight: Attack, Magic and three standbys; each menu has its moves, each carrying the turn it was shown for", () => {
   const fight = { id: 7, turn: 3, status: "active", player: { level: 5, hp: 40, hpMax: 90, mp: 3, mpMax: 30, moves: [catalog.basics[0], { ...catalog.trees[3].nodes[0] }] },
     enemy: { name: "Dust Bunny", level: 4, tier: "common", hp: 10, hpMax: 40 } };
   const list = open(snapshot({ potions: 2 }, fight, { kit: { ether: 1, "x-speed": 3 } }), "skills");   // whatever list was open, a fight takes over
-  assert.deepEqual(list.rows.map(r => r.key), ["move0", "move1", "defend", "potion", "ether", "x-speed", "run"]);   // fight items she has with her
+  assert.deepEqual(list.rows.map(r => r.key), ["menu-attack", "menu-magic", "defend", "potion", "ether", "x-speed", "run"]);   // fight items she has with her
   assert.deepEqual([list.row("x-speed").name, list.row("x-speed").send.action], ["X-Speed (3)", "x-speed"]);
-  assert.ok(list.rows.every(r => r.url === "battle/act" && r.send.battle === 7 && r.send.turn === 3));
-  assert.match(list.row("move1").hint, /4 MP · burns · not enough MP/);
+  assert.deepEqual([list.row("menu-attack").hint, list.row("menu-magic").hint], ["Pounce", "Ember"]); list.row("menu-magic").local(); assert.deepEqual(list.went, [["magic", 0]]);
+  const attack = open(snapshot({}, fight), "attack"), magic = open(snapshot({}, fight), "magic");
+  assert.deepEqual([attack.rows.map(r => r.key), magic.rows.map(r => r.key)], [["move0", "back"], ["move1", "back"]], "the numbers are the server's");
+  magic.row("back").local(); assert.deepEqual(magic.went, [[null, 1]]); assert.equal(attack.row("move0").send.action, "move0");
+  const claws = { ...fight, player: { ...fight.player, moves: fight.player.moves.slice(0, 1) } }; assert.match(open(snapshot({}, claws)).row("menu-magic").note, /nothing like that/); assert.equal(open(snapshot({}, claws), "magic").rows[0].key, "menu-attack", "an empty menu never traps her");
+  assert.ok([...list.rows.slice(2), attack.rows[0], magic.rows[0]].every(r => r.url === "battle/act" && r.send.battle === 7 && r.send.turn === 3));
+  assert.match(magic.row("move1").hint, /4 MP · burns · not enough MP/);
   assert.equal(list.row("potion").name, "Potion (2)");
   assert.deepEqual(UI.bars(fight), { lumi: { hp: 44, mp: 10, label: "Lumi · Lv 5 · 40/90 HP · 3 MP" }, foe: { hp: 25, label: "Dust Bunny · Lv 4 · Common · 10/40 HP" } });
 });

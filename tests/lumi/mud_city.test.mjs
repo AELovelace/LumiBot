@@ -57,8 +57,9 @@ test("houses on the BBS: walk to a plot, buy it, use its own safe, and the next 
 
 test("caught: the fight fills the screen, Esc can't leave it, and her moves are the choices", () => {
   const a = caller("Dora"); db.tx(() => { const me = S.load(a.uid); me.bag.tea = { n: 20, cost: 40 }; S.save(me); S.caught(a.uid, "Officer Komachi"); }); events.publish(CHANNEL, "street", { uid: a.uid, what: "caught" }); a.run(200);
-  assert.match(a.words, /Caught! Officer Komachi/); assert.deepEqual(a.state.choices.slice(0, 3), ["Pounce", "Glow Spark", "Defend"]); assert.match(a.state.line, /^She #+-* \d+\/\d+ MP \d+\/\d+ {3}Police #+ /); a.type("esc"); assert.match(a.words, /answer first/); a.type("walk s"); a.type("book"); assert.ok(a.p.d.cop);
-  S.setRand(() => 0.5); a.choose("Pounce"); assert.match(a.words, /used Pounce/); for (let i = 0; i < 40 && a.p.d.cop; i += 1) a.type("1", a.state.choices[0]); assert.equal(a.p.d.cop, null); assert.equal(a.state.choices.length, 0); assert.match(a.words, /lie-down|empties half/);
+  assert.match(a.words, /Caught! Officer Komachi/); assert.deepEqual(a.state.choices.slice(0, 3), ["Attack", "Magic", "Defend"]); assert.match(a.state.line, /^She #+-* \d+\/\d+ MP \d+\/\d+ {3}Police #+ /); a.type("esc"); assert.match(a.words, /answer first/); a.type("walk s"); a.type("book"); assert.ok(a.p.d.cop);
+  a.choose("Magic"); assert.deepEqual(a.state.choices, ["Glow Spark", "Back"]); a.type("esc"); assert.equal(a.state.choices[0], "Attack", "Esc closes the list, not the fight"); assert.ok(a.p.d.cop);
+  S.setRand(() => 0.5); a.choose("Attack"); a.choose("Pounce"); assert.match(a.words, /used Pounce/); for (let i = 0; i < 40 && a.p.d.cop; i += 1) a.type("1", a.state.choices[0]); assert.equal(a.p.d.cop, null); assert.equal(a.state.choices.length, 0); assert.match(a.words, /lie-down|empties half/);
 });
 
 test("two callers see and hear each other, a guest only listens, one line each, and strangers stay out", () => {

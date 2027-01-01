@@ -472,7 +472,7 @@ save.setSettlePoints(fn(pet))        // battle module: stat-points migration (er
 save.setMoveInRefund(fn(uid, pet, worthNative))  // pet module: pay the move-in refund (lumi-move-in ref, cap:false)
 ```
 
-`fresh()` already includes erinne's `lumibattle.fresh_fields()` (moves from battle.json basics, 5 mod slots,
+`fresh()` already includes erinne's `lumibattle.fresh_fields()` (moves from battle.json basics; `load()` puts the free one, Pounce, back if it is missing, 5 mod slots,
 7 stat keys). erinne's `GAME = "lumi-pet"` ledger name is `pet` here.
 
 Fights and dungeon trips have ONE code path: `pet/lumipet.js` exports erinne's `fightStart(uid, tier, now, rng, opts)`,

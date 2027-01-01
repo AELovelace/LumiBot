@@ -150,6 +150,7 @@ const PRIZES = [                                                                
 const BOXES = Object.values(DECOR).filter((p) => p.worn).sort((a, b) => a.box - b.box); // moving boxes in unpacking order
 const SPOTS = Object.fromEntries(HOUSE.spots.map((s) => [s.id, s]));                // _SPOTS: spot id -> spot
 const BASIC_MOVES = BATTLE.basics.map((m) => m.id);                                 // the two moves she is born with
+const FREE_MOVE = BATTLE.basics.find((m) => m.points === 0).id;                     // the one she always has (Pounce)
 
 /** Which shelf of her save keeps a prize: 'decor', 'toys' or 'closet' (erinne _shelf). */
 function shelf(prize) {
@@ -261,6 +262,8 @@ function load(uid, { now = nowMs(), seen = true } = {}) {
     Object.assign(pet, { house: {}, decor: [], moved_in: MOVE_IN, unpacked: 0, box_day: '' }); // empty the house
     if (worth && moveInRefundHook) moveInRefundHook(String(uid), pet, worth);        // pet module pays it (ref lumi-move-in:<uid>)
   }
+  if (!Array.isArray(pet.moves)) pet.moves = [...BASIC_MOVES];                      // broken list: the basics
+  if (!pet.moves.includes(FREE_MOVE)) pet.moves = [FREE_MOVE, ...pet.moves];        // put away before 2027: it is always with her now
   estateOf(pet);                                                                    // pre-Lumi-City or broken estate
   if (Array.isArray(pet.blocked)) pet.blocked = pet.blocked.map(String).slice(0, BLOCKED_MAX); // ids as strings
   if (advanceHook) advanceHook(pet, now);                                           // decay etc. (pet module)

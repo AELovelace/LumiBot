@@ -250,7 +250,7 @@ function createCity({ now = nowMs } = {}) {
     const words = String(line).replace(/[^\P{C}]/gu, '').trim(), [first, ...more] = words.split(/\s+/u), rest = more.join(' ');
     if (first === 'quit') { p.quit = true; tell(p, 'info', `See you soon! She waits in ${p.d.city_name}.`); if (p.send) p.send({ t: 'bye' }); return; }
     if (first === 'dungeon') { p.quit = true; if (p.send) p.send({ t: 'bye', to: 'dungeon' }); return; } // the BBS opens Lumi-Dungeons next
-    if (first === 'esc') { if (p.d.cop) no('I have to answer first!'); if (!menu.top(world, p)) menu.open(world, p, 'main'); else menu.back(world, p); if (!p.win.length) outside(p); return; }
+    if (first === 'esc') { if (p.d.cop && p.win.length < 2) no('I have to answer first!'); /* out of Attack or Magic is fine */ if (!menu.top(world, p)) menu.open(world, p, 'main'); else menu.back(world, p); if (!p.win.length) outside(p); return; }
     if (first === 'walk' && /^[nesw]{1,40}$/u.test(rest)) {
       if (menu.top(world, p)) { menu.steps(world, p, [...rest]); p.sure = null; return; }
       if (p.then || p.queue.some((q) => typeof q !== 'string')) { p.queue = []; p.then = null; } // the arrows take over from a walk

@@ -29,6 +29,21 @@ and use its buildings: the **Arcade** (Yarn Pop, Lumi Conga, Teacup Tower, Prism
 **Sign out** is the last row of the settings list in Lumi Pet (and in Dungeons and the Garden): choose it twice and it
 POSTs `/lumipet/auth/logout` (ends the session, clears `lumi_sess`) and goes to the Sign in page.
 
+### Her moves: move points, Attack and Magic (Doll, 2027-01-01, SLB-20)
+
+- **Move points** replace the old "four moves". Every attack and spell has a cost, 1 to 6 (`points` in `src/lumi/data/battle.json`),
+  and she takes along whatever her points allow: 5 at level 1 and one more every three levels (level 9: 8, level 30: 15, level 50: 21).
+  The two numbers are `MOVE_POINTS` and `MOVE_LEVELS` in `src/lumi/dungeon/lumibattle.js`. They are not skill points: those are spent to
+  *learn* a move, move points only say how many she *carries*, and changing her mind is free.
+- **Pounce is always with her.** It costs no move points and no MP, and can't be put away. Exactly one basic move must cost 0; the bot refuses
+  to start with a `battle.json` that says otherwise.
+- **In every fight** her moves stand in two menus, **Attack** and **Magic** (`magic` in `battle.json` decides). A menu stays open for the
+  next turn; Back, Esc or B closes it. That goes for the Battle tab, dungeon fights, parties and the couch, the police in Lumi City
+  (`strikes` in `public/lumi/lumi-pet/battle-ui.js` makes the rows for all of them), and Lumi-Dungeons (`src/lumi/mud/menu.js`).
+- **Choosing them:** Battle > Moves, the Skills page, or the Lumi book. A newly learned move comes along by itself if it fits.
+- **After a change of costs** nobody loses a move: a Lumi over her budget keeps what she carries, but can add nothing until it fits again.
+- Every carried move is also an ability in Lumi's garden, so a Lumi with many small moves has more of them there, too.
+
 ### Walking in Lumi City
 
 Out on the streets she walks from tile to tile, as in Lumi-Dungeons: one press is one tile, a held arrow walks on at the
@@ -212,20 +227,21 @@ in plain characters: Games > Lumi-Dungeons. The game runs here in the bot; the B
 * **Menus** (`src/lumi/mud/menu.js`): everything can be done with the arrows, Enter and Esc. Esc on the map opens the menu
   (Enter does, too, where there's nothing to use); in it the arrows move, Enter chooses, Esc goes one window back. Windows:
   the menu, places, the shop (Left and Right choose how many), mods, who is here (talk to somebody, ignore them), talk, help,
-  questions before something costs coins or can't be undone, a fight (moves on the left, the rest on the right; with several creatures it asks
+  questions before something costs coins or can't be undone, a fight (Attack and Magic open her moves, and stay open for the next turn; with several creatures it asks
   at whom), locked doors, cups and cards. A fight and a locked door open theirs by themselves and stand beside the map, or
   under it on a phone, so that she stays in sight. "Leave" is in the menu; Esc alone never leaves. Creatures leave somebody
   in a menu alone. The numbers 1 to 9 and a mouse click choose, too, and everything can still be typed (`go 1`, `buy ether 2`).
   A new window is one entry in `WINDOWS` there; it runs the typed commands and never changes a Lumi itself. The BBS needs nothing for it.
 * **The Lumi book** (`src/lumi/mud/book.js`, Tab or "Lumi book"): four pages over the map. Skills are drawn as their tree
   (`*` learned, `o` can be learned, `.` needs the one above), Stats as bars; there Right tries a point, Left takes it off
-  again, and Enter keeps them. On Moves and Mods, Enter takes something along or puts it away. Tab turns the page, or the
+  again, and Enter keeps them. On Moves and Mods, Enter takes something along or puts it away; the number behind a move is its move points. Tab turns the page, or the
   arrows do: Up from the first line leads to the names of the pages, there Left and Right turn. Under the stats stand buttons;
   a stat that is full says so (each level makes room for 3 more points in every stat). Esc
   closes. Learning and handing points back ask first. Creatures leave a reader alone, and it can't be opened in a fight.
   Everything goes through the typed commands (`desk.js`), with the same rules and prices.
 * **In words:** a terminal that can't move the cursor, or is smaller than 44 x 22, gets no map. It plays the same world
-  room by room, and there a creature attacks at the door.
+  room by room, and there a creature attacks at the door. In a fight `attacks` and `magic` list her moves behind numbers,
+  `hit` pounces, `hit 2 b` is move 2 at creature B, and `cast ember` goes by name.
 * **Turns:** 30 seconds to choose, then she defends.
 * **Money and EXP:** the same rules, prices and prizes as on the website, on the same accounts. Coins count once she is
   home, in her satchel (`dungeon, win`, ref `lumi-run:{uid}:mud-{time}`). Who does nothing in a fight gets nothing, and a creature counts as
@@ -318,7 +334,7 @@ The streets of Lumi City are a trading game (Doll, 2026-12-31, SLB-17). Everythi
 * **The hat Lumis** (dealers: one Downtown, one in each town) only sell, and only in bulk: `bulk` (10) or more at a time. All players share the prices: buying makes a good dearer for
   everybody, selling makes it cheaper, and it settles again. The news can move a price a lot. Not everything is traded all the time.
 * **The police** stroll as slowly as the townsfolk (`police.stroll`: turns per tile) and only hurry after a Lumi who carries goods. Even then they are slower than she is; any door shakes them off. Whoever is
-  caught is in a **real fight, with her own Lumi's skills**: her moves, MP, mods, glow, stats and fight items against one officer of her
+  caught is in a **real fight, with her own Lumi's skills**: her moves (Attack and Magic), MP, mods, glow, stats and fight items against one officer of her
   level. 15 goods or more bring a tougher officer, 40 or more a serious one, and each city's police has its own element, so the right move
   counts (`police.ranks` and `police.squads` in `streets.json`). A win keeps the goods and gives EXP (no coins); a loss costs half of them.
   Bruises stay, as after any fight. Every turn she can also run (a quick Lumi gets away more easily; a failed try costs the turn), bribe,

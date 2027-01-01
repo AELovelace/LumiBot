@@ -38,19 +38,38 @@
     return parts.join(" · ");
   }
 
+  function pointWords(points) { return points + (points === 1 ? " move point" : " move points"); } // what a move takes to come along
+
   function describeBonus(bonus) { // "+10% attack, +3% health"
     return Object.keys(bonus).map(function (key) { return "+" + bonus[key] + "% " + BONUS[key]; }).join(", ");
   }
 
   function capital(text) { return text[0].toUpperCase() + text.slice(1); }
 
-  function fightRows(snap) { // During a fight: her ready moves, then the three things she can always do.
+  function kindOf(view) { return view === "attack" || view === "magic" ? view : null; } // Is this the name of one of the two fight menus?
+
+  /* Her moves in a fight, for every kind of fight (this tab, parties, the police in Lumi City): closed, two doors, Attack and Magic; open, the
+     moves of that kind. view: "attack", "magic" or anything else (closed). row(move, index): the row of one move; index is its place in
+     `moves`, which is what the server wants to hear. door(view): what a door's `local` is (it opens that menu). */
+  function strikes(moves, view, row, door) {
+    const mine = function (kind) { return moves.map(function (move, index) { return { move: move, index: index }; }).filter(function (one) { return Boolean(one.move.magic) === (kind === "magic"); }); };
+    if (kindOf(view) && mine(view).length) return mine(view).map(function (one) { return row(one.move, one.index); });
+    return [["attack", "🐾", "Attack"], ["magic", "✨", "Magic"]].map(function (menu) {
+      const inside = mine(menu[0]).map(function (one) { return one.move.name; });
+      return inside.length ? { key: "menu-" + menu[0], icon: menu[1], name: menu[2], hint: inside.join(", "), local: door(menu[0]) }
+        : { key: "menu-" + menu[0], icon: menu[1], name: menu[2], hint: "None ready", note: "She has nothing like that with her. Her moves are chosen in Battle, under Moves." };
+    });
+  }
+
+  function fightRows(snap, view, go) { // During a fight: Attack and Magic, then the things she can always do; or one of the two menus.
     const fight = snap.fight, lumi = fight.player;
     function turn(action) { return { battle: fight.id, turn: fight.turn, action: action }; }
-    return lumi.moves.map(function (move, index) {
+    const moves = strikes(lumi.moves, view, function (move, index) {
       return { key: "move" + index, icon: ICON[move.element] || ICON.none, name: move.name, url: "battle/act", send: turn("move" + index),
         hint: describeMove(move) + (move.mp > lumi.mp ? " · not enough MP" : "") };
-    }).concat([
+    }, function (to) { return function () { go(to, 0); }; });
+    if (moves[0].send) return moves.concat([{ key: "back", icon: "‹", name: "Back", hint: lumi.mp + " MP left", local: function () { go(null, view === "magic" ? 1 : 0); } }]); // one menu is open
+    return moves.concat([
       { key: "defend", icon: "🛡", name: "Defend", hint: "Halve the next hit · gather 6 MP", url: "battle/act", send: turn("defend") },
       { key: "potion", icon: "🧪", name: "Potion (" + (snap.potions_ready === undefined ? snap.pet.potions : snap.potions_ready) + ")", hint: "Restores half her health", url: "battle/act", send: turn("potion") },
     ]).concat(kitRows(snap, function (item) { return { url: "battle/act", send: turn(item) }; }), [
@@ -87,7 +106,7 @@
   function rows(ctx) { // ctx: { snap, view, finished, now, go(view, pick, clearFinished), countdown(ms) }
     const snap = ctx.snap, pet = snap.pet, battle = snap.battle, progress = snap.progress, rules = battle.rules, go = ctx.go, view = ctx.view;
     function back(to, pick, label) { return { key: "back", icon: "‹", name: "Back", hint: label, local: function () { go(to, pick); } }; }
-    if (snap.fight && snap.fight.status === "active") return fightRows(snap);
+    if (snap.fight && snap.fight.status === "active") return fightRows(snap, view, go);
     if (ctx.finished) { // The fight just ended: one row to read the result and carry on.
       const reward = ctx.finished.reward;
       return [{ key: "continue", icon: "›", name: ctx.finished.status === "victory" ? "Hooray!" : "Carry on", local: function () { go(null, 0, true); },
@@ -125,9 +144,16 @@
       const known = battle.basics.concat(battle.trees.reduce(function (all, tree) {
         return all.concat(tree.nodes.filter(function (node) { return node.kind === "move" && pet.skills.includes(node.id); }));
       }, []));
-      return [back(null, 3, pet.moves.length + " of " + rules.moves + " ready")].concat(known.map(function (move) {
-        const ready = pet.moves.includes(move.id);
-        return { key: move.id, icon: ready ? "✓" : "○", name: move.name, hint: describeMove(move) + (ready ? " · ready" : ""), send: { action: "equip", item: move.id } };
+      const own = progress.moves, left = own.budget - own.used; // move points: what her level gives, less what she takes along
+      known.sort(function (a, b) { return Number(a.magic) - Number(b.magic); }); // attacks first, then magic, as in a fight
+      return [back(null, 3, own.used + " of " + own.budget + " move points used · one more every " + rules.move_levels + " levels")].concat(known.map(function (move) {
+        const basic = move.id === own.basic, ready = basic || pet.moves.includes(move.id);
+        const row = { key: move.id, icon: ready ? "✓" : "○", name: move.name + (basic ? "" : " (" + move.points + ")"),
+          hint: (basic ? "Always ready, for free" : pointWords(move.points) + (ready ? " · ready" : "")) + " · " + describeMove(move) };
+        if (basic) row.note = move.name + " is always with her. It takes no move points.";
+        else if (!ready && move.points > left) row.note = move.name + " takes " + pointWords(move.points) + ", and " + Math.max(0, left) + " of her " + own.budget + " are free. Put another move away first.";
+        else { row.send = { action: "equip", item: move.id }; row.label = move.name; }
+        return row;
       }));
     }
     if (view === "mods") return [back(null, 4, "Three cybertek, two magitek")].concat(progress.slots.map(function (slot, index) {
@@ -155,7 +181,7 @@
       : { key: "fight", icon: "⚔", name: "Find a fight", hint: "Level " + pet.level + " · " + pet.wins + (pet.wins === 1 ? " win" : " wins"), local: function () { go("fight", 1); } },
       { key: "stats", icon: "📈", name: "Stats", hint: progress.stat_points.left ? progress.stat_points.left + (progress.stat_points.left === 1 ? " point" : " points") + " to place" : "Health " + progress.stats.hp + " · attack " + progress.stats.attack + " · magic " + progress.stats.magic, local: function () { go("stats", 1); } },
       { key: "skills", icon: "✦", name: "Skills", hint: progress.points + (progress.points === 1 ? " point" : " points") + " to spend", local: function () { go("skills", 1); } },
-      { key: "moves", icon: "🐾", name: "Moves", hint: pet.moves.length + " of " + rules.moves + " ready", local: function () { go("moves", 1); } },
+      { key: "moves", icon: "🐾", name: "Moves", hint: progress.moves.used + " of " + progress.moves.budget + " move points used", local: function () { go("moves", 1); } },
       { key: "mods", icon: "⚙", name: "Mods", hint: fitted + " of " + progress.slots.length + " fitted", local: function () { go("mods", 1); } },
       { key: "potions", icon: "🧪", name: "Buy a potion", hint: price("potion", rules.potion) + " · carrying " + pet.potions + " of " + rules.potion_cap, send: { action: "potions", count: 1 } }, // LumiBot: shown in SGC
       { key: "kit", icon: "⚔", name: "Fight items", hint: "Mana potions, X-Attack, X-Defend, X-Speed", local: function () { go("kit", 1); } }];
@@ -170,5 +196,5 @@
       foe: { hp: pct(foe.hp, foe.hpMax), label: foe.name + " · Lv " + foe.level + " · " + capital(foe.tier) + " · " + foe.hp + "/" + foe.hpMax + " HP" } };
   }
 
-  return { TIERS: TIERS, ICON: ICON, rows: rows, bars: bars, describeMove: describeMove, describeBonus: describeBonus, kitRows: kitRows };
+  return { TIERS: TIERS, ICON: ICON, rows: rows, bars: bars, describeMove: describeMove, describeBonus: describeBonus, kitRows: kitRows, strikes: strikes, kindOf: kindOf };
 });

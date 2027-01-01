@@ -104,8 +104,9 @@ test("the couch: each person's own menu, their own fight, and their puzzle turn"
   assert.deepEqual(menu[0].send, { action: "vote", target: "e" });
   const fight = { id: 4, turn: 2, enemy: { name: "Moss Imp", hp: 9, hpMax: 20 }, player: { moves: [{ name: "Pounce", mp: 0 }] }, log: ["Hi"] };
   const fighting = Pu.couchMenu(p, member(1, "doll", { fight }), { now: 0 });
-  assert.deepEqual(fighting.map(r => r.send.target), ["move0", "defend", "potion", "run"]);
-  assert.equal(fighting[0].send.turn, 2);
+  assert.deepEqual(fighting.map(r => r.key), ["menu-attack", "menu-magic", "defend", "potion", "run"]); assert.deepEqual(fighting[0].local, { menu: "attack" });
+  const open = Pu.couchMenu(p, member(1, "doll", { fight }), { now: 0, fight: ctx({ menu: "attack" }) });
+  assert.deepEqual([open[0].send.target, open[0].send.turn, open[1].local], ["move0", 2, { menu: null }]);
   const runes = { kind: "runes", phase: "attempt", order: [1], turn: 0, holder: 1, door: true, used: 1, moves: "", presses: [], limit: { kind: "guesses", count: 3 }, ends: null };
   const atDoor = trip({ display: true }, { facing: { at: "2,0", lock: { kind: "runes", runes: ["sun", "moon"], slots: 2, tries: [], left: 8 } }, party: { ...trip().run.party, puzzle: runes } });
   const turn = Pu.couchMenu(atDoor, atDoor.members[0], { guess: ["sun", "moon"], now: 0 });
@@ -135,18 +136,20 @@ function coop(at = 0, extra = {}) {
     foes: [{ name: "Dust Bunny A", level: 3, hp: 20, hpMax: 30 }, { name: "Dust Bunny B", level: 3, hp: 0, hpMax: 30 }, { name: "Puddle Slime", level: 4, hp: 25, hpMax: 25 }],
     round: 2, at, turn: 11, log: [], outcome: null, ends: 1000 + 30000, you: 0, ...extra };
 }
-const ctx = (extra = {}) => ({ aim: null, ally: null, now: 1000, describe: () => "Power 50", items: ITEMS, ...extra });
+const ctx = (extra = {}) => ({ aim: null, ally: null, now: 1000, describe: () => "Power 50", items: ITEMS, menu: null, door: to => ({ menu: to }), ...extra });
 
-test("on your Lumi's turn: aim, your moves at the creature you aim at, Defend, items from your own pocket for anyone standing, and Run", () => {
+test("on your Lumi's turn: aim, Attack and Magic at the creature you aim at, Defend, items from your own pocket for anyone standing, and Run", () => {
   const rows = Pu.teamRows(coop(), 0, ctx());
-  assert.deepEqual(rows.slice(0, 7).map(r => r.key), ["fight-aim", "move0", "move1", "defend", "potion", "x-attack", "run"]);
-  assert.ok(rows.slice(0, 7).filter(r => r.send).every(r => r.url === "party" && r.send.action === "fight" && r.send.turn === 11), "every move goes to the party, with the turn it was shown for");
-  assert.deepEqual(rows[1].send, { action: "fight", target: "move0", foe: 0, turn: 11 });
-  assert.match(rows[2].hint, /not enough MP/);
+  assert.deepEqual(rows.slice(0, 7).map(r => r.key), ["fight-aim", "menu-attack", "menu-magic", "defend", "potion", "x-attack", "run"]);
+  const attack = Pu.teamRows(coop(), 0, ctx({ menu: "attack" })), magic = Pu.teamRows(coop(), 0, ctx({ menu: "magic" }));
+  assert.deepEqual([attack, magic].map(list => list.slice(0, 3).map(r => r.key)), [["move0", "fight-aim", "menu-back"], ["move1", "fight-aim", "menu-back"]]);
+  assert.ok([...rows.slice(0, 7), attack[0], magic[0]].filter(r => r.send).every(r => r.url === "party" && r.send.action === "fight" && r.send.turn === 11), "every move goes to the party, with the turn it was shown for");
+  assert.deepEqual(attack[0].send, { action: "fight", target: "move0", foe: 0, turn: 11 });
+  assert.match(magic[0].hint, /not enough MP/);
   assert.equal(rows[0].name, "Aim at: Dust Bunny A");
   assert.deepEqual([rows[0].next(1), rows[0].next(-1)], [2, 2], "aiming skips the creature that's down");
-  assert.deepEqual(Pu.teamRows(coop(), 0, ctx({ aim: 2 }))[1].send.foe, 2);
-  assert.deepEqual(Pu.teamRows(coop(), 0, ctx({ aim: 1 }))[1].send.foe, 0, "an aim at a creature now down moves on");
+  assert.deepEqual(Pu.teamRows(coop(), 0, ctx({ aim: 2, menu: "attack" }))[0].send.foe, 2);
+  assert.deepEqual(Pu.teamRows(coop(), 0, ctx({ aim: 1, menu: "attack" }))[0].send.foe, 0, "an aim at a creature now down moves on");
   const potion = rows.find(r => r.key === "potion");
   assert.deepEqual([potion.name, potion.send.ally, potion.cycle], ["Potion (2) for yourself", 0, "ally"]);
   assert.deepEqual([potion.next(1), potion.next(2)], [1, 0], "a friend standing, then back to herself (mina has fainted)");
@@ -154,7 +157,7 @@ test("on your Lumi's turn: aim, your moves at the creature you aim at, Defend, i
   assert.deepEqual([forTwinkle.name, forTwinkle.send], ["Potion (2) for Twinkle", { action: "fight", target: "potion", ally: 1, turn: 11 }]);
   assert.equal(rows.find(r => r.key === "ether"), undefined, "nothing she hasn't got");
   assert.deepEqual(rows.slice(7).map(r => r.key), ["who-0", "who-1", "who-2", "foe-0", "foe-1", "foe-2"], "then everyone in the fight, to read");
-  assert.equal(Pu.teamRows(coop(0, { foes: [{ name: "Solo", level: 1, hp: 5, hpMax: 9 }] }), 0, ctx())[0].key, "move0", "one creature: nothing to aim between");
+  assert.equal(Pu.teamRows(coop(0, { foes: [{ name: "Solo", level: 1, hp: 5, hpMax: 9 }] }), 0, ctx())[0].key, "menu-attack", "one creature: nothing to aim between");
 });
 
 test("someone else's turn: who is choosing and how long they have; a ghost cheers; the couch gets the same rows per person", () => {

@@ -858,7 +858,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     ['arrows', 'walk; walk against things to use them, and against creatures to fight'], ['signs', SIGNS], ['book', 'her skills, stats, moves and mods (or press Tab)'],
     ['north east south west', 'walk (n e s w)'], ['look, map', 'where you are'], ['take', 'pick up what lies here'], ['search', 'the little things in a room: pots, pouches, people'], ['down', 'the stairs, deeper and harder'],
     ['home', 'walk out with the satchel, at the way in'], ['give up', 'straight home, without it'], ['potion', 'half her health back'],
-    ['1 to 9', 'the choices at the bottom'], ['hit 2 b', 'move 2 at creature B; also: defend, run'], ['ether, xattack, xdefend, xspeed', 'fight items'],
+    ['1 to 9', 'the choices at the bottom'], ['attack, magic', 'in a fight: pounce, or her spells; "hit 2 b" is move 2 at creature B, "cast ember" goes by name; also: defend, run'], ['ether, xattack, xdefend, xspeed', 'fight items'],
     ['go', 'places to explore, from the tavern'], ['shop, buy, drink', 'the tavern\'s Outfitters'], ['me, skills, moves, mods, stats', 'your Lumi'],
     ['atm, deposit 50, withdraw 50', 'her satchel and the bank, in the tavern. If she faints in a dungeon, the satchel is lost'], ['locker, store 3 tea, fetch 3 tea', 'street goods can stay in the tavern'],
     ['say, shout, tell Name', 'talk: here, everywhere, to one'], ['emote waves', 'do something'], ['who, ignore Name', 'the others'], ['quit', 'back to the BBS; she waits two hours'],
@@ -922,10 +922,13 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     runes: (p, rest) => { out(p); guess(p, rest.split(/[\s,]+/u).filter(Boolean)); },
     restart: (p) => { out(p); if (!p.facing) no('There is nothing to start over.'); Object.assign(mine(p), { moves: '', presses: [], runes: [] }); puzzle(p); },
     cup: (p, rest) => { out(p); cup(p, Number(rest)); }, turn: (p, rest) => { out(p); turn(p, Number(rest)); },
+    attacks: strikes('attacks'), magic: strikes('magic'),                            // the two lists of a fight
     hit: (p, rest) => {
       if (!inFight(p)) no('Nobody to hit here. Good.');
-      const m = /^([1-4])?\s*([a-c])?$/u.exec(rest); if (!m) no('"hit 2" uses move 2, "hit 2 b" at creature B.'); // which move, at whom
-      fightTurn(p, `move${Number(m[1] || 1) - 1}`, m[2] ? 'abc'.indexOf(m[2]) : null);
+      const { moves } = roomOf(p).fight.lumis[seatOf(p)]; let m = /^(\d{1,2})?\s*([a-c])?$/u.exec(rest); // which move, at whom
+      if (!m) { const [, name, whom] = /^(.+?)(?:\s+([a-c]))?$/u.exec(rest); const i = moves.findIndex((x) => x.name.toLowerCase().startsWith(name)); if (i < 0) no('"hit" pounces, "hit 2" uses move 2, "hit 2 b" at creature B, "cast ember" goes by name.'); m = [rest, i + 1, whom]; } // by name
+      const n = Number(m[1] || 1) - 1; fightTurn(p, `move${n}`, m[2] ? 'abc'.indexOf(m[2]) : null);
+      if (!menu.has(p) && inFight(p)) keep = moves[n].magic ? 'magic' : 'attacks'; // the same list again for the next turn
     },
     aim: (p) => { if (!inFight(p)) no('Nobody to aim at.'); const { foes } = roomOf(p).fight; do p.aim = (p.aim + 1) % foes.length; while (foes[p.aim].hp <= 0); tell(p, 'info', `You aim at ${foes[p.aim].name}.`); touch(p); }, // the next one standing
     defend: (p) => { if (!inFight(p)) no('Nobody is attacking you.'); fightTurn(p, 'defend'); }, run: (p) => { if (!inFight(p)) no('Nobody is chasing you.'); fightTurn(p, 'run'); },
@@ -948,7 +951,11 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     quit: (p) => { p.quit = true; tell(p, 'info', p.trip ? 'Your Lumi waits for you where she is, for two hours. After that she goes home without her satchel.' : 'See you soon!'); if (p.send) p.send({ t: 'bye' }); },
     ...pages(desk.commands(() => api, { calm, no })),                                     // me, skills, learn, moves, equip, mods, fit, stats, raise, auto, shop, buy, drink ...
   };
-  const SHORT = { n: 'north', e: 'east', s: 'south', w: 'west', l: 'look', m: 'map', '?': 'help', get: 'take', open: 'take', d: 'down', descend: 'down', leave: 'home', flee: 'run', attack: 'hit', heal: 'potion', "'": 'say', '"': 'say', yell: 'shout', whisper: 'tell', act: 'emote', status: 'me', exit: 'quit', bye: 'quit', giveup: 'give up', score: 'me', inventory: 'me', i: 'me', stairs: 'down', mana: 'ether' }; // other words for the same
+  const SHORT = { n: 'north', e: 'east', s: 'south', w: 'west', l: 'look', m: 'map', '?': 'help', get: 'take', open: 'take', d: 'down', descend: 'down', leave: 'home', flee: 'run', attack: 'hit', cast: 'hit', heal: 'potion', "'": 'say', '"': 'say', yell: 'shout', whisper: 'tell', act: 'emote', status: 'me', exit: 'quit', bye: 'quit', giveup: 'give up', score: 'me', inventory: 'me', i: 'me', stairs: 'down', mana: 'ether' }; // other words for the same
+
+  /** Shows one of her two lists of moves (players with a map have a window for it). */
+  function strikes(which) { return (p) => { if (!inFight(p)) no('Nobody is attacking you.'); if (!menu.has(p)) { if (which === 'magic' && !roomOf(p).fight.lumis[seatOf(p)].moves.some((m) => m.magic)) no('She has no magic with her. "moves" shows what she could take along.'); keep = which; } else menu.open(api, p, 'strikes', which === 'magic' ? 'magic' : 'attack', true); }; }
+  let keep = null;                                                                 // the list to leave open after this command
 
   /** Splits what was typed: [command, rest in small letters, rest as typed]. */
   function parse(line) {
@@ -978,7 +985,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
       if (typed && name && p.book && !READING.has(name)) book.close(api, p);         // she does something else
       if (!typed) use(p);                                                          // Enter alone
       else if (!name) no(p.silent || /^\d+$/u.test(typed) ? 'That isn\'t a choice here. "help" shows what you can type.' : `"${text.ascii(typed.split(/\s/u)[0], 20)}"? "help" shows what you can type. To talk: say hello`); // unknown
-      else COMMANDS[name](p, rest, raw);
+      else { keep = null; COMMANDS[name](p, rest, raw); if (keep) p.menu = keep; }
     } catch (error) {
       if (error instanceof LumiError) tell(p, 'bad', error.message);               // refused, in words
       else { logger.error(`Lumi MUD: "${name}" failed: ${error.stack || error.message}`); tell(p, 'bad', 'Something went wrong. Please try again.'); } // a bug
@@ -999,13 +1006,14 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
       for (const [n, e] of open.slice(page * 7, page * 7 + 7)) add(`go ${n}`, e.name);
       if (open.length > 7) add(`go page ${(page + 1) * 7 < open.length ? page + 1 : 0}`, 'More'); add('close', 'Back'); return list;
     }
+    if (['attacks', 'magic'].includes(listed) && inFight(p)) { roomOf(p).fight.lumis[seatOf(p)].moves.forEach((m, i) => { if (Boolean(m.magic) === (listed === 'magic') && list.length < 8) add(`hit ${i + 1}`, m.mp ? `${m.name} (${m.mp} MP)` : m.name); }); add('close', 'Back'); return list; } // her attacks, or her magic
     if (listed === 'deal') { const x = extras.partner(p); if (x && !inFight(p)) { extras.offer(p, x).items.forEach((item, i) => add(`deal ${i + 1}`, item.label)); add('close', 'Back'); return list; } } // somebody in the room
-    else if (listed) { for (const [cmd, words] of desk.menu(api, p, listed, extra)) add(cmd, words); add('close', 'Back'); return list; } // the shop, the skills
+    else if (listed && !['attacks', 'magic'].includes(listed)) { for (const [cmd, words] of desk.menu(api, p, listed, extra)) add(cmd, words); add('close', 'Back'); return list; } // the shop, the skills
     if (!p.floor) { add('go', 'Explore'); add('city', 'Lumi City'); add('me', 'My Lumi'); add('skills', 'Skills'); add('shop', 'Shop'); if (p.uid) add('atm', 'ATM'); add('who', 'Who is here'); add('help', 'Help'); add('quit', 'Leave'); return list; } // the tavern
     const room = roomOf(p);
     if (inFight(p)) {
       const lumi = room.fight.lumis[seatOf(p)];                                    // her moves
-      lumi.moves.forEach((m, i) => add(`hit ${i + 1}`, m.mp ? `${m.name} (${m.mp} MP)` : m.name));
+      add('attacks', 'Attack'); if (lumi.moves.some((m) => m.magic)) add('magic', 'Magic'); // each opens its list
       add('defend', 'Defend'); add('run', 'Run'); add('potion', 'Potion');
       if (room.fight.foes.filter((f) => f.hp > 0).length > 1) add('aim', 'Aim');   // more than one creature
       add('look', 'Look'); return list;

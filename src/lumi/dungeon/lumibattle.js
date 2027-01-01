@@ -43,7 +43,8 @@ const FAINT_MS = 10 * 60_000;                                                   
 const MEND_MS = FAINT_MS;                                                          // waiting mends a whole health bar in this long
 const NAP_MEND = 2;                                                                // a nap mends this many times faster
 const POTION_MEND = 0.5;                                                           // a potion gives back this share of her health
-const MOVE_SLOTS = 4;                                                              // moves she carries
+const MOVE_POINTS = 5;                                                             // move points she has at level 1: every move she takes along costs some ("points" in battle.json)
+const MOVE_LEVELS = 3;                                                             // ...and one more every this many levels
 const DEFEND_MP = 6;                                                               // MP that Defend gives back
 const STATUS_TURNS = 3;                                                            // poison and burn last this many turns
 const STATUS_HURT = 6;                                                             // ...and bite this percent of full health each
@@ -120,6 +121,7 @@ function _checkMove(move, where, enemy = false) {
   if (enemy) return;                                                               // enemy moves stop here
   const mp = has(move, 'mp') ? move.mp : 0;                                        // MP cost
   const heal = has(move, 'heal') ? move.heal : 0;                                  // heal percent
+  if (!isInt(move.points) || move.points < 0 || move.points > 9) throw new Error(`Lumi Pet's battles: ${where} needs its move points, 0 to 9.`); // what it costs to take along
   if (![...ELEMENTS, 'none', 'glow'].includes(move.element) || typeof move.magic !== 'boolean' // element + kind
     || typeof mp !== 'number' || mp < 0 || mp > 50 || typeof heal !== 'number' || heal < 0 || heal > 100 // MP and heal ranges
     || (move.power === 0 && !heal && effect !== 'ward')) {                         // a 0-power move must help somehow
@@ -174,6 +176,8 @@ function loadCatalog(source) {
       else throw new Error(`Lumi Pet's battles: ${node.id} is neither a move nor a passive.`); // anything else
     }
   }
+  const free = [...data.basics, ...data.trees.flatMap((tree) => tree.nodes.filter((node) => node.kind === 'move'))].filter((move) => move.points === 0); // the basic attack costs nothing
+  if (free.length !== 1 || !data.basics.includes(free[0]) || free[0].magic || free[0].mp || !free[0].power) throw new Error("Lumi Pet's battles: exactly one basic move must be free: an attack without MP, which she always has.");
   for (const mod of listOf(data.mods)) {
     fresh(mod, 'mods');                                                            // the mod's id
     _checkBonus(mod.bonus, mod.id);                                                // its bonus
@@ -210,6 +214,7 @@ function loadCatalog(source) {
 const CATALOG = loadCatalog();                                                     // battle.json (throws at start if broken)
 const _NODES = dict(Object.fromEntries(CATALOG.trees.flatMap((tree) => tree.nodes.map((node, i) => [node.id, { ...node, tree: tree.id, index: i }])))); // skill id -> node + tree + index
 const _BASICS = dict(Object.fromEntries(CATALOG.basics.map((move) => [move.id, move]))); // basic move id -> move
+const BASIC = CATALOG.basics.find((move) => move.points === 0).id;                 // her basic attack (Pounce): always ready, costs nothing
 const _MODS = dict(Object.fromEntries(CATALOG.mods.map((mod) => [mod.id, mod])));  // mod id -> mod
 const _ENEMIES = dict(Object.fromEntries(CATALOG.enemies.map((enemy) => [enemy.id, enemy]))); // enemy id -> enemy
 
@@ -397,6 +402,22 @@ function knownMoves(pet) {
   return [...Object.values(_BASICS), ...pet.skills.filter((s) => s in _NODES && _NODES[s].kind === 'move').map((s) => _NODES[s])]; // basics + learned
 }
 
+/** The ids of the moves she takes into a fight: the basic attack first, always, then the ones she chose (and still knows). */
+function readyMoves(pet) {
+  const known = new Set(knownMoves(pet).map((move) => move.id));                   // what she can do at all
+  return [BASIC, ...new Set((pet.moves || []).filter((id) => id !== BASIC && known.has(id)))]; // each once
+}
+
+/** Move points her level gives her: 5, and one more every three levels (21 at level 50). */
+function movePoints(pet) {
+  return MOVE_POINTS + Math.floor(pet.level / MOVE_LEVELS);                        // her budget
+}
+
+/** Move points the moves she takes along use up. (May be more than her budget when the costs changed: she keeps them, but adds none.) */
+function movePointsUsed(pet) {
+  return readyMoves(pet).reduce((sum, id) => sum + (_BASICS[id] || _NODES[id]).points, 0); // each move's cost
+}
+
 // What a creature of this element is weak to and resists, from the wheel: [weak, resist].
 function _defences(element) {
   return [ELEMENTS.filter((a) => WHEEL[a][element] === 1.5), ELEMENTS.filter((a) => WHEEL[a][element] === 0.75)]; // by the wheel
@@ -408,8 +429,7 @@ function _lumi(pet, carry = null) {
   const element = GLOW_ELEMENT[pet.glow] || 'fire';                                // her glow's element
   const known = Object.fromEntries(knownMoves(pet).map((move) => [move.id, move])); // id -> move
   const strip = (move) => Object.fromEntries(Object.entries(move).filter(([k]) => !['tree', 'index', 'kind', 'needs', 'at'].includes(k))); // just the move
-  let moves = (pet.moves || []).filter((m) => has(known, m)).map((m) => strip(known[m])); // her equipped moves
-  if (!moves.length) moves = [{ ..._BASICS.pounce }];                              // never empty-pawed
+  const moves = readyMoves(pet).map((m) => strip(known[m]));                       // the basic attack and the ones she chose
   for (const move of moves) if (move.element === 'glow') move.element = element;  // glow moves take her colour
   const [weak, resist] = _defences(element);                                       // her weaknesses
   const hp = carry ? Math.max(1, Math.min(numbers.hp, carry.hp)) : numbers.hp;     // carried bruises or full
@@ -943,7 +963,7 @@ function progress(userId, pet, action, item, slot, count, now, username = null) 
     if (missing.length) throw new BattleError(`${node.name} needs ${missing.join(' and ')} first.`); // not yet
     if (NODE_COSTS[node.index] > points(pet)) throw new BattleError('Not enough skill points yet. Each level brings one more.'); // short of points
     pet.skills.push(item);                                                         // learned
-    if (node.kind === 'move' && pet.moves.length < MOVE_SLOTS) pet.moves.push(item); // ready to use if there's room
+    if (node.kind === 'move' && movePointsUsed(pet) + node.points <= movePoints(pet)) pet.moves.push(item); // ready to use if her points allow it
   } else if (action === 'respec') {
     if (!pet.skills.length) throw new BattleError('There are no skill points to hand back.'); // nothing to give back
     const paid = _buy(userId, username, RESPEC_PRICE, 'respec', 1);                // 'battle', 'shop', key respec
@@ -951,15 +971,14 @@ function progress(userId, pet, action, item, slot, count, now, username = null) 
     pet.moves = Object.keys(_BASICS);                                              // the basics
     return { bought: 'respec', count: 1, paid };                                   // what it cost
   } else if (action === 'equip') {
-    if (!knownMoves(pet).some((move) => move.id === item)) throw new BattleError("Lumi hasn't learned that move."); // unknown move
-    if (pet.moves.includes(item)) {                                                // put it away
-      if (pet.moves.length === 1) throw new BattleError('Lumi needs at least one move.'); // never empty-pawed
-      pet.moves.splice(pet.moves.indexOf(item), 1);                                // remove it
-    } else if (pet.moves.length >= MOVE_SLOTS) {
-      throw new BattleError(`Lumi carries ${MOVE_SLOTS} moves. Take one off first.`); // full
-    } else {
-      pet.moves.push(item);                                                        // carry it
-    }
+    const move = knownMoves(pet).find((one) => one.id === item);                   // the move
+    if (!move) throw new BattleError("Lumi hasn't learned that move.");            // unknown move
+    if (item === BASIC) throw new BattleError(`${move.name} is always with her. It takes no move points.`); // never empty-pawed
+    pet.moves = readyMoves(pet);                                                   // tidy: the basic attack first
+    const left = movePoints(pet) - movePointsUsed(pet);                            // what her level still allows
+    if (pet.moves.includes(item)) pet.moves.splice(pet.moves.indexOf(item), 1);    // put it away
+    else if (move.points > left) throw new BattleError(`${move.name} takes ${move.points} move points, and ${Math.max(0, left)} of her ${movePoints(pet)} are free. Put another move away first.`); // too much at once
+    else pet.moves.push(item);                                                     // take it along
   } else if (action === 'mod') {
     if (!isInt(slot) || slot < 0 || slot >= MOD_SLOTS.length) throw new BattleError('Choose a mod slot.'); // no such slot
     const [tek, opens] = MOD_SLOTS[slot];                                          // its kind and level
@@ -1041,6 +1060,7 @@ function summary(pet) {
       leans: [...STAT_KEYS].sort((a, b) => weights[b] - weights[a]).slice(0, 3),   // what Auto favours most (stable sort)
     },
     kit: Object.fromEntries(Object.keys(KIT).map((key) => [key, Number((pet.kit || {})[key]) || 0])), // fight items held
+    moves: { basic: BASIC, budget: movePoints(pet), used: movePointsUsed(pet) },   // move points: what her level gives, what her moves take
     element: GLOW_ELEMENT[pet.glow] || 'fire',                                     // her element
     slots: MOD_SLOTS.map(([tek, opens], i) => ({ tek, opens, open: pet.level >= opens, mod: pet.mods[i] === undefined ? null : pet.mods[i] })), // mod slots
   };
@@ -1050,7 +1070,7 @@ function summary(pet) {
 const RULES = {
   mend_ms: MEND_MS, nap_mend: NAP_MEND, costs: NODE_COSTS, respec: RESPEC_PRICE, potion: POTION_PRICE, potion_cap: POTION_CAP, heal: HEAL_PRICE, // timings + prices
   kit: KIT, kit_cap: KIT_CAP, stat_keys: STAT_KEYS, stat_names: STAT_NAMES, stat_reset: STAT_RESET_PRICE, points_per_level: POINTS_PER_LEVEL, // items + stats
-  moves: MOVE_SLOTS, max_level: MAX_LEVEL, tiers: Object.keys(TIERS), glows: GLOW_ELEMENT, // the rest
+  move_levels: MOVE_LEVELS, max_level: MAX_LEVEL, tiers: Object.keys(TIERS), glows: GLOW_ELEMENT, // the rest
 };
 
 save.setSettlePoints(settlePoints);                                                // pet/save.js runs it for pre-stat-point saves
@@ -1058,7 +1078,7 @@ save.setSettlePoints(settlePoints);                                             
 module.exports = {
   // constants
   GAME, MAX_LEVEL, PACE, NODE_COSTS, RESPEC_PRICE, POTION_PRICE, POTION_CAP, HEAL_PRICE, FAINT_MS, MEND_MS, NAP_MEND,
-  POTION_MEND, MOVE_SLOTS, DEFEND_MP, STATUS_TURNS, STATUS_HURT, STUN_CHANCE, ELEMENTS, WHEEL, GLOW_ELEMENT, GLOW_MATCH,
+  POTION_MEND, MOVE_POINTS, MOVE_LEVELS, BASIC, DEFEND_MP, STATUS_TURNS, STATUS_HURT, STUN_CHANCE, ELEMENTS, WHEEL, GLOW_ELEMENT, GLOW_MATCH,
   TIERS, ENEMY_HP_GROWTH, MOD_SLOTS, BONUS_KEYS, EFFECTS, BODIES, STAT_KEYS, STAT_NAMES, GROWTH, POINTS_PER_LEVEL,
   POINT_CAP, STAT_RESET_PRICE, TREE_STATS, USE_STATS, KIT, KIT_CAP, STAGE, MAX_STAGE, STAGED, SPEED_DODGE, TEAM_FOES,
   RULES, CATALOG, _NODES, _BASICS, _MODS, _ENEMIES,
@@ -1069,7 +1089,7 @@ module.exports = {
   health, hurt, mend, mendsIn,
   // numbers + stat points
   levelThreshold, spent, points, bonuses, baseStats, lumiBase, stats, statPointsEarned, statPointsLeft, statCap,
-  _useKind, remember, autoWeights, placeAuto, levelUp, settlePoints, knownMoves, _defences, _lumi, _enemy,
+  _useKind, remember, autoWeights, placeAuto, levelUp, settlePoints, knownMoves, readyMoves, movePoints, movePointsUsed, _defences, _lumi, _enemy,
   // a turn
   statOf, _multiplier, _strike, _stunned, resolve,
   // items

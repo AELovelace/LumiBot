@@ -11,10 +11,11 @@ const Album = require("../../public/lumi/lumi-pet/collection-ui.js");
 const GardenArt = require("../../public/lumi/lumi-pet/garden-art.js");
 const data = name => JSON.parse(readFileSync(new URL("../../src/lumi/data/" + name, import.meta.url), "utf8"));
 const battle = data("battle.json"), house = data("house.json"), closet = data("closet.json"), items = data("items.json"), garden = data("garden.json");
-const rules = { costs: [1, 1, 2, 2, 3, 3, 5, 5], respec: 100, moves: 4 };
+const rules = { costs: [1, 1, 2, 2, 3, 3, 5, 5], respec: 100, move_levels: 3 };
+const POINTS = Object.fromEntries([...battle.basics, ...battle.trees.flatMap(t => t.nodes)].map(m => [m.id, m.points || 0]));
 
 function snap(pet = {}, points = 3) {
-  return { pet: { level: 5, skills: [], moves: ["pounce", "glow-spark"], decor: [], closet: [], toys: [], mods_owned: [], ...pet }, progress: { points },
+  return { pet: { level: 5, skills: [], moves: ["pounce", "glow-spark"], decor: [], closet: [], toys: [], mods_owned: [], ...pet }, progress: { points, moves: { basic: "pounce", budget: 6, used: (pet.moves || ["pounce", "glow-spark"]).reduce((sum, id) => sum + POINTS[id], 0) } },
     battle: { trees: battle.trees, basics: battle.basics, mods: battle.mods, rules } };
 }
 const names = svg => [...svg.matchAll(/data-click="([^"]+)"/g)].map(m => m[1]);
@@ -45,14 +46,14 @@ test("a skill is learned, ready, short of points, or locked behind what leads to
   assert.match(UI.choice(snap(), "comet-cleave").say, /needs Iron Hide and Whirl Claw first/);
 });
 
-test("Enter on a learned move carries it or puts it away, within her four", () => {
+test("Enter on a learned move carries it or puts it away, within her move points", () => {
   const knows = snap({ skills: ["heavy-paw", "tough-fur", "armor-break"], moves: ["pounce", "glow-spark", "heavy-paw"] });
   assert.deepEqual(UI.choice(knows, "heavy-paw").send, { action: "equip", item: "heavy-paw" });
   assert.deepEqual(UI.choice(knows, "armor-break").send, { action: "equip", item: "armor-break" });
   assert.match(UI.choice(knows, "tough-fur").say, /always at work/);
   const full = snap({ skills: ["heavy-paw", "armor-break", "ember"], moves: ["pounce", "glow-spark", "heavy-paw", "ember"] });
-  assert.match(UI.choice(full, "armor-break").say, /carries 4 moves/);
-  assert.match(UI.choice(snap({ skills: ["heavy-paw"], moves: ["heavy-paw"] }), "heavy-paw").say, /at least one move/);
+  assert.match(UI.choice(full, "armor-break").say, /takes 2 move points, and 1 of her 6 are free/);
+  assert.deepEqual(UI.choice(full, "ember").send, { action: "equip", item: "ember" }, "putting away always works");
 });
 
 test("the arrows walk the web, within a tree and across to the next", () => {
@@ -80,9 +81,9 @@ test("the list beside the page offers the one thing Enter would do, and the word
   const lines = UI.lines(snap({ skills: ["heavy-paw"] }), "comet-cleave");
   assert.match(lines[0], /3 skill points to spend · level 5 · 1 of 48 skills learned/);
   assert.equal(lines[1], "Fighter: Comet Cleave");
-  assert.match(lines[2], /^Move · power \d+ · physical · cuts through armour/);
+  assert.match(lines[2], /^Move · power \d+ · physical · takes 5 move points · cuts through armour/);
   assert.match(lines[3], /Costs 5 points · needs Iron Hide and Whirl Claw/);
-  assert.match(lines[4], /Carried moves \(2 of 4\): Pounce, Glow Spark/);
+  assert.match(lines[4], /Carried moves \(1 of 6 move points\): Pounce, Glow Spark/);
   assert.match(UI.describe(battle.trees[0].nodes[1]), /^Passive · \+10% defense$/);
   assert.match(UI.lines(snap({ skills: ["heavy-paw"] }), "tough-fur")[3], /needs ✓ Heavy Paw/);
 });

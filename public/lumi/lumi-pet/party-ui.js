@@ -10,15 +10,16 @@
    the body of that person's press (web/games.py PartyPress).
 
    The co-op fight (lumiparty.py, Doll's design 2026-11-11) has its own rows (teamRows), the same for a phone and a
-   couch remote: on your Lumi's turn, your moves at the creature you're aiming at, Defend, an item from your pocket for
+   couch remote: on your Lumi's turn, Attack and Magic (each opens her moves, at the creature you're aiming at), Defend, an item from your pocket for
    whichever Lumi you choose, and Run. A row with `cycle: "aim"` or `cycle: "ally"` turns that choice with ◀ ▶ (and
    Enter, on the Aim row); game.js keeps the aim and the ally, one each per person.
 
    The party browser (browserRows, browserScene) is a full-room view of every open party, each Lumi in it drawn. */
 (function (root, make) {
-  const ui = make();
-  if (typeof module === "object" && module.exports) module.exports = ui; else root.LumiPetParty = ui;
-})(typeof self !== "undefined" ? self : this, function () {
+  const node = typeof module === "object" && module.exports;
+  const ui = make(node ? require("./battle-ui.js") : root.LumiPetBattle); // her moves stand in the same two menus as alone (strikes)
+  if (node) module.exports = ui; else root.LumiPetParty = ui;
+})(typeof self !== "undefined" ? self : this, function (Bt) {
   "use strict";
 
   const WAYS = { n: ["north", "▲"], e: ["east", "▶"], s: ["south", "▼"], w: ["west", "◀"] };
@@ -173,9 +174,12 @@
     }
     if (m.fight) { // Their own (older, one-each) fight: their moves, Defend, a potion, or run.
       const fight = m.fight, moves = fight.player.moves || [];
-      return moves.map(function (move, i) {
+      const own = ctx.fight || { door: function (to) { return { menu: to }; } }; // which menu this person has open
+      const rows = Bt.strikes(moves, own.menu, function (move, i) {
         return { key: "move" + i, icon: "✦", name: move.name, hint: (move.mp ? move.mp + " MP" : "free") + " · vs " + fight.enemy.name + " " + fight.enemy.hp + "/" + fight.enemy.hpMax, send: { action: "fight", target: "move" + i, turn: fight.turn } };
-      }).concat([{ key: "defend", icon: "⛨", name: "Defend", hint: "Gather MP", send: { action: "fight", target: "defend", turn: fight.turn } },
+      }, own.door);
+      if (rows[0] && rows[0].send) return rows.concat([{ key: "menu-back", icon: "‹", name: "Back", local: own.door(null) }]);
+      return rows.concat([{ key: "defend", icon: "⛨", name: "Defend", hint: "Gather MP", send: { action: "fight", target: "defend", turn: fight.turn } },
         { key: "potion", icon: "🧪", name: "Potion", send: { action: "fight", target: "potion", turn: fight.turn } },
         { key: "run", icon: "↩", name: "Run", send: { action: "fight", target: "run", turn: fight.turn } }]);
     }
@@ -235,7 +239,7 @@
     }));
   }
 
-  function teamRows(fight, seat, ctx) { // ctx: { aim, ally, now, describe(move), items: {id: {name, icon, about}} }. Rows for the Lumi at `seat` (null: not in the fight).
+  function teamRows(fight, seat, ctx) { // ctx: { aim, ally, now, describe(move), items: {id: {name, icon, about}}, menu: "attack" | "magic" | null (open), door(menu): a row's `local` that opens it }. Rows for the Lumi at `seat` (null: not in the fight).
     const lumi = seat === null ? null : fight.lumis[seat];
     if (!lumi || lumi.hp <= 0) return [{ key: "fight-watch", icon: "👻", name: "Cheering from the back", hint: "A little ghost can't fight, but she can root for them", note: "Your Lumi isn't fighting. Cheer them on!" }].concat(roster(fight));
     if (fight.at !== seat) { // Someone else's turn: who, and how long they have.
@@ -244,12 +248,13 @@
         note: "It's " + (who ? who.name + "'s" : "the creatures'") + " turn. Yours comes round in seat order." }].concat(roster(fight));
     }
     const aim = aimOf(fight, ctx.aim), foe = aim === null ? null : fight.foes[aim], ally = allyOf(fight, ctx.ally, seat), friend = fight.lumis[ally];
-    const rows = [];
-    if (standing(fight.foes).length > 1) rows.push({ key: "fight-aim", icon: "🎯", name: "Aim at: " + foe.name, hint: "◀ ▶ another creature · " + bar(foe), cycle: "aim", next: function (by) { return cycle(standing(fight.foes), aim, by); } });
-    lumi.moves.forEach(function (move, i) {
-      const row = { key: "move" + i, icon: "✦", name: move.name, hint: ctx.describe(move) + (foe ? " → " + foe.name : "") + (move.mp > lumi.mp ? " · not enough MP" : ""), url: "party", send: { action: "fight", target: "move" + i, foe: aim, turn: fight.turn } };
-      rows.push(row);
-    });
+    const rows = [], aiming = [];
+    if (standing(fight.foes).length > 1) aiming.push({ key: "fight-aim", icon: "🎯", name: "Aim at: " + foe.name, hint: "◀ ▶ another creature · " + bar(foe), cycle: "aim", next: function (by) { return cycle(standing(fight.foes), aim, by); } });
+    const moves = Bt.strikes(lumi.moves, ctx.menu, function (move, i) {
+      return { key: "move" + i, icon: "✦", name: move.name, hint: ctx.describe(move) + (foe ? " → " + foe.name : "") + (move.mp > lumi.mp ? " · not enough MP" : ""), url: "party", send: { action: "fight", target: "move" + i, foe: aim, turn: fight.turn } };
+    }, ctx.door);
+    if (moves[0].send) return moves.concat(aiming, [{ key: "menu-back", icon: "‹", name: "Back", hint: lumi.mp + " MP left", local: ctx.door(null) }], roster(fight)); // one menu is open
+    aiming.concat(moves).forEach(function (row) { rows.push(row); });
     rows.push({ key: "defend", icon: "🛡", name: "Defend", hint: "Halve the hits on you until your next turn · gather 6 MP", url: "party", send: { action: "fight", target: "defend", turn: fight.turn } });
     const pocket = lumi.pocket || {}, kinds = ["potion"].concat(Object.keys(ctx.items || {}));
     kinds.filter(function (item) { return pocket[item] > 0; }).forEach(function (item) { // Her own pocket, for whichever Lumi she chooses.

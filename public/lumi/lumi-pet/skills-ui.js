@@ -56,6 +56,7 @@
     if (node.kind === "passive") return "Passive · " + Object.keys(node.bonus).map(function (key) { return "+" + node.bonus[key] + "% " + (BONUS[key] || key); }).join(", ");
     const parts = ["Move", node.power ? "power " + node.power : node.heal ? "heals " + node.heal + "%" : "no damage", node.magic ? (node.element === "glow" ? "her glow's element" : node.element) + " magic" : "physical"];
     if (node.mp) parts.push(node.mp + " MP");
+    parts.push("takes " + node.points + (node.points === 1 ? " move point" : " move points"));
     if (node.effect) parts.push({ pierce: "cuts through armour", poison: "poisons", burn: "burns", stun: "may stun", first: "strikes first", crit: "crits more", ward: "halves damage for a while" }[node.effect] || node.effect);
     return parts.join(" · ");
   }
@@ -68,9 +69,8 @@
     if (now === "short") return { say: spot.node.name + " costs " + cost + (cost === 1 ? " skill point" : " skill points") + ", and Lumi has " + snap.progress.points + ". Each level brings one more." };
     if (now === "locked") return { say: spot.node.name + " needs " + names(snap.battle, spot.node.needs.filter(function (need) { return pet.skills.indexOf(need) < 0; })).join(" and ") + " first." };
     if (spot.node.kind !== "move") return { say: "Lumi knows " + spot.node.name + ". It is always at work." };
-    const carried = pet.moves.indexOf(id) >= 0;
-    if (!carried && pet.moves.length >= snap.battle.rules.moves) return { say: "Lumi carries " + snap.battle.rules.moves + " moves. Take one off first: Enter on a move she carries puts it away." };
-    if (carried && pet.moves.length === 1) return { say: "Lumi needs at least one move." };
+    const carried = pet.moves.indexOf(id) >= 0, own = snap.progress.moves, left = own.budget - own.used; // her move points
+    if (!carried && spot.node.points > left) return { say: spot.node.name + " takes " + spot.node.points + " move points, and " + Math.max(0, left) + " of her " + own.budget + " are free. Enter on a move she carries puts it away." };
     return { send: { action: "equip", item: id }, name: spot.node.name };
   }
 
@@ -81,7 +81,7 @@
       tree.name + ": " + spot.node.name, describe(spot.node)];
     if (now === "learned") out.push(spot.node.kind === "move" ? (pet.moves.indexOf(id) >= 0 ? "Learned, and carried into fights (also an ability in the garden)" : "Learned, but not carried: Enter takes it along") : "Learned");
     else out.push("Costs " + cost + (cost === 1 ? " point" : " points") + (spot.node.needs.length ? " · needs " + names(snap.battle, spot.node.needs).map(function (name, i) { return (pet.skills.indexOf(spot.node.needs[i]) >= 0 ? "✓ " : "") + name; }).join(" and ") : " · the first skill of the tree"));
-    out.push("Carried moves (" + pet.moves.length + " of " + rules.moves + "): " + pet.moves.map(function (move) { const at = layout(snap.battle).find(function (one) { return one.id === move; }); return at ? at.node.name : (snap.battle.basics.find(function (basic) { return basic.id === move; }) || { name: move }).name; }).join(", "));
+    out.push("Carried moves (" + snap.progress.moves.used + " of " + snap.progress.moves.budget + " move points): " + pet.moves.map(function (move) { const at = layout(snap.battle).find(function (one) { return one.id === move; }); return at ? at.node.name : (snap.battle.basics.find(function (basic) { return basic.id === move; }) || { name: move }).name; }).join(", "));
     return out;
   }
 

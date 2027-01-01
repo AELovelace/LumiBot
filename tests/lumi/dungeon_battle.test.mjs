@@ -55,23 +55,23 @@ test("damage is Touhou Trader's formula times the pace", () => {
 });
 
 test("weak, resisted, immune and glow-matched elements", () => {
-  const mage = makePet({ level: 20, skills: TREES.mage, glow: "lagoon", moves: ["frost-shard", "ember", "shadow-bolt", "glow-spark"] }); // an ice mage
+  const mage = makePet({ level: 20, skills: TREES.mage, glow: "lagoon", moves: ["pounce", "frost-shard", "ember", "shadow-bolt", "glow-spark"] }); // an ice mage
   const hit = (enemyId, move) => {                                                     // one spell at a creature
     const state = fightOf(mage, enemyId);                                              // a fight
     B._strike(state, state.player, state.enemy, state.player.moves[move], Script([0.0, 0.999999], 0.999999)); // a hit, top roll
     return [state.enemy.hpMax - state.enemy.hp, state.log.at(-1)];                     // damage + words
   };
-  const [weak, words] = hit("cinder-mite", 0);                                         // ice into a fire bug
-  const plain = hit("dust-bunny", 0)[0];                                               // ice into nothing special
-  const [resisted, said] = hit("frost-moth", 0);                                       // ice into ice
+  const [weak, words] = hit("cinder-mite", 1);                                         // ice into a fire bug
+  const plain = hit("dust-bunny", 1)[0];                                               // ice into nothing special
+  const [resisted, said] = hit("frost-moth", 1);                                       // ice into ice
   assert.match(words, /super effective/);                                              // weak
   assert.match(said, /resisted/);                                                      // resisted
   assert.ok(weak > plain && plain > resisted);                                         // in that order
-  assert.deepEqual(hit("comet-drake", 1), [0, "Lumi used Ember. It has no effect on Comet Drake!"]); // immune
-  assert.equal(hit("void-jelly", 2)[0], 0);                                            // immune to dark
+  assert.deepEqual(hit("comet-drake", 2), [0, "Lumi used Ember. It has no effect on Comet Drake!"]); // immune
+  assert.equal(hit("void-jelly", 3)[0], 0);                                            // immune to dark
   const state = fightOf(mage, "dust-bunny");                                           // her own glow
-  assert.equal(B._multiplier(state.player, state.enemy, state.player.moves[0]), B.GLOW_MATCH); // matched
-  assert.equal(B._multiplier(state.player, state.enemy, state.player.moves[1]), 1.0);  // not matched
+  assert.equal(B._multiplier(state.player, state.enemy, state.player.moves[1]), B.GLOW_MATCH); // matched
+  assert.equal(B._multiplier(state.player, state.enemy, state.player.moves[2]), 1.0);  // not matched
 });
 
 test("physical and magic use different defences", () => {
@@ -118,10 +118,10 @@ test("speed decides who goes first and a first move jumps the queue", () => {
 test("poison bites at the end of each turn, then wears off, and a ward fades", () => {
   const pet = makePet({ level: 20, skills: [...TREES.thief.slice(0, 3), ...TREES.fighter.slice(0, 5)], moves: ["poison-thorn", "parry"] }); // poison + ward
   const state = fightOf(pet, "moss-golem");                                            // a fight
-  B.resolve(state, "move0", Script());                                                 // poison it
+  B.resolve(state, "move1", Script());                                                 // poison it (move0 is always Pounce)
   assert.deepEqual(state.enemy.status, { poison: B.STATUS_TURNS - 1 });                // bit once
   assert.ok(state.log.some((line) => line.includes("from the poison")));               // said so
-  B.resolve(state, "move1", Script());                                                 // Parry: a ward
+  B.resolve(state, "move2", Script());                                                 // Parry: a ward
   assert.deepEqual(state.player.status, { ward: 2 });                                  // two turns left
   const hurt = state.player.hp;                                                        // her health
   B.resolve(state, "defend", Script());                                                // a turn
@@ -152,9 +152,9 @@ test("heals never overfill and multi-hit moves hit each time", () => {
   const monk = makePet({ level: 30, skills: TREES.monk, moves: ["meditate", "hundred-paws"] }); // a monk
   const state = fightOf(monk, "moss-golem");                                           // a fight
   state.player.hp = state.player.hpMax - 3;                                            // nearly full
-  B._strike(state, state.player, state.player, state.player.moves[0], Script());       // Meditate
+  B._strike(state, state.player, state.player, state.player.moves[1], Script());       // Meditate
   assert.equal(state.player.hp, state.player.hpMax);                                   // full, not over
-  B._strike(state, state.player, state.enemy, state.player.moves[1], Script());        // Hundred Paws
+  B._strike(state, state.player, state.enemy, state.player.moves[2], Script());        // Hundred Paws
   assert.equal(state.log.filter((line) => line.includes("Hundred Paws")).length, 4);   // four hits
 });
 
@@ -314,9 +314,10 @@ test("spells need MP", () => {
   setPet(uid, { level: 30, skills: TREES.mage, moves: ["starfall"] });                 // a mage with Starfall
   let fight = startFight(uid, "epic");                                                 // a fight
   const mp = fight.player.mp;                                                          // her MP
-  for (let i = 0; i < Math.floor(mp / 14); i += 1) fight = turn(uid, fight, "move0", Script([], 0.999)); // every blow misses; only MP goes
+  for (let i = 0; i < Math.floor(mp / 14); i += 1) fight = turn(uid, fight, "move1", Script([], 0.999)); // every blow misses; only MP goes
   assert.equal(fight.player.mp, mp % 14);                                              // spent
-  refused(() => turn(uid, fight, "move0"), /Not enough MP/);                           // can't cast
+  refused(() => turn(uid, fight, "move1"), /Not enough MP/);                           // can't cast
+  assert.equal(turn(uid, fight, "move0", Script([], 0.999)).turn, fight.turn + 1);     // but Pounce always works
 });
 
 // ------------------------------------------------------------------ skills, moves and mods
@@ -355,14 +356,42 @@ test("passives and mods lift her numbers, and a respec hands points back for SGC
   refused(() => shop(uid, "respec"), /no skill points to hand back/);                  // nothing left
 });
 
-test("she carries up to four moves and at least one", () => {
+test("every move costs move points, her level gives them, and Pounce is always there for free", () => {
+  assert.deepEqual([1, 2, 3, 9, 30, 50].map((level) => B.movePoints(makePet({ level }))), [5, 5, 6, 8, 15, 21]); // her budget
   const uid = player();                                                                // a player
-  setPet(uid, { level: 30, skills: TREES.fighter, moves: ["pounce"] });                // one move
-  refused(() => shop(uid, "equip", { item: "pounce" }), /at least one/);              // never empty-pawed
-  for (const move of ["heavy-paw", "armor-break", "parry"]) shop(uid, "equip", { item: move }); // four now
-  refused(() => shop(uid, "equip", { item: "whirl-claw" }), /Take one off/);           // full
-  assert.deepEqual(shop(uid, "equip", { item: "pounce" }).pet.moves, ["heavy-paw", "armor-break", "parry"]); // put away
+  setPet(uid, { level: 9, skills: TREES.fighter, moves: [] });                         // eight points, nothing chosen
+  assert.deepEqual(B._lumi(makePet({ level: 9, moves: [] })).moves.map((m) => m.id), ["pounce"]); // never empty-pawed
+  refused(() => shop(uid, "equip", { item: "pounce" }), /always with her/);           // it can't be put away
+  for (const move of ["heavy-paw", "armor-break", "parry"]) shop(uid, "equip", { item: move }); // two points each
+  assert.deepEqual(shop(uid, "equip", { item: "glow-spark" }).progress.moves, { basic: "pounce", budget: 8, used: 7 }); // five moves, more than the old four
+  refused(() => shop(uid, "equip", { item: "whirl-claw" }), /takes 4 move points, and 1 of her 8 are free/); // too much
+  shop(uid, "equip", { item: "glow-spark" }); shop(uid, "equip", { item: "parry" });   // put two away
+  assert.deepEqual(shop(uid, "equip", { item: "whirl-claw" }).pet.moves, ["pounce", "heavy-paw", "armor-break", "whirl-claw"]); // exactly eight
   refused(() => shop(uid, "equip", { item: "starfall" }), /hasn't learned/);           // not hers
+  refused(() => shop(uid, "equip", { item: "constructor" }), /hasn't learned/);        // nor anybody's
+});
+
+test("whatever four moves she had before the change stay hers, and Pounce joins them", () => {
+  const uid = player();                                                                // a player
+  const old = ["starfall", "comet-cleave", "hundred-paws", "moonlit-pounce"];          // 21 points
+  setPet(uid, { level: 30, skills: [...TREES.mage, ...TREES.fighter, ...TREES.monk, ...TREES.thief], moves: old }); // on a level that gives 15
+  const fight = startFight(uid, "common");                                             // a fight
+  assert.deepEqual(fight.player.moves.map((m) => m.id), ["pounce", ...old]);           // all with her
+  refused(() => shop(uid, "equip", { item: "ember" }), /0 of her 15 are free/);        // nothing more fits
+  assert.equal(shop(uid, "equip", { item: "starfall" }).progress.moves.used, 16);      // she may always put one away
+  const best = B.CATALOG.trees.flatMap((t) => t.nodes).filter((n) => n.kind === "move").map((n) => n.points).sort((a, b) => b - a).slice(0, 4); // the four dearest
+  assert.ok(best.reduce((a, b) => a + b, 0) <= B.movePoints(makePet({ level: 50 })));  // at the top any four fit, as before
+  const learner = player(); setPet(learner, { level: 2, moves: ["pounce", "glow-spark"] }); // a beginner
+  assert.ok(shop(learner, "learn", { item: "heavy-paw" }).pet.moves.includes("heavy-paw")); // a first skill comes along by itself
+});
+
+test("the catalog wants a cost for every move, and exactly one free attack", () => {
+  const broken = (change, words) => { const d = structuredClone(B.CATALOG); change(d); assert.throws(() => B.loadCatalog(d), words); }; // a bad edit
+  broken((d) => { delete d.trees[0].nodes[0].points; }, /needs its move points/);      // forgotten
+  broken((d) => { d.trees[0].nodes[0].points = 2.5; }, /needs its move points/);       // not whole
+  broken((d) => { d.basics[0].points = 1; }, /exactly one basic move must be free/);   // none free
+  broken((d) => { d.basics[1].points = 0; }, /exactly one basic move must be free/);   // two free
+  broken((d) => { d.basics[0].mp = 2; }, /without MP/);                                // she might run dry
 });
 
 test("mod slots open by level, take their own kind, and a mod is bought once", () => {

@@ -31,7 +31,7 @@
   // header). On the couch (this TV owns the party) every remote has its own cursor and menu here, by remote id.
   const TV = $("gm").dataset.tv === "1", COUCH_KEY = "mnemerynne-lumi-couch";
   let party = null, partyCode = null, partyFeed = null, openParties = [], partiesAsked = 0, partySending = false, partyNext = null;
-  let couchCursor = {}, couchGuess = {}, couchCell = {}, couchConfirm = {}, couchSpot = {}, couchEndArmed = false;
+  let couchCursor = {}, couchGuess = {}, couchCell = {}, couchConfirm = {}, couchSpot = {}, couchOpen = {}, couchEndArmed = false;
   // The co-op fight (Doll's design, 2026-11-11): the creature this person is aiming at, and the Lumi an item is for
   // (by seat); on the couch, one of each per person. The party browser: which party the cursor is on (null: closed).
   let aim = null, ally = null, couchAim = {}, couchAlly = {}, browsing = null, lastCrew = "", lastTeam = "", lastFightLog = "";
@@ -69,6 +69,7 @@
   let walkFrame = 0, walkLast = 0, walkSaved = true, facing = 1; // The loop's frame and clock; whether G.store has her latest place; which way she faces
   function freshPicks() { return TABS.map(function () { return 0; }).concat([0]); } // Every tab's cursor, and the room's.
   let snap = null, offset = 0, tab = 0, picks = freshPicks(), busy = false, visited = false;
+  let teamMenu = null; // The co-op fight's open menu on this page: "attack", "magic" or none (battle-ui.js strikes).
   let battleView = null, finished = null, lastFoe = ""; // Which Battle list is open, the fight that just ended, and the enemy last drawn.
   let lastOutfit = "";
   // The dungeon: the puzzle being worked on here, whether arrows drive it ("board") or the list, the finished trip
@@ -1634,7 +1635,7 @@
       const home = inParty() ? null : function () { openApp("lumi-town", { at: "tavern" }); }; // "Back to town", out the tavern's front door (not from a party: leaving the page would leave her friends).
       const own = Dg.rows({ snap: snap, play: play, dismissed: dismissedRun, care: caring, go: dungeonGo, home: home });
       if (inParty() && party.phase === "lobby") return Pu.lobbyRows(party, partyAct);
-      if (inParty() && party.run) return Pu.tripRows(party, own, serverNow(), fightCtx(aim, ally));
+      if (inParty() && party.run) return Pu.tripRows(party, own, serverNow(), fightCtx(aim, ally, teamMenu, teamDoor));
       if (!exploring() && !(snap.dungeon.run && snap.dungeon.run.over && dismissedRun !== snap.dungeon.run.id)) { // Choosing where to go: or going with friends.
         askParties();
         if (browsing) return Pu.browserRows(openParties, { at: browsing.at, back: function () { browsing = null; picks[tab] = 0; }, askCode: TV ? null : askCode });
@@ -2445,8 +2446,9 @@
 
   function teamFight() { return party && party.run && party.run.party.fight ? party.run.party.fight : null; } // The party's co-op fight going on, if any.
 
-  function fightCtx(aimAt, allyOf) { // What the co-op fight's rows need (party-ui.js teamRows).
-    return { aim: aimAt, ally: allyOf, now: serverNow(), describe: Bt.describeMove, items: snap.battle.rules.kit };
+  function teamDoor(to) { return function () { teamMenu = to; picks[tab] = 0; }; } // Opens Attack or Magic in the co-op fight (null: back out).
+  function fightCtx(aimAt, allyOf, menu, door) { // What the co-op fight's rows need (party-ui.js teamRows).
+    return { menu: menu, door: door, aim: aimAt, ally: allyOf, now: serverNow(), describe: Bt.describeMove, items: snap.battle.rules.kit };
   }
 
   function walk(action) { // One arrow, one room: up is north.
@@ -2801,7 +2803,7 @@
       }
       if (row.url) { // A fight began, or a turn was played: say what just happened, from the fight's own log.
         const fight = data.fight;
-        battleView = null;
+        if (row.url !== "battle/act" || fight.status !== "active" || !Bt.kindOf(battleView)) battleView = null; // Attack or Magic stays open for the next turn.
         say(fight.log.slice(row.url === "battle" ? 0 : -3).join(" "));
         if (fight.status !== "active") {
           finished = fight; snap.fight = null; picks[tab] = 0;
@@ -2898,9 +2900,12 @@
   G.onAction(onKey, { directEnter: function () { return true; } });
   function backStep() { // Escape, Backspace, a pad's B: one step back inside the game (true), or nothing to go back from (false: leave the game).
     if (shiftOn) { shiftOn.back(); return true; }                         // at work: the minigame asks whether she means it
+    if (TOWN && townList && townList.kind === "street-cop" && townList.menu) { townList = townList.back || { kind: "street-cop" }; picks[tab] = 0; lastList = ""; render(); return true; } // out of Attack or Magic
     if (TOWN && townList && townList.kind === "street-cop") { say("I have to answer first!"); return true; } // no slipping out of an officer's hands
     if (safeList) { safeBack(); lastList = ""; render(); return true; }          // the safe: one list up, then shut
     if (chatOn || flatsOn || bookOn || (TOWN && townList)) { chatOn = false; flatsOn = false; bookOn = false; bookPending = null; if (TOWN && townList) { pendingConfirm = null; townList = townList.back || null; if (!townList) { marketStall = null; marketDrawer = null; } } picks[tab] = 0; lastList = ""; render(); return true; } // The phrases, or the list of flats: back to the places (or the room); a town list opened from another goes back up to it.
+    if (Bt.kindOf(battleView) && snap && snap.fight && snap.fight.status === "active") { battleView = null; picks[tab] = 0; lastList = ""; render(); return true; } // a fight: out of Attack or Magic
+    if (teamMenu && teamFight()) { teamMenu = null; picks[tab] = 0; lastList = ""; render(); return true; } // the same with friends
     return roomOn() && closeCard(); // Room mode: a card closes.
   }
   if (G.onBack) G.onBack(backStep);
@@ -3245,7 +3250,7 @@
     if (team) { // The co-op fight: say what just happened, from its log, as it happens.
       const log = team.log.join("|");
       if (log !== lastFightLog) { const was = lastFightLog.split("|"); say(team.log.filter(function (line) { return was.indexOf(line) < 0; }).slice(-3).join(" ") || team.log.slice(-1)[0]); lastFightLog = log; }
-      if (team.at !== null && team.at === team.you && (!before || !before.run || !before.run.party.fight || before.run.party.fight.at !== team.at)) { G.sound.unlock(); G.sound.tone(784, .12, 0, .08); picks[tab] = 0; } // Your turn: a little chime.
+      if (team.at !== null && team.at === team.you && (!before || !before.run || !before.run.party.fight || before.run.party.fight.at !== team.at)) { G.sound.unlock(); G.sound.tone(784, .12, 0, .08); picks[tab] = 0; teamMenu = null; } // Your turn: a little chime.
     } else if (lastFightLog) {
       lastFightLog = ""; aim = null; ally = null;
       const result = view.run && view.run.party.last_fight;
@@ -3308,7 +3313,7 @@
 
   // ---- The couch: this TV is the party's screen; each remote is its holder's own member, with its own cursor here.
   function startCouch(view) {
-    party = view; partyCode = view.code; couchCursor = {}; couchGuess = {}; couchCell = {}; couchConfirm = {}; couchSpot = {}; couchAim = {}; couchAlly = {};
+    party = view; partyCode = view.code; couchCursor = {}; couchGuess = {}; couchCell = {}; couchConfirm = {}; couchSpot = {}; couchOpen = {}; couchAim = {}; couchAlly = {};
     try { sessionStorage.setItem(COUCH_KEY, view.code); } catch (e) { /* it just won't survive a reload */ }
     if (picking) { picking = false; if ($("lp-who")) $("lp-who").hidden = true; }
     const url = API + "parties/" + view.code;
@@ -3327,8 +3332,8 @@
     const run = party.run, p = run && run.party;
     const spot = [party.phase, run ? run.at + ":" + (run.facing ? run.facing.at : "") : "", m.fight ? "fight" : "", p && p.fighting, p && p.puzzle ? p.puzzle.phase + p.puzzle.holder : "",
       p && p.fight ? "turn" + p.fight.at : ""].join("|"); // ...and a new turn in the co-op fight.
-    if (couchSpot[m.user] !== spot) { couchSpot[m.user] = spot; couchCursor[m.user] = 0; couchConfirm[m.user] = null; }
-    return Pu.couchMenu(party, m, { guess: couchGuess[m.user] || [], now: serverNow(), fight: snap ? fightCtx(couchAim[m.user], couchAlly[m.user]) : null });
+    if (couchSpot[m.user] !== spot) { couchSpot[m.user] = spot; couchOpen[m.user] = null; couchCursor[m.user] = 0; couchConfirm[m.user] = null; }
+    return Pu.couchMenu(party, m, { guess: couchGuess[m.user] || [], now: serverNow(), fight: snap ? fightCtx(couchAim[m.user], couchAlly[m.user], couchOpen[m.user], function (to) { return { menu: to }; }) : null });
   }
 
   function couchKey(action, controller, remote) { // A key at a couch party.
@@ -3359,6 +3364,7 @@
     if ((action === "left" || action === "right") && row.turn) { couchPress(controller, row.turn(action === "left" ? -1 : 1)); return; }
     if (action !== "enter") return;
     if (row.cycle && !row.send) { couchCycle(m, row, 1); return; }
+    if (row.local && "menu" in row.local) { couchOpen[m.user] = row.local.menu; couchCursor[m.user] = 0; drawCouch(); return; } // Attack, Magic, or back out.
     if (row.local) { // A rune added or taken off: kept here until they try the code.
       const guess = couchGuess[m.user] || [];
       couchGuess[m.user] = row.local.erase ? guess.slice(0, -1) : guess.length < party.run.facing.lock.slots ? guess.concat([row.local.rune]) : guess;

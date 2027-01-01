@@ -88,8 +88,8 @@ function commands(get, { calm, no }) {
 
     moves: (p) => {
       const w = get(); const pet = w.peek(p);
-      w.tell(p, 'title', `Moves: ${pet.moves.length} of ${B.MOVE_SLOTS}`);
-      for (const m of B.knownMoves(pet)) w.tell(p, pet.moves.includes(m.id) ? 'good' : 'help', `${pet.moves.includes(m.id) ? '[x]' : '[ ]'} ${m.name}: power ${m.power || 0}, ${m.mp || 0} MP, ${m.magic ? 'magic' : 'claws'}`); // all she knows
+      w.tell(p, 'title', `Move points: ${B.movePointsUsed(pet)} of ${B.movePoints(pet)} used`);
+      const ready = B.readyMoves(pet); for (const m of B.knownMoves(pet)) w.tell(p, ready.includes(m.id) ? 'good' : 'help', `${ready.includes(m.id) ? '[x]' : '[ ]'} ${m.name} (${m.points ? `${m.points} point${m.points > 1 ? 's' : ''}` : 'always ready'}): power ${m.power || 0}, ${m.mp || 0} MP, ${m.magic ? 'magic' : 'claws'}`); // all she knows
       w.tell(p, 'help', '"equip Name" takes a move along or puts it away.');
     },
     equip: (p, rest) => {

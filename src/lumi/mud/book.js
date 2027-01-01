@@ -50,7 +50,7 @@ function close(world, p) {
 /** What the lines of the pages Moves and Mods are about. */
 function items(world, p) {
   const pet = world.peek(p);
-  if (p.book.page === 'moves') return B.knownMoves(pet).map((m) => ({ move: m, on: pet.moves.includes(m.id), label: `[${pet.moves.includes(m.id) ? 'x' : ' '}] ${m.name}` }));
+  if (p.book.page === 'moves') { const ready = B.readyMoves(pet); return B.knownMoves(pet).sort((a, b) => Number(a.magic) - Number(b.magic)).map((m) => ({ move: m, on: ready.includes(m.id), label: `[${ready.includes(m.id) ? 'x' : ' '}] ${m.name}${m.points ? ` (${m.points})` : ''}` })); } // attacks first, then magic; the number: its move points, none for the basic attack
   if (p.book.page !== 'mods') return [];
   const slots = B.MOD_SLOTS.map(([tek, opens], slot) => { const mod = B._MODS[pet.mods[slot]]; return { slot, tek, opens, mod, on: Boolean(mod), shut: pet.level < opens, label: `${slot + 1} ${tek.padEnd(8)} ${pet.level < opens ? `level ${opens}` : mod ? mod.name : '-'}` }; }); // the five
   return [...slots, ...pet.mods_owned.filter((id) => B._MODS[id] && !pet.mods.includes(id)).map((id) => ({ mod: B._MODS[id], label: `  ${B._MODS[id].name}` }))]; // and the drawer
@@ -205,12 +205,13 @@ function view(world, p) {
     put(1, Math.min(top, h - 1), hint[0], hint[1]);
   } else {
     const list = items(world, p); const it = list[book.row]; const room = h - top - 1 - below - (wide ? 0 : 1);
-    put(1, top - 1, book.page === 'moves' ? `She takes ${pet.moves.length} of ${B.MOVE_SLOTS} moves along` : 'Five slots, and the drawer below', 'd');
+    put(1, top - 1, book.page === 'moves' ? `Move points: ${B.movePointsUsed(pet)} of ${B.movePoints(pet)} used` : 'Five slots, and the drawer below', 'd');
     const from = Math.max(0, Math.min(list.length - room, book.row - Math.floor(room / 2))); // a long list moves along
     list.slice(from, from + room).forEach((o, i) => { const on = from + i === book.row && !book.top; put(1, top + i, ` ${o.label.padEnd(wide ? side - 6 : w - 4)}`.slice(0, wide ? side - 4 : w - 2), on ? 's' : o.on ? 'g' : o.shut ? 'k' : 'n'); if (on) put(0, top + i, '>', 't'); });
     if (from > 0) put(side - 2, top, '^', 't'); if (from + room < list.length) put(side - 2, top + room - 1, 'v', 't'); // more above, more below
-    const facts = it.move ? moveWords(it.move) : it.mod ? [bonusWords(it.mod.bonus), `A ${it.mod.tek} mod`] : [it.shut ? `Opens at level ${it.opens}` : `Empty: takes a ${it.tek} mod`];
-    const state = it.move ? [it.on ? 'Enter: leave it at home' : 'Enter: take it along', 'y'] : it.slot === undefined ? ['Enter: put it in', 'y'] : it.mod ? ['Enter: take it out', 'y'] : ['', 'n'];
+    const free = B.movePoints(pet) - B.movePointsUsed(pet); // move points she has left
+    const facts = it.move ? [...moveWords(it.move), ...(it.move.points ? [`Takes ${it.move.points} move point${it.move.points > 1 ? 's' : ''}`] : [])] : it.mod ? [bonusWords(it.mod.bonus), `A ${it.mod.tek} mod`] : [it.shut ? `Opens at level ${it.opens}` : `Empty: takes a ${it.tek} mod`];
+    const state = it.move ? (it.move.id === B.BASIC ? ['Always with her', 'g'] : it.on ? ['Enter: leave it at home', 'y'] : it.move.points > free ? [`Needs ${it.move.points} move points, ${Math.max(0, free)} free`, 'r'] : ['Enter: take it along', 'y']) : it.slot === undefined ? ['Enter: put it in', 'y'] : it.mod ? ['Enter: take it out', 'y'] : ['', 'n'];
     const title = it.move ? it.move.name : it.mod ? it.mod.name : `Slot ${it.slot + 1}`;
     if (wide) about.push([title, 't'], ['', 'n'], ...facts.map((f) => [f, 'n']), ['', 'n'], state); else about.push([title, 't', state], [facts[0], 'n'], [facts.slice(1).join('. '), 'n']);
   }

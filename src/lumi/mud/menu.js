@@ -151,18 +151,24 @@ const WINDOWS = {
       { label: 'Hand all skills back', value: `${cost} SGC`, about: 'Every skill point comes back, to learn something else.', off: away, to: ['ask', { title: 'Hand all skills back?', about: `${cost} SGC. Her moves go back to the basics.`, careful: true, run: () => world.runInBook(p, 'respec', 'yes') }] }] };
   },
 
-  /** A fight: her moves on the left, the rest on the right. */
+  /** A fight: attacks, magic, and the rest. */
   fight(world, p) {
     const { fight } = world.roomOf(p); const seat = world.seatOf(p); const lumi = fight.lumis[seat]; const up = fight.foes.map((f, i) => [f, i]).filter(([f]) => f.hp > 0);
-    const moves = lumi.moves.map((m, i) => ({ label: m.name, value: m.mp ? `${m.mp} MP` : '', about: book.moveWords(m).join('. '), off: m.mp > lumi.mp ? `${m.name} takes ${m.mp} MP, she has ${lumi.mp}.` : '', ...(up.length > 1 ? { to: ['target', i] } : { run: `hit ${i + 1}` }) }));
-    const rest = [{ label: 'Defend', about: 'She braces herself: less damage until her next turn.', run: 'defend' }, { label: 'Items', about: 'Potions and fight items.', to: ['items'] }, { label: 'Run', about: 'Away from here. It works three times in four.', run: 'run' }];
-    const items = []; for (let i = 0; i < Math.max(moves.length, rest.length); i += 1) items.push(moves[i] || null, rest[i] || null); // side by side
+    const names = (magic) => lumi.moves.filter((m) => Boolean(m.magic) === magic).map((m) => m.name).join(', '); // what waits in there
+    const items = [{ label: 'Attack', about: names(false), to: ['strikes', 'attack'] }, { label: 'Magic', about: names(true) || 'No spells with her.', off: names(true) ? '' : 'She has no magic with her. The Lumi book has her moves.', to: ['strikes', 'magic'] },
+      { label: 'Defend', about: 'She braces herself: less damage until her next turn.', run: 'defend' }, { label: 'Items', about: 'Potions and fight items.', to: ['items'] }, { label: 'Run', about: 'Away from here. It works three times in four.', run: 'run' }];
     return { title: lumi.hp <= 0 ? 'She is out cold' : fight.at === seat ? 'Your turn!' : `${fight.lumis[fight.at] ? fight.lumis[fight.at].name : 'Somebody'} is thinking`, cols: 2, about: 2, items, dock: true };
+  },
+  /** Her attacks, or her magic. It stays open for the next turn; Esc goes back. */
+  strikes(world, p, { arg }) {
+    const { fight } = world.roomOf(p); const lumi = fight.lumis[world.seatOf(p)]; const many = fight.foes.filter((f) => f.hp > 0).length > 1;
+    const items = lumi.moves.map((m, i) => [m, i]).filter(([m]) => Boolean(m.magic) === (arg === 'magic')).map(([m, i]) => ({ label: m.name, value: m.mp ? `${m.mp} MP` : '', about: book.moveWords(m).join('. '), off: m.mp > lumi.mp ? `${m.name} takes ${m.mp} MP, she has ${lumi.mp}.` : '', ...(many ? { to: ['target', i] } : { run: `hit ${i + 1}`, stay: true }) }));
+    return { title: `${arg === 'magic' ? 'Magic' : 'Attack'} - ${lumi.mp} MP`, cols: 2, about: 2, items, dock: true };
   },
   target(world, p, win) {
     const { foes } = world.roomOf(p).fight; const move = world.roomOf(p).fight.lumis[world.seatOf(p)].moves[win.arg];
     return { title: `${move.name}: at whom?`, about: 0, start: foes.map((f, i) => [f, i]).filter(([f]) => f.hp > 0).findIndex(([, i]) => i === p.aim), dock: true,
-      items: foes.map((f, i) => [f, i]).filter(([f]) => f.hp > 0).map(([f, i]) => ({ label: f.name, value: `${f.hp}/${f.hpMax}`, run: () => { world.run(p, `hit ${win.arg + 1} ${'abc'[i]}`); p.aim = i; } })) }; // the next time the cursor starts at the same one
+      items: foes.map((f, i) => [f, i]).filter(([f]) => f.hp > 0).map(([f, i]) => ({ label: f.name, value: `${f.hp}/${f.hpMax}`, stay: true, once: true, run: () => { world.run(p, `hit ${win.arg + 1} ${'abc'[i]}`); p.aim = i; } })) }; // the next time the cursor starts at the same one
   },
   items(world, p) {
     const pet = world.peek(p); const held = pet.potions + p.trip.satchel.potions;

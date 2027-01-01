@@ -30,10 +30,10 @@
   function note(key, icon, name, hint) { return { key: key, icon: icon, name: name, hint: hint, note: hint || name }; } // a row that only says something
 
   /* The rows of the open list. list: {kind: "street"} (what the spot she stands at offers), {kind: "street-good", id},
-     {kind: "street-move", way: "stash" | "fetch", id} or {kind: "street-cop"}. */
+     {kind: "street-move", way: "stash" | "fetch", id} or {kind: "street-cop", menu: "attack" | "magic" | none}. */
   function rows(d, list, ctx) {
     if (!d) return [note("street-wait", "⏳", "One moment…", "Looking around"), ctx.back()];
-    if (d.cop) return cop(d, ctx);                                         // nothing else until she has answered
+    if (d.cop) return cop(d, list, ctx);                                         // nothing else until she has answered
     if (list.kind === "street-good") return d.customer ? sellTo(d, list, ctx) : good(d, list, ctx);
     if (list.kind === "street-move") return move(d, list, ctx);
     if (d.store) return store(d, ctx);
@@ -54,12 +54,14 @@
     }).concat([ctx.back()]);
   }
 
-  function cop(d, ctx) { // An officer has her by the coat: her moves against theirs (src/lumi/city/arrest.js), or another way out.
+  function cop(d, list, ctx) { // An officer has her by the coat: her moves against theirs (src/lumi/city/arrest.js), or another way out.
     const f = d.cop.fight, does = function (how) { return function () { ctx.act({ action: "face", how: how }); }; };
-    return f.player.moves.map(function (m, i) {
+    const moves = Bt.strikes(f.player.moves, list.menu, function (m, i) {
       const strong = f.enemy.weak.indexOf(m.element) >= 0;
       return { key: "move" + i, icon: Bt.ICON[m.element] || Bt.ICON.none, name: m.name, hint: (strong ? "Super effective! · " : "") + Bt.describeMove(m) + (m.mp > f.player.mp ? " · not enough MP" : ""), local: does("move" + i) };
-    }).concat([{ key: "cop-defend", icon: "🛡", name: "Defend", hint: "Halve the next hit · gather 6 MP", local: does("defend") }], f.items.map(function (it) {
+    }, function (to) { return function () { ctx.open({ kind: "street-cop", menu: to }); }; });
+    if (moves[0].key.indexOf("move") === 0) return moves.concat([ctx.back()]); // one menu is open
+    return moves.concat([{ key: "cop-defend", icon: "🛡", name: "Defend", hint: "Halve the next hit · gather 6 MP", local: does("defend") }], f.items.map(function (it) {
       return { key: "cop-" + it.id, icon: it.icon || "✨", name: it.name + " (" + it.n + ")", hint: it.about, local: does(it.id) };
     }), [
       { key: "cop-run", icon: "🏃", name: "Run!", hint: f.run + " in 100 that I get away: speed helps", local: does("run") },
