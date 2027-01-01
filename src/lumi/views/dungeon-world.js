@@ -6,7 +6,7 @@
  * this one off; the address then leads to Classic. Its door: routes/mud.js.
  */
 
-const SCRIPTS = ['lumi-pet/closet.js', 'arcade/lumi-sprite.js', 'lumi-pet/enemies.js', 'lumi-pet/dungeon-art.js', 'lumi-pet/tavern-art.js', 'dungeon-world/paint.js', 'dungeon-world/game.js']; // the art first
+const SCRIPTS = ['lumi-pet/closet.js', 'arcade/lumi-sprite.js', 'lumi-pet/enemies.js', 'lumi-pet/dungeon-art.js', 'lumi-pet/tavern-art.js', 'lumi-pet/thumbs.js', 'dungeon-world/paint.js', 'dungeon-world/game.js']; // the art first; thumbs.js only says where a thumb points
 
 function body(h) {
   return `<canvas id="dw-field" role="img" aria-label="The dungeon from above, with your Lumi in the middle"></canvas>

@@ -64,3 +64,29 @@ p.dw-turn { position: absolute; left: 0; right: 0; top: 8px; text-align: center;
   .dw-board { top: 128px; transform: translateX(-50%); width: min(92vw, 34vh); } .dw-board:not([hidden]) ~ .dw-window[data-id="lock"] { bottom: 214px; max-height: 25vh; }
 }
 @media (prefers-reduced-motion: reduce) { #dw-foes .dw-art { animation: none; } }
+
+/* A phone held sideways (game.js sets dw-sideways), as in Lumi City (lumi-pet/thumbs.css): the picture fills the screen, a D-pad under the left thumb, A B X Y under the right one, lists between them */
+.dw-sideways { --dw-mid: calc(100vw - 380px); --dw-half: min(50vh, calc(100vh - 192px)); }
+.dw-sideways #dw-field { top: 0; height: 100%; } .dw-sideways .dw-keys { display: none; }
+.dw-sideways .dw-pad { position: absolute; z-index: 5; left: 12px; bottom: 12px; width: 152px; height: 152px; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 0; grid-template-areas: ". n ." "w . e" ". s ."; border: 1px solid rgba(0, 240, 255, .3); border-radius: 50% !important; touch-action: none; }
+.dw-sideways .dw-pad [data-way="n"] { grid-area: n; } .dw-sideways .dw-pad [data-way="w"] { grid-area: w; } .dw-sideways .dw-pad [data-way="e"] { grid-area: e; } .dw-sideways .dw-pad [data-way="s"] { grid-area: s; }
+.dw-sideways .gm .dw-pad button { width: 100%; height: 100%; min-height: 0; background: rgba(20, 16, 46, .78); color: #7ff3f0; pointer-events: none; } .dw-sideways .gm .dw-pad .on { background: rgba(0, 240, 255, .4); }
+.dw-sideways .dw-tools { right: 12px; bottom: 12px; width: 168px; height: 168px; display: block; pointer-events: none; }
+.dw-sideways .gm .dw-tools button { position: absolute; width: 62px; height: 62px; min-height: 0; padding: 0 0 2px; border: 2px solid var(--dw-c); border-radius: 50% !important; background: rgba(10, 6, 22, .82); color: #fff; font: 600 9.5px/1.1 var(--sans); white-space: nowrap; text-transform: none; letter-spacing: 0; pointer-events: auto; touch-action: manipulation; user-select: none; }
+.dw-sideways .gm .dw-tools button::before { display: block; font: 700 22px/1.1 var(--sans); color: var(--dw-c); } .dw-sideways .gm .dw-tools button:active { background: var(--dw-c); }
+.dw-sideways .gm .dw-tools [data-send="use"] { --dw-c: #7df0a4; left: 53px; bottom: 0; } .dw-sideways .gm .dw-tools [data-send="use"]::before { content: "A"; }
+.dw-sideways .gm .dw-tools [data-send="esc"] { --dw-c: #ff6b81; right: 0; bottom: 53px; } .dw-sideways .gm .dw-tools [data-send="esc"]::before { content: "B"; }
+.dw-sideways .gm .dw-tools [data-send="talk"] { --dw-c: #6fe9ef; left: 0; bottom: 53px; } .dw-sideways .gm .dw-tools [data-send="talk"]::before { content: "X"; }
+.dw-sideways .gm .dw-tools [data-send="book"] { --dw-c: #ffdc83; left: 53px; top: 0; } .dw-sideways .gm .dw-tools [data-send="book"]::before { content: "Y"; }
+.dw-sideways .dw-hud { left: 10px; top: 8px; width: 196px; padding: 6px 8px; gap: 3px; } .dw-sideways .dw-hud strong { font-size: .85rem; } .dw-sideways .dw-hud p span { white-space: nowrap; font-size: .74rem; } .dw-sideways .dw-hud .dw-bar { height: 15px; } .dw-sideways .dw-hud .dw-bar span { line-height: 13px; }
+.dw-sideways .dw-little { width: 104px; right: 10px; top: 8px; } .dw-sideways .dw-doors { right: 10px; top: 8px; } .dw-sideways .dw-doors a { padding: 9px 12px; font-size: .78rem; }
+.dw-sideways .dw-log { left: 214px; right: 150px; top: 6px; bottom: auto; width: auto; max-height: 3.1em; font-size: .82rem; } .dw-sideways .dw-all { max-height: 80vh; z-index: 6; }      /* at the top: her feet stay free */
+.dw-sideways .dw-window { top: 50%; width: min(460px, var(--dw-mid)); max-height: calc(100vh - 16px); padding: 10px 12px; } .dw-sideways .dw-window h2 { font-size: 1.05rem; margin-bottom: 6px; } .dw-sideways .gm .dw-items button { min-height: 40px; } .dw-sideways #dw-about { margin-top: 6px; padding-top: 6px; min-height: 0; font-size: .82rem; flex: none; }
+.dw-sideways .dw-book { width: auto; max-width: calc(100vw - 12px); max-height: none; padding: 6px 8px; z-index: 6; } .dw-sideways #dw-page { font-size: min(3.05vh, 1.95vw); }
+.dw-sideways .dw-book:not([hidden]) ~ .dw-pad, .dw-sideways .dw-book:not([hidden]) ~ .dw-tools { z-index: 7; }
+.dw-sideways .dw-fight { top: 6px; width: calc(100vw - 20px); height: var(--dw-half); } .dw-sideways .dw-art svg { height: 30vh; }
+.dw-sideways.dw-fighting .dw-window { top: calc(var(--dw-half) + 12px); width: var(--dw-mid); max-height: calc(100vh - var(--dw-half) - 18px); padding: 6px 8px; } .dw-sideways.dw-fighting .dw-log { display: none; } .dw-sideways.dw-fighting .dw-window h2 { display: none; }
+.dw-sideways .dw-board { top: 54px; transform: translateX(-50%); width: min(66vh, var(--dw-mid)); }                       /* below the story, which says how it goes */
+.dw-sideways:has(#dw-window[data-id="lock"]:not([hidden])) .dw-board { top: 6px; width: min(54vh, var(--dw-mid)); } .dw-sideways .dw-board:not([hidden]) ~ .dw-window[data-id="lock"]:not([hidden]) ~ .dw-log { display: none; } /* runes have words of their own */
+.dw-sideways .dw-board:not([hidden]) ~ .dw-window[data-id="lock"] { top: auto; bottom: 6px; max-height: calc(46vh - 18px); padding: 6px 10px; } .dw-sideways .gm .dw-window[data-id="lock"] .dw-items button { min-height: 34px; padding: 4px 9px; } .dw-sideways .dw-window[data-id="lock"] h2 { font-size: .92rem; margin-bottom: 4px; }
+.dw-sideways .dw-chat { bottom: auto; top: 8px; z-index: 8; width: min(560px, calc(100vw - 28px)); }

@@ -24,8 +24,9 @@
   /** Put the controls on the page. onAction and onHold are what MPad gets; o.talk() opens the typing box. */
   function start(onAction, onHold, o) {
     const gm = document.getElementById("gm"), bar = document.getElementById("lp-things"), work = document.getElementById("lp-work");
-    const sideways = window.matchMedia("(pointer: coarse) and (orientation: landscape)");             // a touch screen held sideways: the controls
-    const upright = window.matchMedia("(pointer: coarse) and (orientation: portrait) and (max-width: 700px)"); // a phone held upright: the offer to turn it
+    const touch = /\bSadGirlCommApp\b/.test(navigator.userAgent) ? "" : "(pointer: coarse) and ";       // our phone app says so itself: some phones claim to have a mouse
+    const sideways = window.matchMedia(touch + "(orientation: landscape)");                           // a touch screen held sideways: the controls
+    const upright = window.matchMedia(touch + "(orientation: portrait) and (max-width: 700px)"); // a phone held upright: the offer to turn it
     const pad = { index: "thumbs", connected: true, axes: [0, 0], buttons: Array.from({ length: 17 }, function () { return { pressed: false, value: 0 }; }) }; // what gamepad.js reads
     const reader = root.MPad.create(function () { return [pad]; }, onAction, onHold);
     const remember = {                                      // for this visit only; a blocked store simply forgets

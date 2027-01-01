@@ -79,6 +79,13 @@ Once you own a plot (buy it on the spot at its FOR SALE board, or at the **Land 
 **Not ported:** StickBob Runner and erinne's casino (LumiBot's casino is used instead), erinne's TV, remote and couch modes, web push
 reminders (planned as Discord DMs later), and the live AI storyteller (the tales library tells the stories).
 
+**In the SadGirlComm app** (0.9) the same pages open inside the app, sideways and full screen, signed in through the phone page (commsSignin.js). The app adds `SadGirlCommApp` to its
+browser name, and thumbs.js and the dungeons then show the controls even on a phone that claims to have a mouse. The app's "back" presses Escape while a list, a shift or the typing box is open;
+a page may define `window.LumiBack()` instead (true: it closed something). The garden and Dungeon Classic turn upright there.
+
+**Lumi-Dungeons sideways** (`body.dw-sideways`, end of dungeon-world/game.css): the same places for the thumbs: A Use, B Menu / back, X Talk, Y Lumi book; a thumb can slide on the D-pad, upright too.
+Checked with `node scripts/look/dungeon-thumbs.mjs PICTURES_FOLDER`.
+
 ## The admin page: `/lumi` on the web panel
 
 Open the web panel (admins only) and click **Lumi-Town**. Everything there is logged in the **Admin log** with who did it.

@@ -153,10 +153,17 @@
   document.addEventListener("keyup", function (e) { if (WAY[e.code]) release(WAY[e.code]); });
   window.addEventListener("blur", function () { held.length = 0; });
 
-  document.querySelectorAll("[data-way]").forEach(function (b) { // the pad for fingers
-    b.addEventListener("pointerdown", function (e) { e.preventDefault(); b.setPointerCapture(e.pointerId); press(b.dataset.way); });
-    ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (k) { b.addEventListener(k, function () { release(b.dataset.way); }); });
-  });
+  const pad = document.querySelector(".dw-pad"); let thumb = null, going = "";                        // the pad for fingers: one thumb, which may slide from one way to the next
+  function point(e) { const r = pad.getBoundingClientRect(), to = window.LumiThumbs.way(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2, r.width / 2, true), way = to.x ? (to.x > 0 ? "e" : "w") : to.y ? (to.y > 0 ? "s" : "n") : ""; turn(way); }
+  function turn(way) { if (way === going) return; if (going) release(going); going = way; pad.querySelectorAll("[data-way]").forEach(function (b) { b.classList.toggle("on", b.dataset.way === way); }); if (way && $("dw-veil").hidden) press(way); }
+  pad.addEventListener("pointerdown", function (e) { e.preventDefault(); if (thumb !== null) return; thumb = e.pointerId; try { pad.setPointerCapture(thumb); } catch (x) { /* already lifted */ } point(e); });
+  pad.addEventListener("pointermove", function (e) { if (e.pointerId === thumb) point(e); });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (k) { pad.addEventListener(k, function (e) { if (e.pointerId === thumb) { thumb = null; turn(""); } }); });
+  pad.addEventListener("click", function (e) { const b = e.target.closest("[data-way]"); if (b && e.detail === 0) send("walk " + b.dataset.way); }); // a screen reader's press has no finger
+  const sideways = window.matchMedia((/\bSadGirlCommApp\b/.test(navigator.userAgent) ? "" : "(pointer: coarse) and ") + "(orientation: landscape) and (max-height: 620px)"); // a phone held sideways (our app says so itself, see lumi-pet/thumbs.js)
+  const fit = function () { document.body.classList.toggle("dw-sideways", sideways.matches); turn(""); window.dispatchEvent(new Event("resize")); };
+  sideways.addEventListener("change", fit); if (sideways.matches) fit();
+  window.LumiBack = function () { if (!$("dw-chat").hidden) hush(); else if (still()) send("esc"); else return false; return true; }; // the phone app's "back": closes what is open (false: nothing is)
   document.querySelectorAll("[data-send]").forEach(function (b) { b.addEventListener("click", function () { b.blur(); const w = b.dataset.send; if (w === "talk") talk("say "); else send(w === "book" && scene && scene.book ? "book next" : w); }); });
   $("dw-log").addEventListener("click", function () { this.classList.toggle("dw-all"); this.scrollTop = this.scrollHeight; });
   $("dw-back").addEventListener("click", function () { gone = false; tries = 0; dial(); });
