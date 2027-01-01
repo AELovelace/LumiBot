@@ -35,7 +35,7 @@ const SMALL = 12;                                              // ... and the li
 const MOVED = 0.05;                                            // a trade may be this much worse than the price they saw (a calm market moves 0%, after a big trade a few percent); more, and nothing is traded
 const FEE_PERCENT = 5;                                         // Doll Street's fee, as in buyShares; only for the quote
 const KEEP_MS = 20 * 60_000;                                   // how long we remember what an order did
-const HOUSES = [['__CENTRAL_BANK__', 'Central Bank'], ['__DOLL_STREET__', 'Doll Street'], ['__MOMIJI_CASINO__', 'Momiji Casino'], ['__TOUHOU_MGMT__', 'Touhou Management'], ['__TAYS_TOBACCO__', "Tay's Tobacco"], ['__LUMI_HOLDINGS__', 'Lumi Holdings']];
+const HOUSES = [['__CENTRAL_BANK__', 'Central Bank'], ['__DOLL_STREET__', 'Doll Street'], ['__MOMIJI_CASINO__', 'Momiji Casino'], ['__TOUHOU_MGMT__', 'Touhou Management'], ['__TAYS_TOBACCO__', "Tay's Tobacco"], ['__LUMI_HOLDINGS__', 'Lumi Holdings'], ['__SADGIRLCOMM__', 'SadGirlComm']];   // (SadGirlComm: what calls, faxes, minutes and new names bring in)
 
 const db = () => store.getEconomyDb();
 const round = (n, digits = 2) => Number(Number(n || 0).toFixed(digits));

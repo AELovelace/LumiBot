@@ -94,3 +94,9 @@ test("lines end at today's price, and a long history stays quick", async () => {
   for (const days of [1, 7, 30, 365]) { const v = await good({ do: "stock", person: null, id: s.id, days }); assert.equal(v.line.length, 60); assert.equal(v.line.at(-1), v.stock.price); assert.ok(new Set(v.line).size > 5, `${days}`); assert.ok(v.days <= days && v.days > 0); }
   const t = performance.now(); await good({ do: "market", person: null }); const ms = performance.now() - t; console.log(`the market with 220,000 price changes: ${Math.round(ms)} ms`); assert.ok(ms < 400, `${ms}`);
 });
+
+test("who has the most: SadGirlComm stands with the houses, never among the people", async () => {
+  make(S.eco, "__SADGIRLCOMM__", "SadGirlComm", 7654321); const a = await good({ do: "top", person: null });  // more than anybody, and still no person
+  assert.deepEqual(a.houses.filter((h) => h.name === "SadGirlComm"), [{ name: "SadGirlComm", coins: 7654321 }]);
+  assert.ok(!a.people.some((p) => p.name === "SadGirlComm"));
+});
