@@ -7,7 +7,7 @@
   "use strict";
   const $ = function (id) { return document.getElementById(id); }, API = window.LUMI_API + "mud/web/";
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const Art = window.LumiPetDungeonArt, Enemies = window.LumiPetEnemies, Lumi = window.LumiSprite, paint = window.DungeonWorldPaint.painter($("dw-field"), calm);
+  const Art = window.LumiPetDungeonArt, Lumi = window.LumiSprite, paint = window.DungeonWorldPaint.painter($("dw-field"), calm);
   let floor = null, scene = null, state = null, ends = 0;    // the last of each event; when her turn is over
 
   // ---------------- talking to the game
@@ -120,7 +120,7 @@
         if (c.dataset.hp && o.hp < old && !calm) { c.classList.remove("dw-hit"); void c.offsetWidth; c.classList.add("dw-hit"); } c.dataset.hp = o.hp;   // ouch
       });
     };
-    side("dw-foes", f.foes, function (o) { return { key: o.body + o.colour, svg: function () { return '<svg viewBox="0 0 200 200">' + Enemies.draw(o.body, o.colour) + "</svg>"; } }; });
+    side("dw-foes", f.foes, function (o) { return { key: o.body + o.colour, svg: function () { return '<svg viewBox="0 0 200 200">' + window.DungeonWorldPaint.foe(o.body, o.colour) + "</svg>"; } }; });
     side("dw-lumis", f.lumis, function (o) { return { key: JSON.stringify(o.look), svg: function () { return Lumi.svg(o.look); } }; });
   }
 
@@ -163,10 +163,11 @@
 
   $("dw-field").addEventListener("pointerdown", function (e) { // a click on the ground: walk there, round the walls she can see
     if (!scene || !floor || still()) return; const box = this.getBoundingClientRect(), to = paint.tileAt(e.clientX - box.left, e.clientY - box.top), me = scene.folk.find(function (o) { return o.id === scene.me; }); if (!me) return;
+    const shy = {}; scene.things.forEach(function (t) { if (t.id && ["coins", "pouch", "moth"].indexOf(t.kind) < 0) shy[t.x + "," + t.y] = true; }); // round traps and pots and people, unless they are what was clicked
     const goal = to.x + "," + to.y, from = me.x + "," + me.y, came = {}, line = [[me.x, me.y]], STEP = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }; came[from] = "";
     for (let i = 0; i < line.length && came[goal] === undefined; i++) Object.keys(STEP).forEach(function (w) {
       const x = line[i][0] + STEP[w][0], y = line[i][1] + STEP[w][1], k = x + "," + y, c = window.DungeonWorldPaint.block(floor, x, y), free = floor.land === "tavern" ? c === "." : c !== "#" && c !== " ";
-      if (came[k] !== undefined || !(free || k === goal)) return; came[k] = came[line[i][0] + "," + line[i][1]] + w; if (free) line.push([x, y]);
+      if (came[k] !== undefined || !(free || k === goal) || (shy[k] && k !== goal)) return; came[k] = came[line[i][0] + "," + line[i][1]] + w; if (free) line.push([x, y]);
     });
     let way = came[goal]; if (!way) return; way = way.slice(0, 40); const go = function () { if (!way || still() || held.length) return; send("walk " + way.charAt(0)); way = way.slice(1); clearTimeout(trip); trip = setTimeout(go, PACE); }; clearTimeout(trip); go();
   });

@@ -77,7 +77,7 @@ function fightOf(world, p) {
   const seat = p.floor ? world.seatOf(p) : -1; if (seat < 0) return null;
   const { fight } = world.roomOf(p);
   return {
-    aim: p.aim, foes: fight.foes.map((f) => ({ name: text.ascii(f.name, 24), body: f.body, colour: f.colour, hp: Math.max(0, f.hp), max: f.hpMax })),
+    aim: p.aim, foes: fight.foes.map((f, i) => ({ name: text.ascii(f.name, 24), body: fight.mimic && !i ? 'mimic' : f.body, colour: f.colour, hp: Math.max(0, f.hp), max: f.hpMax })),
     lumis: fight.lumis.map((l, i) => { const o = world.players.get(l.user); return { name: text.ascii(l.name, 32), look: o ? lookOf(world, o) : { glow: 'rose', outfit: {} }, hp: Math.max(0, l.hp), max: l.hpMax, me: i === seat, turn: fight.at === i }; }),
   };
 }
@@ -90,9 +90,10 @@ function sceneOf(world, p) {
     for (const k of own.seen) {
       const kind = thingIn(world, p, k); if (kind) things.push({ kind, x: map.spot[k][0], y: map.spot[k][1] });
       for (const way of rooms[k].exits) { const next = rooms[D._step(k, way)]; if (next.lock && !next.open) { const [x, y] = tiles.doorstep(k, way); things.push({ kind: 'door', way, x: x + tiles.STEP[way][0], y: y + tiles.STEP[way][1] }); } } // locked: the first tile behind it
+      for (const o of world.things(p, k)) things.push({ kind: o.kind, x: o.x, y: o.y, id: o.id, ...(o.mood ? { mood: o.mood } : {}) }); // pots, pouches, people (extras.js)
     }
     const here = world.roomOf(p);
-    if (here.kind === 'enemy' && !here.done) { const it = here.fight ? here.fight.foes[0] : B.teamFoe(here.enemy.id, 1, 1, 'fire'); foe = { name: text.ascii(it.name, 24), body: it.body, colour: it.colour, x: here.mob[0], y: here.mob[1], fighting: Boolean(here.fight) }; } // only in her own room, as on the BBS
+    if (world.foeIn(here)) { const it = here.fight ? here.fight.foes[0] : B.teamFoe(here.enemy.id, 1, 1, 'fire'); foe = { name: text.ascii(it.name, 24), body: here.fight && here.fight.mimic ? 'mimic' : it.body, colour: it.colour, x: here.mob[0], y: here.mob[1], fighting: Boolean(here.fight) }; } // only in her own room, as on the BBS
   }
   const folk = [...world.players.values()].filter((o) => (p.floor ? o.floor === p.floor && own.seen.has(o.at) : !o.floor && o.send))
     .map((o) => ({ id: numberOf(o), name: o.name, x: o.x, y: o.y, look: lookOf(world, o), away: !o.send, busy: Boolean(o.book || o.win.length || o.facing) }));

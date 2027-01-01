@@ -20,6 +20,10 @@
  * A BROWSER (`view.scene`) gets 'floor' and 'scene' events instead of 'view' (scene.js): the same place as data, to be
  * drawn with real art. Everything else, the commands too, is the same, so both kinds walk, fight and talk together.
  *
+ * ONE SATCHEL with Lumi City (Doll, 2026-12-31; city/streets.js): what a trip finds lies in p.trip.satchel { coins, potions, trophies, mods, goods }
+ * until she walks home. Then its coins go into the satchel she also carries on the streets, and found street goods into her coat. The tavern has an
+ * ATM (satchel <-> bank) and a locker (goods). Her own satchel comes along on a trip: if she faints, its coins are lost, too. The bank is safe.
+ *
  * WHO: a player with a Discord id (uid) plays their Lumi-Town Lumi: every change is saved with its coins in one db.tx().
  * Without one they get a trial Lumi that lives in memory only. `silent` players (guests) can't talk.
  * One Lumi can't be in two places: trips.onTrip() closes the website's dungeon, parties and garden while she's out,
@@ -47,6 +51,8 @@ const book = require('./book');                                                 
 const menu = require('./menu');                                                   // windows worked with the arrows
 const scene = require('./scene');                                                 // the same as data, for a browser
 const desk = require('./desk');                                                    // skills, stats, moves, the shop
+const streets = require('../city/streets');                                        // her satchel, her coat and what's in it
+const { createExtras, KINDS } = require('./extras');                               // pots, pouches, traps, people, events
 
 const FIGHTERS = 4;                                                                // Lumis in one fight
 const TURN_MS = 30_000;                                                            // to choose; then she defends (a slow modem needs a moment)
@@ -57,9 +63,10 @@ const OLD_MS = 45 * 60_000;                                                     
 const GONE_MS = 2 * 60_000;                                                        // a dropped line keeps its place this long
 const SURE_MS = 30_000;                                                            // "give up" has to be said twice within this
 const TALK = [8, 10_000];                                                          // at most 8 lines of talk in 10 seconds
+const STUFF = { treasure: 35, vault: 70, enemy: 12 };                              // percent: street goods in a chest, a vault, a creature's den
 const LONGEST = 200;                                                               // characters in one line of talk
 const WAYS = { n: 'n', e: 'e', s: 's', w: 'w', north: 'n', east: 'e', south: 's', west: 'w' }; // words for the ways
-const BAG = () => ({ coins: 0, potions: 0, keys: 0, trophies: [], mods: [] });     // an empty satchel (keys stay 0: they're the floor's)
+const BAG = () => ({ coins: 0, potions: 0, keys: 0, trophies: [], mods: [], goods: {} }); // an empty satchel (keys stay 0: they're the floor's)
 const FAMILIES = { mystical: 'mystical', fantasy: 'fairy tale', cyberpunk: 'neon' }; // kinds of places, in words
 
 /** "No", in words for the player. */
@@ -141,6 +148,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     const floor = { no: floorNo, key, env, depth, rooms: made.rooms, start: made.start, born: now(), empty: now(), mine: new Map() }; // shared rooms, private finds
     floor.map = tiles.build(floor.rooms, env, rng);                                // seen from above
     for (const [k, room] of Object.entries(floor.rooms)) { room.fight = null; room.again = 0; room.mob = floor.map.spot[k]; delete room.seen; } // what only we need
+    extras.furnish(floor);                                                         // pots, pouches, people ...
     floors.set(key, floor);                                                        // newcomers come here
     return floor;                                                                  // ready
   }
@@ -159,6 +167,9 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     if (room.kind === 'enemy') return !room.done;                                  // creatures are everybody's
     return ['treasure', 'key', 'vault', 'game'].includes(room.kind) && !mine(p, floor).taken.has(k); // finds are her own
   }
+
+  /** A creature in this room? Its own, or one that jumped out of a chest (then there is a fight, whatever the room is). */
+  const foeIn = (room) => Boolean(room.fight) || (room.kind === 'enemy' && !room.done);
 
   /** p stands on this tile. */
   function stand(p, [x, y]) { p.x = x; p.y = y; stirred.add(p.floor); }
@@ -186,16 +197,17 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     all(near(p), 'info', `${label(p)} comes in.`); touch(p, ...near(p));           // the others see her
     if (p.view) {                                                                  // on the map she sees the rest herself
       if (!first) return;                                                          // told already
-      const what = room.kind === 'enemy' && !room.done ? null : left(p, k) ? (room.kind === 'game' ? `game_${room.game.kind}` : `see_${room.kind}`) : room.kind === 'stairs' ? 'stairs' : 'empty';
+      const what = foeIn(room) ? null : left(p, k) ? (room.kind === 'game' ? `game_${room.game.kind}` : `see_${room.kind}`) : room.kind === 'stairs' ? 'stairs' : 'empty';
       if (what) tell(p, 'story', story(p, { scenario: what })); else tell(p, 'bad', `Something moves in here: ${foeName(room)}!`);
       if (room.fight) tell(p, 'help', 'A fight! Walk against the creature to help.');
       return;
     }
-    if (room.kind === 'enemy' && !room.done) { if (room.fight) join(p, room); else begin(p, room); return; } // a fight
+    if (foeIn(room)) { if (room.fight) join(p, room); else begin(p, room); return; } // a fight
     const waits = left(p, k);                                                      // something for her?
     const scenario = waits && room.kind === 'game' ? `game_${room.game.kind}` : waits ? `see_${room.kind}` : room.kind === 'stairs' ? 'stairs' : room.kind === 'start' ? 'start' : first ? 'empty' : 'again'; // what to tell
     tell(p, 'story', story(p, { scenario }));                                      // in the dungeon's words
     surroundings(p);                                                               // ways and people
+    const more = extras.words(p); if (more) tell(p, 'info', `There is more: ${more}. "search" has a closer look.`); // and the rest of the room
   }
 
   /** The ways out and who is here. */
@@ -222,11 +234,12 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
   }
 
   /** The room's creature jumps out. */
-  function begin(p, room) {
+  function begin(p, room, name = null) {
     p.book = null;                                                                 // no time to read
     const lumi = fighter(p);                                                       // her
     const level = Math.max(1, Math.min(B.MAX_LEVEL, lumi.level + rng.randrange(3) - 1 + (p.floor.depth - 1))); // like a solo trip: her level, one more or less, harder below
     const foe = B.teamFoe(room.enemy.id, level, lumi.level, lumi.element);         // the creature
+    if (name) foe.name = name;                                                     // (a mimic)
     room.fight = B.teamStart([lumi], [foe]);                                       // the co-op fight, alone for now
     room.fight.level = level;                                                      // for creatures that join
     room.fight.log = tape(room.fight.log);                                         // we tell every line
@@ -341,6 +354,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
       if (lumi.gone || !p || !p.trip) return;                                      // left earlier
       const fainted = lumi.hp <= 0;                                                // down?
       const lines = [];                                                            // what to tell, after it's saved
+      let lost = 0;                                                                // coins of her own that she loses
       if (fainted) lines.push(['story', story(p, { scenario: 'defeat', enemy })]); // needs her place, so before it's gone
       withPet(p, (pet) => {
         for (const action of fight.used[p.key] || []) B.remember(pet, action);     // for her Auto stats
@@ -352,6 +366,8 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
           if (got.levels) lines.push(['good', `Your Lumi is now level ${pet.level}! "skills" and "stats" show what's new.`]); // up
           if (!fainted) {
             p.trip.satchel.coins += got.coins;                                     // native coins
+            if (fight.mimic) { const more = D._coins(floor.depth, rng, 2.2); p.trip.satchel.coins += more; lines.push(['good', `The mimic spits out what it ate: ${T._item({ coins: more }, null, null)} more!`]); } // other people's
+            const f = rng.randrange(100) < STUFF.enemy ? stuff(p) : null; if (f && f.n) lines.push(['good', `And in its den: ${f.words}.`]); // street goods
             const piece = D._setPiece(env, 'enemy', floor.depth, rng, new Set([...pet.decor, ...p.trip.satchel.trophies])); // maybe a piece of the place's set
             if (piece) { p.trip.satchel.trophies.push(piece); lines.push(['good', `It leaves something behind: the ${D.FOUND_NAMES[piece]}!`]); } // hers
           }
@@ -359,11 +375,12 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
         if (fainted) {
           pet.losses = (pet.losses || 0) + 1; B.hurt(pet, 0);                      // a loss, and no health left
           if (!p.uid) pet.wound = 0;                                               // a trial Lumi is patched up at once
+          if (p.uid) lost = streets.fainted(p.uid);                                // what she brought along
           p.trip = null;                                                           // the trip is over, the satchel gone (withPet drops the saved trip)
         }
       });
       for (const [kind, line] of lines) tell(p, kind, line);                       // now it counts
-      if (fainted) { depart(p, `${label(p)} is carried home.`); arriveTavern(p, `${p.name}'s Lumi is carried in, fast asleep.`); tell(p, 'bad', `What she found is lost. She mends by herself in about ten minutes, or faster with ${p.view?.scene ? 'a potion from the menu' : '"drink"'}.`); } // to bed
+      if (fainted) { depart(p, `${label(p)} is carried home.`); arriveTavern(p, `${p.name}'s Lumi is carried in, fast asleep.`); tell(p, 'bad', `What she found is lost${lost ? `, and the ${lost} SGC from her satchel. What is in the bank is safe` : ''}. She mends by herself in about ten minutes, or faster with ${p.view?.scene ? 'a potion from the menu' : '"drink"'}.`); } // to bed
       touch(p);
     });
     if (fight.outcome === 'ran') {                                                 // the last one ran
@@ -393,6 +410,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
       if (run && !run.over) no('Your Lumi is out exploring in Dungeon Classic on the website. Bring her home there first.');
       if (B.current(p.uid)) no('Your Lumi is in the middle of a fight in Dungeon Classic on the website. Finish it first.');
       if (party.codeOf(p.uid)) no('Your Lumi is in a party in Dungeon Classic on the website. Leave it first.');
+      if (tx(() => streets.held(p.uid))) no('An officer in Lumi City has your Lumi by the coat. Answer first, there.');
     }
     withPet(p, (pet) => {
       if (pet.task) no(pet.task.kind === 'nap' ? 'Your Lumi is napping. She wakes up soon.' : 'Your Lumi is busy playing at home.'); // busy
@@ -404,6 +422,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     all(near(p), 'info', `${label(p)} sets out for ${env.name}.`);                 // the tavern sees it
     arrive(p, 'enter');
     if (p.trip.hp * 4 <= B.stats(peek(p)).hp) tell(p, 'bad', `She is still very tired: ${p.trip.hp} health. "potion" helps, or "home" and a rest.`); // a warning, not a ban: the website lets her go, too
+    const own = carried(p); if (own) tell(p, 'bad', `Her satchel holds ${own} SGC of her own. If she faints, they are lost; the ATM in the tavern keeps them safe.`); // also a warning
   }
 
   /** p stands at the entrance of their trip's floor. */
@@ -419,7 +438,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     surroundings(p);
   }
 
-  /** Home with the satchel: lumidungeon's own bank pays it, once, by the trip's id. */
+  /** Home with the satchel: lumidungeon's own bank pays it, once, by the trip's id, into the satchel she carries in Lumi City, too. */
   function bringHome(p) {
     if (roomOf(p).kind !== 'start') no('The way home is where your Lumi came in. "map" shows it as <.'); // not here
     const { trip } = p;                                                            // the trip
@@ -428,16 +447,19 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     if (p.uid) {
       p.trip = null;                                                               // over (put back if the bank refuses)
       try {
-        ended = withPet(p, (pet) => { const run = { ...trip, satchel: trip.satchel }; D._bank(p.uid, pet, run, now(), p.name); return { ...run.ended, note: run.event.note || '' }; }); // pay, potions, trophies, mods
+        ended = withPet(p, (pet) => { const run = { ...trip, satchel: trip.satchel }; D._bank(p.uid, pet, run, now(), p.name, { satchel: true }); streets.bring(p.uid, run.ended.coins, trip.satchel.goods || {}); return { ...run.ended, note: run.event.note || '' }; }); // pay, potions, trophies, mods
       } catch (error) { p.trip = trip; throw error; }                              // still out there
     } else {
       B.hurt(p.pet, trip.hp); p.pet.potions = Math.min(B.POTION_CAP, p.pet.potions + trip.satchel.potions); p.trip = null; // a trial Lumi keeps her potions
     }
     depart(p, `${label(p)} walks home.`);                                          // off the floor
     tell(p, 'story', words);
+    const wares = Object.entries(trip.satchel.goods || {}).map(([g, n]) => `${n} ${goodName(g)}`); // for the street
     const finds = trip.satchel.trophies.map((t) => `the ${D.FOUND_NAMES[t]}`).concat(trip.satchel.mods.map((m) => `a ${B._MODS[m].name} mod`)); // treasures
     if (ended) {
-      tell(p, 'good', `She brought ${text.list([`${ended.coins} SGC`, ...(ended.potions ? [`${ended.potions} potion${ended.potions > 1 ? 's' : ''}`] : []), ...finds])}. ${ended.note}`); // what's hers now
+      tell(p, 'good', `She brought ${text.list([`${ended.coins} SGC`, ...(ended.potions ? [`${ended.potions} potion${ended.potions > 1 ? 's' : ''}`] : []), ...wares, ...finds])}. ${ended.note}`); // what's hers now
+      if (ended.coins) tell(p, 'help', `The coins are in her satchel: ${carried(p)} SGC. The ATM here puts them in the bank.`);
+      if (wares.length) tell(p, 'help', 'The goods are in her coat. The locker keeps some of them; Lumis on the streets of Lumi City buy them, and the police would like them, too.');
       if (finds.length) tell(p, 'info', 'Trophies wait in her house in Lumi-Town; mods with "mods".');
     } else tell(p, 'good', `She brought ${T._item({ ...trip.satchel, potions: 0, keys: 0 }, null, null)}, but a trial Lumi has no purse. With Discord linked (You > Discord) it all counts.`); // what it would have been
     arriveTavern(p, `${p.name}'s Lumi is back${finds.length ? `, with ${text.list(finds)}` : ''}!`); // cheers
@@ -500,8 +522,11 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
         enter(p, p.floor, k, `goes ${text.WAY_WORDS[way]}.`, [x, y]);              // the next room
         continue;
       }
-      if (room.kind === 'enemy' && !room.done && room.mob[0] === x && room.mob[1] === y) { meet(p, room); return; } // a creature
+      if (foeIn(room) && room.mob[0] === x && room.mob[1] === y) { meet(p, room); return; } // a creature
+      const thing = extras.at(p, x, y);                                            // a pot, a pouch, somebody
+      if (thing && extras.solid(thing)) { extras.touch(p, thing); return; }        // she stops in front of it
       stand(p, [x, y]);
+      if (thing && extras.touch(p, thing)) return;                                 // on it
       if (onSpot(p) && reach(p, room, i === path.length - 1)) return;                               // on something
     }
   }
@@ -527,8 +552,8 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     if (p.facing && p.floor.rooms[p.facing].lock.kind === 'key') { COMMANDS.unlock(p, '', ''); return; } // the key
     if (p.floor && !p.facing && !inFight(p) && onSpot(p) && roomOf(p).kind === 'stairs') { descend(p); return; }
     if (p.floor && !p.facing && !inFight(p) && onSpot(p) && roomOf(p).kind === 'start') { bringHome(p); return; }
-    if (menu.has(p)) { const plays = p.floor && !p.facing && onSpot(p) && roomOf(p).kind === 'game' && left(p, p.at); menu.open(api, p, plays ? 'game' : 'main'); return; } // nothing to use: the menu
-    look(p);
+    if (!menu.has(p)) { look(p); return; }                                         // nothing to use: look around
+    { const plays = p.floor && !p.facing && onSpot(p) && roomOf(p).kind === 'game' && left(p, p.at); menu.open(api, p, plays ? 'game' : 'main'); }        // nothing to use: the menu
   }
 
   /** What p sees from above: { t: 'view', land, rows, me }. */
@@ -559,11 +584,12 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     for (const k of own.seen) {
       const room = rooms[k]; const [x, y] = map.spot[k];
       const sign = room.kind === 'stairs' ? '>' : room.kind === 'start' ? '<' : room.kind === 'enemy' || !left(p, k) ? '' : room.kind === 'key' ? '%' : room.kind === 'game' ? '?' : '$'; // its thing
+      for (const o of extras.things(p, k)) things[`${o.x},${o.y}`] = KINDS[o.kind].sign; // the little things
       if (sign) things[`${x},${y}`] = sign;
       for (const way of room.exits) { const next = rooms[D._step(k, way)]; if (next.lock && !next.open) { const [dx, dy] = tiles.doorstep(k, way); things[`${dx + tiles.STEP[way][0]},${dy + tiles.STEP[way][1]}`] = '+'; } } // a locked door: the first tile behind it
     }
     const here = roomOf(p);
-    if (here.kind === 'enemy' && !here.done) things[here.mob.join(',')] = (here.fight ? here.fight.foes[0].name : foeName(here)).charAt(0).toUpperCase(); // the creature in this room
+    if (foeIn(here)) things[here.mob.join(',')] = (here.fight ? here.fight.foes[0].name : foeName(here)).charAt(0).toUpperCase(); // the creature in this room
     for (const o of crowd(p.floor)) if (own.seen.has(o.at)) things[`${o.x},${o.y}`] = '@'; // Lumis
     const v = tiles.frame((x, y) => (things[`${x},${y}`] || (y < 0 || x < 0 || !own.seen.has(tiles.cellOf(x, y)) ? ' ' : map.grid[y] && map.grid[y][x])), map.w, map.h, size, [p.x, p.y], narrow ? null : p.cam);
     if (!narrow) p.cam = v.cam; return { t: 'view', land: p.floor.env, rows: v.rows, me: v.me };
@@ -650,16 +676,57 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     if (room.kind === 'key') { own.taken.add(p.at); own.keys += 1; tell(p, 'good', story(p, { scenario: 'key', loot: { keys: 1 } })); touch(p); return; } // the vault's key
     const env = D._ENVS[p.floor.env];                                              // the place
     const bag = p.trip.satchel;                                                    // her satchel
+    let more = null;                                                               // street goods beside it
     const loot = withPet(p, (pet) => {
       const owned = new Set([...pet.decor, ...bag.trophies]);                      // what she has already
       const share = room.kind === 'vault' ? D._vaultLoot(env, p.floor.depth, rng, { decor: [...owned], mods_owned: pet.mods_owned }, { trophies: [], mods: bag.mods }) // a vault of her own, like in a party
         : { coins: room.loot.coins || 0, potions: room.loot.potions || 0 };        // the chest
       if (room.kind === 'treasure') { const piece = D._setPiece(env, 'treasure', p.floor.depth, rng, owned); if (piece) share.trophy = piece; } // maybe a piece of the set
       D._take({ satchel: bag }, share);                                            // into the satchel
+      if (rng.randrange(100) < STUFF[room.kind]) more = stuff(p);                  // somebody hid something here
       return share;
     });
     own.taken.add(p.at);                                                           // once per floor
-    tell(p, 'good', story(p, { scenario: room.kind, loot })); all(near(p), 'info', `${label(p)} opens the chest and beams.`); touch(p); // told
+    tell(p, 'good', story(p, { scenario: room.kind, loot })); if (more && more.n) tell(p, 'good', `Under it somebody hid ${more.words}!`); all(near(p), 'info', `${label(p)} opens the chest and beams.`); touch(p); // told
+  }
+
+  // ------------------------------------------------------------------------------ her satchel, her coat, the tavern's ATM and locker
+
+  const goodName = (id) => (streets.GOODS.find((g) => g.id === id) || { name: id }).name; // "Gap Juice"
+  const carried = (p) => (p.uid ? streets.pocket(p.uid).satchel : 0);              // SGC of her own in her satchel
+  /** Street goods for the trip, or null for a trial Lumi: { n, words, full }. INSIDE withPet (so that the trip is saved). */
+  function stuff(p) {
+    if (!p.uid) return null;                                                       // no coat, no street
+    const goods = p.trip.satchel.goods || (p.trip.satchel.goods = {});             // (trips from before they had any)
+    const f = streets.find(p.uid, p.floor.depth, Object.values(goods).reduce((a, b) => a + b, 0), rng);
+    if (f.n) goods[f.good] = (goods[f.good] || 0) + f.n;
+    return { ...f, words: f.n ? `${f.n} ${f.name}` : '' };
+  }
+  /** How many of a good she has with her, on the trip and in her coat; and one less. */
+  const goods = (p, id) => (p.uid ? ((p.trip.satchel.goods || {})[id] || 0) + (streets.pocket(p.uid).bag[id] || 0) : 0);
+  function give(p, id) { const found = p.trip.satchel.goods || {}; if (found[id]) { found[id] -= 1; if (!found[id]) delete found[id]; } else streets.give(p.uid, id); }
+  /** Only in the tavern, and only with an account. */
+  function atHome(p) { if (p.trip) no('That is in the tavern.'); if (!p.uid) no('A trial Lumi has no purse. With Discord linked (You > Discord) she has one, and it all counts.'); }
+  function inTavern(p, action, more) { atHome(p); tell(p, 'good', tx(() => streets.inTavern(p.uid, action, more, p.name))); touch(p); }
+  /** "all", "50" or "1,000" */
+  const amount = (word, most) => (/^(all|everything)$/u.test(word) ? most : Number(String(word).replace(/[, ]/gu, '')));
+  /** "3 tea", "tea 3", "all tea", "tea": [id, n] out of a pile. */
+  function wares(rest, pile, where) {
+    const n = (/\d+/u.exec(rest) || [])[0]; const word = rest.replace(/\d+|\ball\b/gu, '').trim();
+    const id = word && Object.keys(pile).find((g) => g === word || goodName(g).toLowerCase().includes(word));
+    if (!id) no(Object.keys(pile).length ? `${where}: ${text.list(Object.entries(pile).map(([g, k]) => `${k} ${goodName(g)}`))}.` : `${where}: nothing.`);
+    return [id, n ? Number(n) : pile[id]];
+  }
+  /** A mimic: the chest was no chest. */
+  function ambush(p, x, name) {
+    const room = roomOf(p); room.enemy = D._enemy(D._ENVS[p.floor.env], p.floor.depth, rng); room.mob = [x.x, x.y]; // what is in it
+    tell(p, 'bad', 'The chest has teeth!'); begin(p, room, name); if (room.fight) room.fight.mimic = true; touch(p);
+  }
+  /** Somebody with a choice: a window, or the numbers at the bottom. */
+  function show(p, x) {
+    if (menu.has(p)) { if (!p.win.some((w) => w.id === 'meet' && w.arg === x.id)) menu.open(api, p, 'meet', x.id); return; }
+    for (const [i, item] of extras.offer(p, x).items.entries()) tell(p, 'info', `${i + 1}. ${item.label}${item.value ? ` (${item.value})` : ''}`); // in words
+    p.menu = 'deal';
   }
 
   /** The little game in this room: everybody plays their own. */
@@ -737,6 +804,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
       if (p.facing) puzzle(p);                                                     // and the door
       const room = roomOf(p);
       if (room.kind === 'game' && left(p, p.at)) { const g = game(p); if (menu.has(p)) tell(p, 'help', 'A little game: walk onto the ?.'); else if (g.kind === 'match') cards(p, g); else tell(p, 'help', 'Three cups, one prize: "cup 2".'); } // the game
+      const more = extras.words(p); if (more) tell(p, 'info', `There is more: ${more}.`); // and the little things
       return;
     }
     tell(p, 'title', 'The Tavern in Lumi Town');                                   // home of all adventures
@@ -785,13 +853,14 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
 
   // ------------------------------------------------------------------------------ commands
 
-  const SIGNS = '@ Lumis  A-Z creatures  $ finds  % a key  ? a game  + locked  > down  < home'; // the map's signs
+  const SIGNS = '@ Lumis  A-Z creatures  $ finds  % a key  ? a game  + locked  > down  < home  c coins  & a pouch  u a pot  f a spring  ^ a trap  ! somebody'; // the map's signs
   const HELP = [
     ['arrows', 'walk; walk against things to use them, and against creatures to fight'], ['signs', SIGNS], ['book', 'her skills, stats, moves and mods (or press Tab)'],
-    ['north east south west', 'walk (n e s w)'], ['look, map', 'where you are'], ['take', 'pick up what lies here'], ['down', 'the stairs, deeper and harder'],
+    ['north east south west', 'walk (n e s w)'], ['look, map', 'where you are'], ['take', 'pick up what lies here'], ['search', 'the little things in a room: pots, pouches, people'], ['down', 'the stairs, deeper and harder'],
     ['home', 'walk out with the satchel, at the way in'], ['give up', 'straight home, without it'], ['potion', 'half her health back'],
     ['1 to 9', 'the choices at the bottom'], ['hit 2 b', 'move 2 at creature B; also: defend, run'], ['ether, xattack, xdefend, xspeed', 'fight items'],
     ['go', 'places to explore, from the tavern'], ['shop, buy, drink', 'the tavern\'s Outfitters'], ['me, skills, moves, mods, stats', 'your Lumi'],
+    ['atm, deposit 50, withdraw 50', 'her satchel and the bank, in the tavern. If she faints in a dungeon, the satchel is lost'], ['locker, store 3 tea, fetch 3 tea', 'street goods can stay in the tavern'],
     ['say, shout, tell Name', 'talk: here, everywhere, to one'], ['emote waves', 'do something'], ['who, ignore Name', 'the others'], ['quit', 'back to the BBS; she waits two hours'],
   ];
 
@@ -838,6 +907,12 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     },
     take: (p) => { out(p); calm(p); take(p); },
     down: (p) => { out(p); calm(p); descend(p); },
+    search: (p) => { out(p); calm(p); extras.search(p); },
+    deal: (p, rest) => { out(p); calm(p); extras.deal(p, Number(rest)); },          // a choice at somebody in a room
+    atm: (p) => { atHome(p); if (menu.has(p)) { menu.open(api, p, 'atm'); return; } tell(p, 'info', `The bank holds ${sgc.balance(p.uid)} SGC, her satchel ${carried(p)}. "deposit all", "deposit 50", "withdraw 50".`); },
+    deposit: (p, rest) => inTavern(p, 'deposit', { n: amount(rest, carried(p)) }), withdraw: (p, rest) => inTavern(p, 'withdraw', { n: amount(rest, p.uid ? sgc.balance(p.uid) : 0) }),
+    locker: (p) => { atHome(p); if (menu.has(p)) { menu.open(api, p, 'locker'); return; } const has = streets.pocket(p.uid); const say = (pile) => text.list(Object.entries(pile).map(([g, n]) => `${n} ${goodName(g)}`)) || 'nothing'; tell(p, 'info', `In her locker: ${say(has.locker)}. In her coat: ${say(has.bag)}. "store 3 tea", "fetch tea".`); },
+    store: (p, rest) => { atHome(p); const [good, n] = wares(rest, streets.pocket(p.uid).bag, 'In her coat'); inTavern(p, 'stash', { good, n }); }, fetch: (p, rest) => { atHome(p); const [good, n] = wares(rest, streets.pocket(p.uid).locker, 'In her locker'); inTavern(p, 'fetch', { good, n }); },
     home: (p) => { out(p); calm(p); bringHome(p); },
     'give up': (p) => { out(p); calm(p); giveUp(p); },
     back: (p) => { out(p); if (!p.facing) no("You aren't standing at a door."); p.facing = null; mine(p).runes = []; tell(p, 'info', 'You step back from the door.'); surroundings(p); },
@@ -924,8 +999,9 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
       for (const [n, e] of open.slice(page * 7, page * 7 + 7)) add(`go ${n}`, e.name);
       if (open.length > 7) add(`go page ${(page + 1) * 7 < open.length ? page + 1 : 0}`, 'More'); add('close', 'Back'); return list;
     }
-    if (listed) { for (const [cmd, words] of desk.menu(api, p, listed, extra)) add(cmd, words); add('close', 'Back'); return list; } // the shop, the skills
-    if (!p.floor) { add('go', 'Explore'); add('city', 'Lumi City'); add('me', 'My Lumi'); add('skills', 'Skills'); add('shop', 'Shop'); add('who', 'Who is here'); add('help', 'Help'); add('quit', 'Leave'); return list; } // the tavern
+    if (listed === 'deal') { const x = extras.partner(p); if (x && !inFight(p)) { extras.offer(p, x).items.forEach((item, i) => add(`deal ${i + 1}`, item.label)); add('close', 'Back'); return list; } } // somebody in the room
+    else if (listed) { for (const [cmd, words] of desk.menu(api, p, listed, extra)) add(cmd, words); add('close', 'Back'); return list; } // the shop, the skills
+    if (!p.floor) { add('go', 'Explore'); add('city', 'Lumi City'); add('me', 'My Lumi'); add('skills', 'Skills'); add('shop', 'Shop'); if (p.uid) add('atm', 'ATM'); add('who', 'Who is here'); add('help', 'Help'); add('quit', 'Leave'); return list; } // the tavern
     const room = roomOf(p);
     if (inFight(p)) {
       const lumi = room.fight.lumis[seatOf(p)];                                    // her moves
@@ -946,12 +1022,19 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
       add('look', 'Look'); add('potion', 'Potion'); add('me', 'My Lumi'); add('map', 'Overview'); add('help', 'Help'); return list;
     }
     if (left(p, p.at)) { if (room.kind === 'game') { if (room.game.kind === 'cups') for (let i = 1; i <= D.CUPS; i += 1) add(`cup ${i}`, `Cup ${i}`); } else add('take', 'Take'); } // what's here
+    if (extras.things(p).some((x) => x.kind !== 'trap')) add('search', 'Search');  // and the little things
     for (const way of ways(room)) add(text.WAY_WORDS[way], text.WAY_WORDS[way][0].toUpperCase() + text.WAY_WORDS[way].slice(1)); // the ways
     if (room.kind === 'stairs') add('down', 'Down'); if (room.kind === 'start') add('home', 'Home');
     add('map', 'Map'); add('look', 'Look');
     return list;
   }
 
+  /** Her satchel in words: "40 SGC; found 12 SGC, 3 Gap Juice". Her own coins, then what this trip brought. */
+  function bagWords(p) {
+    const own = carried(p); const s = p.trip && p.trip.satchel;
+    const found = s ? [...(s.coins ? [T._item({ coins: s.coins }, null, null)] : []), ...Object.entries(s.goods || {}).map(([g, n]) => `${n} ${goodName(g)}`)] : [];
+    return [own ? `${own} SGC` : '', found.length ? `found ${found.join(', ')}` : ''].filter(Boolean).join('; ');
+  }
   /** Everything the BBS shows around the story. */
   function state(p) {
     const pet = peek(p);                                                           // her
@@ -963,7 +1046,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     return {
       t: 'state', place: p.floor ? `${D._ENVS[p.floor.env].name} ${p.floor.depth}` : 'Tavern', level: pet.level, trial: !p.uid, // where and who
       hp: lumi ? Math.max(0, lumi.hp) : p.trip ? p.trip.hp : B.health(pet), hpMax: lumi ? lumi.hpMax : full.hp, mp: lumi ? lumi.mp : p.trip ? p.trip.mp : full.mp, mpMax: lumi ? lumi.mpMax : full.mp, // bars
-      sgc: p.uid ? sgc.balance(p.uid) : 0, bag: p.trip && p.trip.satchel.coins + p.trip.satchel.trophies.length + p.trip.satchel.mods.length ? T._item({ ...p.trip.satchel, potions: 0, keys: 0, trophy: null, mod: null }, null, null) : '', finds: p.trip ? p.trip.satchel.trophies.length + p.trip.satchel.mods.length : 0, // money
+      sgc: p.uid ? sgc.balance(p.uid) : 0, bag: bagWords(p), finds: p.trip ? p.trip.satchel.trophies.length + p.trip.satchel.mods.length : 0, // money
       potions: pet.potions + (p.trip ? p.trip.satchel.potions : 0), here: near(p).length, // pocket, company
       turn: fight && fight.at === seat ? Math.max(0, Math.ceil((fight.until - now()) / 1000)) : 0, // seconds to choose, 0 = not her turn
       foes: fight ? fight.foes.map((f) => ({ name: text.ascii(f.name, 24), hp: Math.max(0, f.hp), max: f.hpMax })) : [], // the creatures
@@ -1045,6 +1128,7 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
           } else if (!fight && room.kind === 'enemy' && !room.done) prowl(floor, k, room); // it has seen somebody
         } catch (error) { logger.error(`Lumi MUD: a fight broke: ${error.stack || error.message}`); room.fight = null; room.done = true; room.again = t + RESPAWN_MS; touch(...crowd(floor)); } // never hang a floor
       }
+      try { if (extras.tick(floor)) stirred.add(floor); } catch (error) { logger.error(`Lumi MUD: an event broke: ${error.stack || error.message}`); floor.next = t + RESPAWN_MS; } // moths, visitors, falling pots
     }
     for (const p of [...players.values()]) if (!p.send && t - p.goneAt > GONE_MS && !inFight(p)) vanish(p); // the line didn't come back
     if (t - swept > 60_000) { swept = t; sweep(t); }                               // once a minute
@@ -1067,8 +1151,10 @@ function createWorld({ now = nowMs, rng = B.systemRandom() } = {}) {
     }
   }
 
-  const api = { mine, level, lamps, run, type, runInBook: bookRuns, roomOf, seatOf, onSpot, left, game, places, online, FAMILIES, purse: (p) => sgc.balance(p.uid), ask: (p, arg) => menu.ask(api, p, arg), window: (p, id, arg) => menu.open(api, p, id, arg, true), // menu.js and book.js
+  const api = { stuff, goods, give, goodName, ambush, show, all, near, label, crowd, rng, list: text.list, pocket: (p) => streets.pocket(p.uid), lockerRoom: streets.RULES.store.tavern, things: (p, k) => extras.things(p, k), offer: (p, x) => extras.offer(p, x), partner: (p) => extras.partner(p), foeIn, // extras.js, and the windows that belong to it
+    mine, level, lamps, run, type, runInBook: bookRuns, roomOf, seatOf, onSpot, left, game, places, online, FAMILIES, purse: (p) => sgc.balance(p.uid), ask: (p, arg) => menu.ask(api, p, arg), window: (p, id, arg) => menu.open(api, p, id, arg, true), // menu.js and book.js
     stand, view, connect, disconnect, input, tick, state, players, floors, withPet, peek, tell, touch, no, now, MudError }; // desk.js uses withPet ... now; tests the rest
+  const extras = createExtras(api); api.extras = extras;                            // what else is in the rooms
   return api;
 }
 

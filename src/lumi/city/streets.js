@@ -32,6 +32,7 @@ const { conflict, badRequest } = require('../errors');
 const { PetError } = require('../pet/lumipet');
 const lumicity = require('./lumicity');
 const arrest = require('./arrest');                                                  // the fight with an officer
+const trips = require('../mud/trips');                                               // is she out in the dungeons? (a small file without the game)
 const cities = require('./cities');
 const C = require('../../../public/lumi/lumi-pet/city-map.js');                     // the map: pure, shared with the page
 const { createCustomers } = require('./customers');
@@ -183,7 +184,7 @@ function houseIn(uid, city, last) {
   return here.includes(last) ? last : here[0] || null;
 }
 
-const safeName = (store) => (store === 'flat' ? 'The safe in my apartment' : `My safe at ${lumicity.address(store)}`);
+const safeName = (store) => (store === 'tavern' ? 'My locker in the tavern' : store === 'flat' ? 'The safe in my apartment' : `My safe at ${lumicity.address(store)}`);
 
 /** What she stands at in her city: {kind: dealer | customer | atm | shark | jobs | train | work | store | land | door | null, ...}. A "store" is a safe of hers:
  *  in a bedroom, or at the door of a house she owns. "land" is a plot for sale. `last`: the house she was at last (her state). */
@@ -354,7 +355,7 @@ const plural = (n, good) => `${n} ${GOOD[good].name}`;                          
 
 /** How much fits in a store, or 0 when it isn't hers. */
 function roomIn(me, store) {
-  if (store === 'flat') return RULES.store.flat;                                    // everybody has a flat
+  if (store === 'flat' || store === 'tavern') return RULES.store[store];            // everybody has a flat, and a small locker in the tavern
   return lumicity.plotsOf(me.uid).includes(store) ? RULES.store.house : 0;          // every house of hers: as much again
 }
 
@@ -444,7 +445,7 @@ const ACTS = {
   stash(me, spot, { good, n }) {
     const room = roomIn(me, spot.store), pile = me.stash[spot.store] || (me.stash[spot.store] = {});
     if (!room) throw conflict('I have nowhere to put things here.');
-    if (spot.store !== 'flat' && lumicity.deed(spot.store).listed) throw conflict('This house is on the market. Whoever buys it would get my things too!');
+    if (!['flat', 'tavern'].includes(spot.store) && lumicity.deed(spot.store).listed) throw conflict('This house is on the market. Whoever buys it would get my things too!');
     if (!me.bag[good] || n > me.bag[good].n) throw conflict(`I only have ${me.bag[good] ? me.bag[good].n : 0} of those.`);
     if (n > room - count(pile)) throw conflict(`There's only room for ${room - count(pile)} more.`);
     put(pile, good, n, take(me.bag, good, n));
@@ -522,6 +523,7 @@ function act(uid, action, { good = null, n = null, how = null, to = null, userna
   const now = nowMs(), me = load(uid);
   if (!Object.prototype.hasOwnProperty.call(ACTS, action)) throw badRequest("I don't know how to do that.");
   if (me.cop && action !== 'face') throw conflict(`${me.cop.name} is holding my coat! I have to answer first.`);
+  if (action !== 'face' && trips.onTrip(uid)) throw conflict("I'm out in the dungeons with my satchel. First I have to walk home!"); // one Lumi can't be in two places, nor can her coins
   if (NEEDS_GOOD.includes(action) && !GOOD[good]) throw badRequest("I don't know those goods.");
   if ((NEEDS_GOOD.includes(action) || ['repay', 'withdraw', 'deposit'].includes(action)) && !(Number.isSafeInteger(n) && n >= 1)) throw badRequest('How many? At least one.');
   const said = ACTS[action](me, action === 'face' ? null : spotOf(uid, me.city, me.house), { good, n, how, to }, username, now);
@@ -538,7 +540,7 @@ function view(uid) {
     city: me.city, city_name: cities.name(me.city), coins: sgc.balance(uid), satchel: me.satchel, debt: me.debt, /* coins: in the bank */ coat: me.coat, carrying: count(me.bag), bag: list(me.bag), cut: RULES.cut, bulk: RULES.bulk,
     cop: me.cop && { name: me.cop.name, until: me.cop.until - now, bribe: bribe(me), fight: arrest.view(uid, me.cop.fight) }, news: n && n.words,
     job: me.job && now < me.job.until ? { city: me.job.city, door: me.job.door, address: me.job.address, pay: me.job.pay, left: me.job.until - now } : null, job_wait: Math.max(0, (me.parcel || 0) - now), // ms until the next parcel
-    stores: ['flat', ...houses].map((s) => ({ id: s, name: safeName(s), room: s === 'flat' ? RULES.store.flat : RULES.store.house, used: count(me.stash[s]) })), house_room: RULES.store.house, // where her things are
+    stores: ['flat', ...(count(me.stash.tavern) ? ['tavern'] : []), ...houses].map((s) => ({ id: s, name: safeName(s), room: RULES.store[s] || RULES.store.house, used: count(me.stash[s]) })), house_room: RULES.store.house, // where her things are
     spot: { kind: spot.kind, id: spot.id || null, name: spot.name || null, door: spot.door || null },
   };
   if (spot.kind === 'dealer') out.stall = stall(me, spot.id, now);
@@ -556,13 +558,80 @@ function stored(uid, store) {
   return count(stash[store]) + (store === lumicity.plotOf(uid) ? count(stash.house) : 0); // (the old "house" safe belongs to her first one)
 }
 
+// ---------------------------------------------------------------------------------------------- for Lumi-Dungeons (mud/world.js)
+/* One satchel and one coat in both games (Doll, 2026-12-31). What the dungeon gives lies in the TRIP until she is home; then the coins go into
+   this satchel and the goods into this coat. Her own satchel comes along on a trip, and a lost fight empties it, as the police do.
+   Everything here that writes runs INSIDE db.tx(). */
+
+/** What she has with her, without changing anything: { satchel, coat (room in it), bag: {good: n}, locker: {good: n} }. */
+function pocket(uid) {
+  const row = getDb().prepare('SELECT state FROM lumi_streets WHERE user_id = ?').get(String(uid)), s = (row && parseJson(row.state, null)) || {};
+  const list = (pile) => Object.fromEntries(Object.entries(pile || {}).map(([g, p]) => [g, p.n]));
+  return { satchel: s.satchel || 0, coat: Math.max(0, (s.coat || RULES.coat.start) - count(s.bag)), bag: list(s.bag), locker: list((s.stash || {}).tavern) };
+}
+
+/** Before a trip: a chase that ran out is settled now (it writes into her Lumi). True when an officer still holds her. */
+function held(uid) {
+  return Boolean(getDb().prepare('SELECT 1 FROM lumi_streets WHERE user_id = ?').get(String(uid)) && load(String(uid)).cop);
+}
+
+/**
+ * Street goods found in a dungeon: { good, name, n }, n = 0 for nothing. full: her coat has no room. carried = what this trip found so far.
+ * The more a find is worth, the longer until the next one: finds.hour SGC an hour at most, as with parcels. A new floor doesn't change that.
+ */
+function find(uid, depth, carried, dice) {
+  if (!tuning.enabled(GAME)) return { n: 0 };
+  const now = nowMs(), me = load(String(uid)), room = me.coat - count(me.bag) - carried, all = Object.entries(RULES.finds.goods);
+  if (now < (me.finds || 0)) return { n: 0 };
+  if (room < 1) return { n: 0, full: true };
+  const weight = ([id, [w]]) => Math.round(100 * w * (GOOD[id].low >= 12 ? 1 + RULES.finds.deeper * (depth - 1) : 1)); // the dear ones turn up more often further down
+  let roll = dice.randrange(all.reduce((sum, one) => sum + weight(one), 0));
+  const [id, [, least, most]] = all.find((one) => { roll -= weight(one); return roll < 0; });
+  const n = Math.min(room, least + dice.randrange(most - least + 1));
+  me.finds = now + Math.round(n * (GOOD[id].low + GOOD[id].high) / 2 * 3_600_000 / RULES.finds.hour);
+  save(me);
+  return { good: id, name: GOOD[id].name, n };
+}
+
+/** She is home: what the trip brought goes into her satchel and her coat. Found goods cost her nothing. */
+function bring(uid, coins, goods) {
+  const me = load(String(uid));
+  me.satchel += coins; for (const [g, n] of Object.entries(goods)) if (GOOD[g] && n > 0) put(me.bag, g, n, 0);
+  save(me);
+}
+
+/** Gives one of her goods away. Returns whether she had one. */
+function give(uid, good) {
+  const me = load(String(uid)); if (!me.bag[good]) return false;
+  take(me.bag, good, 1); save(me); return true;
+}
+
+/** She fainted down there: the coins in her satchel are gone. Returns how many. */
+function fainted(uid) {
+  if (!pocket(uid).satchel) return 0;
+  const me = load(String(uid)), n = me.satchel;
+  sgc.spendSatchel(me.uid, n, 'dungeon', 'lost', 'left behind in the dungeon'); me.satchel = 0; save(me);
+  return n;
+}
+
+/** At the tavern's ATM (withdraw, deposit) or her locker there (stash, fetch). Returns words. */
+function inTavern(uid, action, { good = null, n = null } = {}, name = '') {
+  const me = load(String(uid)), atm = ['withdraw', 'deposit'].includes(action);
+  if (!atm && !['stash', 'fetch'].includes(action)) throw badRequest("I don't know how to do that.");
+  if (me.cop) throw conflict(`${me.cop.name} is holding my coat! I have to answer first.`);
+  if (!atm && !GOOD[good]) throw badRequest("I don't know those goods.");
+  if (!(Number.isSafeInteger(n) && n >= 1)) throw badRequest('How many? At least one.');
+  const said = ACTS[action](me, atm ? { kind: 'atm' } : { kind: 'store', store: 'tavern' }, { good, n }, name, nowMs());
+  save(me); return said;
+}
+
 // ---------------------------------------------------------------------------------------------- for police.js
 
 /** Would an officer stop her now? Only with goods in her coat, and not right after the last time. Read-only. */
 function wanted(uid) {
   const row = getDb().prepare('SELECT state FROM lumi_streets WHERE user_id = ?').get(uid);
   const s = row && parseJson(row.state, null);
-  return Boolean(s && !s.cop && nowMs() >= s.calm && count(s.bag) > 0);
+  return Boolean(s && !s.cop && nowMs() >= s.calm && count(s.bag) > 0 && !trips.onTrip(uid));
 }
 
 /** An officer has her by the coat. INSIDE db.tx(). True when there was something to find. */
@@ -587,6 +656,7 @@ module.exports = {
   createTables, load, save, count,                                                  // her row
   here, upstairs, whereIs, outside, spotOf,                                              // where she stands
   news, traded, price, worth, cost, people,                                                  // the market
+  pocket, held, find, bring, give, fainted, inTavern,                                // for the dungeons
   act, view, stored, wage, wanted, caught, vanished,                                              // the game
   setRand(fn) { rand = typeof fn === 'function' ? fn : Math.random; },              // tests: their own dice
   customers: CUSTOMERS,                                                             // tests: who stands where, with her purse

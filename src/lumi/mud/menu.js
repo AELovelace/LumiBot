@@ -25,7 +25,9 @@ const HELP = [
   ['Keys', 'The arrows walk and choose. Enter uses what is there, or opens the menu. Esc goes back, or opens the menu. Tab opens the Lumi book.'],
   ['Signs on the map', '@ Lumis, you are the pink one. A-Z creatures. $ finds. % a key. ? a little game. + a locked door. > stairs down. < the way home.'],
   ['Fights', 'Walk against a creature, or wait until it comes. You have 30 seconds for each turn; then she defends. Walk against a friend\'s creature to help.'],
-  ['Finds', 'What she finds is in her satchel. It is yours once you walk out at < . If she faints, it is lost.'],
+  ['Finds', 'What she finds is in her satchel. It is yours once you walk out at < . If she faints, it is lost, and so are the coins she brought along.'],
+  ['Satchel and bank', 'It is the same satchel as in Lumi City. The ATM in the tavern moves coins between it and the bank, where nothing can happen to them. The locker keeps street goods.'],
+  ['Little things', 'Coins (c) and pouches (&) are picked up in passing. Walk against a pot (u), a spring (f) or somebody (!). A trap (^) pinches: walk around it. A golden moth (m) flies away again.'],
   ['Locked doors', 'Some want a key from the same floor, others a puzzle. Esc and "Start over" begins a puzzle again.'],
   ['Lumi book', 'Her skills, stats, moves and mods. Each level brings points to spend there.'],
   ['Talking', 'Menu, Talk. Or type: say hello, shout hello, tell Name hello. Guests can only listen.'],
@@ -33,10 +35,12 @@ const HELP = [
 ];
 const WEB_HELP = HELP.filter(([label]) => label !== 'Signs on the map').map(([label, about]) => [label, { // the same for the browser, where some keys differ
   Keys: 'The arrows walk and choose. Enter talks; in a menu it chooses. Space uses what is there: stairs, the way home. Tab or Esc opens the menu. B opens the Lumi book.',
-  Finds: 'What she finds is in her satchel. It is yours once you walk out at HOME, where you came in. If she faints, it is lost.',
+  Finds: 'What she finds is in her satchel. It is yours once you walk out at HOME, where you came in. If she faints, it is lost, and so are the coins she brought along.',
+  'Little things': 'Coins and pouches are picked up in passing. Walk against a pot, a spring or somebody who stands there. A trap pinches: walk around it. A golden moth flies away again.',
   Talking: 'Press Enter, type, and press Enter again. Or Menu, Talk. A command goes after a slash, like /look.',
 }[label] || about]);
 const tries = (lock) => { const n = D.RUNE_TRIES - lock.tries.length; return `${n} ${n === 1 ? 'try' : 'tries'}`; }; // at the runes
+const TRIAL = 'A trial Lumi has no purse. Link Discord first (You > Discord).';
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Does this player get windows? (The others keep the numbered line and the MUD's words.) */
@@ -51,7 +55,7 @@ const WINDOWS = {
     if (p.facing) items.push({ label: 'Start over', about: 'The puzzle from the beginning.', run: 'restart' }, { label: 'Step back', about: 'Away from this door.', run: 'back' }); // at a puzzle
     else if (out && world.onSpot(p) && world.roomOf(p).kind === 'stairs') items.push({ label: 'Go down', about: 'One floor deeper: harder, and more to find.', run: 'down' });
     else if (out && world.onSpot(p) && world.roomOf(p).kind === 'start') items.push({ label: 'Go home', about: 'Out with everything in her satchel.', run: 'home' });
-    if (!out) items.push({ label: 'Explore', about: 'Choose a place for an adventure.', to: ['places'] }, { label: 'Lumi City', about: 'Out of the door, onto the street.', run: 'city' }, { label: 'Shop', about: 'The Outfitters: potions, fight items and mods.', to: ['shop'] });
+    if (!out) items.push({ label: 'Explore', about: 'Choose a place for an adventure.', to: ['places'] }, { label: 'Lumi City', about: 'Out of the door, onto the street.', run: 'city' }, { label: 'Shop', about: 'The Outfitters: potions, fight items and mods.', to: ['shop'] }, { label: 'ATM', value: p.uid ? `${world.pocket(p).satchel} with her` : '', about: 'Coins between her satchel and the bank. Only the satchel can be lost.', off: p.uid ? '' : TRIAL, to: ['atm'] }, { label: 'Locker', about: 'Street goods can stay here.', off: p.uid ? '' : TRIAL, to: ['locker'] });
     items.push({ label: 'Lumi book', value: points > 0 ? plural(points, 'point') : '', about: 'Her skills, stats, moves and mods.', run: 'book' });
     const potions = pet.potions + (out ? p.trip.satchel.potions : 0); const full = B.stats(pet).hp; const hp = out ? p.trip.hp : B.health(pet);
     items.push({ label: 'Drink a potion', value: `${potions} left`, about: `Half her health back. She has ${hp} of ${full}.`, off: !potions ? 'She has no potions.' : hp >= full ? 'She is at full health already.' : '', run: 'potion', stay: true });
@@ -67,8 +71,34 @@ const WINDOWS = {
   /** Where to? */
   places(world, p) {
     if (p.trip) return null;                                                       // she's out already
+    const own = p.uid ? world.pocket(p).satchel : 0;                               // coins of her own: asked first
     return { title: 'Where to?', about: 1, items: world.places(world.peek(p)).map((e, i) => ({ label: e.name, value: e.open ? (e.people ? `${e.people} there` : '') : `level ${e.opens}`,
-      about: e.open ? `A ${world.FAMILIES[e.family]} place.${e.people ? ' You walk the same floors.' : ''}` : `Opens at level ${e.opens}.`, off: e.open ? '' : `${e.name} opens at level ${e.opens}.`, run: `go ${i + 1}` })) };
+      about: e.open ? `A ${world.FAMILIES[e.family]} place.${e.people ? ' You walk the same floors.' : ''}` : `Opens at level ${e.opens}.`, off: e.open ? '' : `${e.name} opens at level ${e.opens}.`, ...(own ? { to: ['ask', { title: `Take ${own} SGC along?`, about: 'If she faints, the coins in her satchel are lost. In the bank they are safe.', yes: 'Take them', no: 'Wait', run: `go ${i + 1}` }] } : { run: `go ${i + 1}` }) })) };
+  },
+
+  /** The cash machine: her satchel and the bank. The same satchel as on the streets of Lumi City. */
+  atm(world, p) {
+    if (p.trip || !p.uid) return null;
+    const bank = world.purse(p); const own = world.pocket(p).satchel; const sums = [50, 100, 500, 1000, 5000, 10000]; const items = [];
+    items.push({ label: 'Put everything in the bank', value: `${own} SGC`, about: 'Nothing can happen to it there.', off: own ? '' : 'Her satchel is empty.', run: 'deposit all', stay: true });
+    for (const n of sums.filter((x) => x < own).slice(-3)) items.push({ label: `Put in ${n}`, about: `${own - n} SGC stay with her.`, run: `deposit ${n}`, stay: true });
+    for (const n of sums.filter((x) => x <= bank).slice(-5)) items.push({ label: `Take out ${n}`, about: 'For the streets of Lumi City. In a dungeon they are lost if she faints.', run: `withdraw ${n}`, stay: true });
+    if (bank > 0) items.push({ label: 'Another sum ...', about: 'Type how much to take out.', run: () => world.type(p, p.view.scene ? '/withdraw ' : 'withdraw ') });
+    return { title: `ATM - bank ${bank} SGC, satchel ${own}`, about: 2, items };
+  },
+  /** Her locker: left and right choose how many. */
+  locker(world, p, win) {
+    if (p.trip || !p.uid) return null;
+    const { bag, locker } = world.pocket(p); const rows = [...Object.entries(bag).map(([g, n]) => ['store', 'Put in', g, n]), ...Object.entries(locker).map(([g, n]) => ['fetch', 'Take out', g, n])];
+    const used = Object.values(locker).reduce((a, b) => a + b, 0);
+    const items = rows.map(([run, label, g, most], i) => { const n = win.row === i ? Math.min(most, win.many) : 1; return { label: `${label}: ${world.goodName(g)}`, value: win.row === i && most > 1 ? `< ${n} >` : `${most}`, about: `${run === 'store' ? 'In her coat' : 'In the locker'}: ${most}. ${run === 'store' ? 'No police in here.' : 'The police like full coats.'}`, most, run: `${run} ${n} ${g}`, stay: true }; });
+    return { title: `Her locker - ${used} of ${world.lockerRoom}`, about: 2, items: items.length ? items : [{ label: 'Empty', about: 'Street goods from the dungeons or from Lumi City can stay here.', off: 'Nothing in her coat, and nothing in here.' }] };
+  },
+  /** Somebody in a room with a choice (extras.js). */
+  meet(world, p, { arg }) {
+    const x = p.floor && world.partner(p); if (!x || x.id !== arg) return null;    // gone, or she walked on
+    const o = world.offer(p, x);
+    return { title: o.title, about: 3, items: [...o.items.map((item) => ({ ...item, about: `${o.about} ${item.about === o.about ? '' : item.about}`.trim() })), { label: 'Walk on', about: o.about, back: true }] };
   },
 
   /** The counter: left and right choose how many. */

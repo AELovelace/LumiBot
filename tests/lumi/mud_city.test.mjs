@@ -36,7 +36,7 @@ test("a step takes its time however fast the keys come, walls stay walls, and th
 
 test("the safe, a dealer, a parcel and a train: the website's own rules, and no coin is made", () => {
   const a = caller("Cleo"), before = total(); a.type("use"); assert.match(a.state.place, /bedroom/); a.choose("Sad Girl Tea"); a.choose("Take 8"); assert.match(a.state.line, /Coat 8\/30/); a.type("esc"); a.type("esc"); assert.equal(a.p.home, null); assert.equal(a.state.choices.length, 0);
-  a.at("deal-down"); a.type("use"); const g = a.p.d.stall.find((x) => x.traded && x.buy.length); a.choose(g.name); a.choose("Buy 1"); assert.match(a.words, /Bought 1/); a.type("esc"); a.type("esc"); a.at("atm-down"); a.type("use"); a.choose("Put in 100 SGC"); assert.match(a.words, /100 SGC safe in the bank/); a.type("esc"); a.at("jobs"); a.type("use"); a.choose("Take a parcel"); a.type("esc"); assert.match(a.state.line, /Parcel/);
+  a.at("deal-down"); a.type("use"); const g = a.p.d.stall.filter((x) => x.traded && x.buy.length).sort((x, y) => x.lot - y.lot)[0]; a.choose(g.name); a.choose("Buy 1"); assert.match(a.words, /Bought 1/); a.type("esc"); a.type("esc"); a.at("atm-down"); a.type("use"); a.choose("Put in 100 SGC"); assert.match(a.words, /100 SGC safe in the bank/); a.type("esc"); a.at("jobs"); a.type("use"); a.choose("Take a parcel"); a.type("esc"); assert.match(a.state.line, /Parcel/);
   a.type("book"); a.choose("Deliver the parcel"); a.run(60_000); assert.match(a.words, /Delivered/); assert.equal(total(), before); a.at("train"); a.type("use"); a.choose("Kappa Docks"); assert.equal(a.p.city, "docks"); assert.match(a.words, /Next stop/); assert.equal(total(), before);
 });
 
@@ -69,7 +69,7 @@ test("two callers see and hear each other, a guest only listens, one line each, 
 });
 
 test("the tavern has its own door to Lumi City: walk into it, or choose it in the menu; a trial Lumi has to stay", () => {
-  const world = createWorld({ now: () => t }), ev = [], uid = player(); const p = world.connect({ key: "a", uid, name: "Gil", view: WIDE }, (e) => ev.push(e)); const tiles = require("../../src/lumi/mud/tiles.js"); assert.equal(tiles.tavernDoes(21, 8), "city"); assert.equal(tiles.tavernDoes(17, 8), "go"); assert.equal(tiles.tavernDoes(24, 2), ""); assert.match(tiles.TAVERN[8], /#DOOR#CITY#/);
+  const world = createWorld({ now: () => t }), ev = [], uid = player(); const p = world.connect({ key: "a", uid, name: "Gil", view: WIDE }, (e) => ev.push(e)); const tiles = require("../../src/lumi/mud/tiles.js"); assert.equal(tiles.tavernDoes(21, 8), "city"); assert.equal(tiles.tavernDoes(17, 8), "go"); assert.equal(tiles.tavernDoes(24, 2), "locker"); assert.equal(tiles.tavernDoes(14, 2), "atm"); assert.equal(tiles.tavernDoes(10, 2), ""); assert.match(tiles.TAVERN[8], /#DOOR#CITY#/);
   world.input(p, "esc"); world.tick(); assert.ok(ev.filter((e) => e.t === "state").at(-1).choices.some((c) => /^Lumi City/.test(c))); world.input(p, "esc"); world.stand(p, [21, 6]); world.input(p, "walk ss"); assert.deepEqual(ev.at(-1).t === "bye" ? ev.at(-1) : ev.find((e) => e.t === "bye"), { t: "bye", to: "city" });
   const no = [], q = world.connect({ key: "b", uid: null, name: "Trial", view: WIDE }, (e) => no.push(e)); world.input(q, "city"); assert.ok(no.some((e) => /linked Discord/.test(e.x || ""))); assert.ok(!no.some((e) => e.t === "bye"));
 });

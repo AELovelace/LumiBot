@@ -208,12 +208,29 @@ in plain characters: Games > Lumi-Dungeons. The game runs here in the bot; the B
   room by room, and there a creature attacks at the door.
 * **Turns:** 30 seconds to choose, then she defends.
 * **Money and EXP:** the same rules, prices and prizes as on the website, on the same accounts. Coins count once she is
-  home (`dungeon, win`, ref `lumi-run:{uid}:mud-{time}`). Who does nothing in a fight gets nothing, and a creature counts as
+  home, in her satchel (`dungeon, win`, ref `lumi-run:{uid}:mud-{time}`). Who does nothing in a fight gets nothing, and a creature counts as
   at most a little above her own level, so nobody is carried to level 50.
 * **Only in one place:** while she is on a BBS trip, the website's dungeon, battles, parties, garden visits and drinks
   say that she's out, and the other way round.
 * **Lost lines:** she waits where she is for 2 minutes, her trip waits 2 hours (table `lumi_mud_trips`), also through a
-  restart of the bot. After that she goes home by herself, without her satchel.
+  restart of the bot. After that she goes home by herself, without what she found.
+* **One satchel with Lumi City** (Doll, 2026-12-31): what a trip finds lies in the trip until she is home. Then its coins go into the
+  satchel she also carries on the streets (not straight into the bank any more), and found street goods into her coat. Her own satchel
+  comes along on a trip: if she faints, those coins are lost, too (`dungeon, lost`). Giving up or a lost line costs only what she found.
+  The bank is never at risk. With coins in her satchel the menu asks before she sets out. While she is out, the streets of Lumi City
+  refuse to trade or bank for her, and the police leave her alone. Dungeon Classic still pays into the bank.
+* **ATM and locker in the tavern:** `atm`, `deposit 50` (or `all`), `withdraw 50`; `locker`, `store 3 tea`, `fetch tea`, or walk against
+  them. The locker holds 30 street goods (`store.tavern` in `streets.json`). A trial Lumi has neither.
+* **Street goods in the dungeons:** in lost pouches, pots, chests, vaults, dens, and as presents. `finds` in `streets.json` says which and how
+  many; the dear ones turn up more often further down. Pace: the more a find is worth, the longer until the next, 900 SGC an hour at
+  most, as with parcels; a new floor doesn't change that. In between, a pouch holds coins.
+* **The little things in the rooms** (`src/lumi/mud/extras.js`): coins `c`, pouches `&`, pots `u`, traps `^` (they pinch, and never
+  knock her out), a spring `f` (mends, once), and `!` = somebody with a choice: a lost Lumi, a travelling rabbit, a ghost with two dice,
+  a very old cat with riddles, a shrine, an odd chest (it may be a mimic). Everybody sees the same and has their own. In words: `search`.
+  Nothing lies on the straight ways, and nothing solid right before a room's big thing. A new kind is one entry in `KINDS` and one in
+  `DOES` or `OFFERS`, plus its picture in `paint.js`.
+* **Events:** every 70 to 130 seconds on a floor where somebody walks: a golden moth to catch (45 seconds), something falls from the
+  ceiling, a visitor (two minutes), or a warm breeze that mends a little. One entry each in `EVENTS`.
 
 **Switching it on:** put the same random key (32 letters or more) into `BBS_DOOR_KEY` here and into
 `ctrl/sgc-lumibot.ini` on the BBS, and restart the bot. The BBS casino uses the same key. No key, no door: the

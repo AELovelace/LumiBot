@@ -609,13 +609,14 @@ function act(userId, pet, action, now, rng = null, { way = null, moves = '', pic
 /**
  * erinne _bank: walk out with the satchel; only now is it hers. Coins are paid once, by the run's id:
  * sgc.pay(uid, name, native satchel coins, 'dungeon', 'win', `lumi-run:${uid}:${run.id}`).
+ * satchel: true (the shared world) pays into the satchel she carries in Lumi City instead of the bank; the caller counts it as hers (streets.bring).
  * ended.coins = SGC paid now (+ owed / capped when the bank was closed or today's cap bit).
  */
-function _bank(userId, pet, run, now, username = null) {
+function _bank(userId, pet, run, now, username = null, { satchel = false } = {}) {
   const bag = run.satchel;                                                         // what she carries
   const uid = String(userId);                                                      // Discord id
   lumibattle.hurt(pet, run.hp);                                                    // her bruises come home, to mend there
-  const paid = bag.coins ? sgc.pay(uid, username || users.displayName(uid), bag.coins, GAME, 'win', `lumi-run:${uid}:${run.id}`) : { paid: 0, owed: 0, capped: false }; // pay once
+  const paid = bag.coins ? sgc.pay(uid, username || users.displayName(uid), bag.coins, GAME, 'win', `lumi-run:${uid}:${run.id}`, { satchel }) : { paid: 0, owed: 0, capped: false }; // pay once
   const kept = Math.min(bag.potions, lumibattle.POTION_CAP - pet.potions);        // potions that fit her pocket
   pet.potions += kept;                                                             // into it
   pet.decor = [...pet.decor, ...bag.trophies.filter((t) => !pet.decor.includes(t))]; // trophies and set pieces are hers
