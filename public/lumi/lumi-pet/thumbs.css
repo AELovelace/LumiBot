@@ -1,0 +1,84 @@
+/* Lumi City and her flat on a phone held sideways (thumbs.js sets data-thumbs; Doll, 2027-01-01): the picture fills the
+   screen, D-pad bottom left, buttons bottom right, lists in the middle between the thumbs. --side is a thumb's corner. */
+.lt[hidden], .lt [hidden], .lt-turn[hidden], .lt-turn [hidden] { display: none !important; }
+.gm[data-thumbs="true"] { --side: clamp(8.6rem, 23vw, 11.5rem); --lt: max(.6rem, env(safe-area-inset-left, 0px)); --rt: max(.6rem, env(safe-area-inset-right, 0px)); --foot: max(.6rem, env(safe-area-inset-bottom, 0px)); }
+.lt { position: fixed; inset: 0; z-index: 210; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } /* over a shift at work too (200) */
+.lt > * { pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
+
+/* The D-pad (round things stay round: the theme squares everything else off) */
+.gm .lt-cross { position: absolute; left: calc(var(--lt) + .2rem); bottom: calc(var(--foot) + .2rem); width: min(9.4rem, 46vh); aspect-ratio: 1; border-radius: 50% !important; background: #0e0b1a73; box-shadow: inset 0 0 0 1px #70ebea40; }
+.lt-cross i { position: absolute; display: grid; place-items: center; width: 34%; height: 34%; font-style: normal; font-size: 1.05rem; color: #70ebea; background: #171130d9; border: 1px solid #70ebea88; }
+.lt-cross [data-n="12"] { left: 33%; top: 2%; border-radius: .7rem .7rem 0 0; border-bottom: 0; } .lt-cross [data-n="13"] { left: 33%; bottom: 2%; border-radius: 0 0 .7rem .7rem; border-top: 0; }
+.lt-cross [data-n="14"] { left: 2%; top: 33%; border-radius: .7rem 0 0 .7rem; border-right: 0; } .lt-cross [data-n="15"] { right: 2%; top: 33%; border-radius: 0 .7rem .7rem 0; border-left: 0; }
+.lt-cross u { position: absolute; left: 33%; top: 33%; width: 34%; height: 34%; background: #171130d9; } /* its middle */
+.lt-cross i.on { background: #70ebea; color: #0e0b1a; }
+
+/* The buttons: a diamond, A lowest as on an Xbox pad */
+.lt-acts { position: absolute; right: var(--rt); bottom: var(--foot); width: min(10.4rem, 50vh); aspect-ratio: 1; pointer-events: none; }
+.gm .lt-acts button { position: absolute; width: 36%; height: 36%; padding: 0; border-radius: 50% !important; border: 2px solid var(--c) !important; background: #0e0b1acc; color: var(--c); pointer-events: auto; touch-action: none; letter-spacing: 0; text-transform: none; box-shadow: 0 0 12px #0008; }
+.gm .lt-acts button b { font-size: 1.3rem; line-height: 1; }
+.gm .lt-acts small { position: absolute; left: 50%; top: 100%; transform: translate(-50%, -.35rem); max-width: 7rem; padding: .05rem .45rem; border-radius: .6rem; background: #0e0b1ae6; color: #ffe9f5; font: 600 .62rem/1.35 system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gm .lt-acts small:empty { display: none; }
+.gm .lt-acts .lt-a { --c: #8be9a8; left: 32%; bottom: 3%; } .gm .lt-acts .lt-b { --c: #ff6b81; right: 0; top: 32%; } .gm .lt-acts .lt-x { --c: #70ebea; left: 0; top: 32%; } .gm .lt-acts .lt-y { --c: #ffdc83; left: 32%; top: 0; }
+.gm .lt-acts button.dim { opacity: .45; }
+.gm .lt-acts button:is(.on, :active) { background: var(--c); color: #0e0b1a; opacity: 1; }
+.gm .lt-full { position: absolute; right: var(--rt); top: max(.3rem, env(safe-area-inset-top, 0px)); width: 2.3rem; height: 2.1rem; padding: 0; border-radius: .6rem; border-color: #ffffff33; background: #0e0b1a99; color: #ffe9f5; font-size: 1rem; }
+
+/* The page behind them: nothing scrolls, the picture is the whole screen */
+.gm[data-kit="lumi-pet"][data-thumbs="true"] { display: block; position: fixed; inset: 0; width: auto; height: auto; min-height: 0; max-width: none; margin: 0; padding: 0; overflow: hidden; overscroll-behavior: none; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-room { position: absolute; inset: 0; width: auto; height: auto !important; min-height: 0; max-width: none; border: 0; border-radius: 0; box-shadow: none; z-index: 0; justify-self: stretch; align-self: stretch; } /* (centred, as on a narrow page, it would shrink to nothing) */
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-room-top { display: none; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-pad { display: none; } /* the old little pad: this one does its work */
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-way { top: 34%; padding: .4rem .5rem; font-size: .65rem; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-guide { left: clamp(20%, calc(50% + var(--gx, 0) * var(--u)), 80%); max-width: min(38%, 20rem); font-size: .72rem; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-street { left: var(--lt); transform: none; max-width: 42%; overflow: hidden; text-overflow: ellipsis; top: calc(max(.25rem, env(safe-area-inset-top, 0px)) + 2.2rem); font-size: 11px; padding: 2px 10px; }
+
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-room .lp-caption { left: var(--lt); right: auto; transform: none; top: calc(max(.25rem, env(safe-area-inset-top, 0px)) + 2.3rem); bottom: auto; padding: .15rem .6rem; font-size: .72rem; } /* how she feels: top left, across from the bar */
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-room[data-rooms] .lp-street { top: calc(max(.25rem, env(safe-area-inset-top, 0px)) + 4.2rem); } /* at home her debt stands under it */
+
+/* Her needs and her coins: one thin line along the top */
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-intro { position: absolute; z-index: 4; top: max(.25rem, env(safe-area-inset-top, 0px)); left: var(--lt); right: calc(var(--rt) + 2.8rem); display: flex; align-items: center; gap: .8rem; margin: 0; padding: .22rem .7rem; border: 1px solid #ffffff1f; border-radius: .7rem; background: #0e0b1a99; box-shadow: none; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-intro :is(.gm-eyebrow, .gm-title, .lp-lead, .lp-note, .lp-save) { display: none; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-meters { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin: 0; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-meter { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .35rem; font-size: .55rem; letter-spacing: .02em; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-meter .lp-bar { grid-column: auto; grid-row: auto; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-meter b { font-size: .58rem; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-stats { flex: none; display: block; margin: 0; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-stats div { display: none; padding: 0; border: 0; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-stats div:last-child { display: flex; align-items: baseline; gap: .35rem; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-stats dt { font-size: .5rem; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-stats dd { margin: 0; font-size: .8rem; }
+
+/* What's here: small, at the top right above the right thumb, so nothing covers the floor she walks on; it slides when there's a lot. A's own label names what's in reach */
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-things { position: absolute; left: auto; right: var(--rt); bottom: auto; top: calc(max(.25rem, env(safe-area-inset-top, 0px)) + 2.3rem); transform: none; max-width: min(56%, 24rem); overflow-x: auto; scrollbar-width: none; gap: .3rem; padding: .25rem .35rem; touch-action: pan-x; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-things::-webkit-scrollbar { display: none; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-thing { flex: none; width: 2.4rem; height: 2.4rem; font-size: 1.15rem; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-thing-say { display: none !important; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"][data-card="true"] .lp-things { display: none; } /* a list is open: its room */
+
+/* A list: in the middle, where both thumbs leave it alone */
+.gm[data-kit="lumi-pet"][data-thumbs="true"]:is([data-card="true"], :not([data-rooms="true"])) .lp-controls { position: absolute; z-index: 6; left: calc(var(--lt) + var(--side)); right: calc(var(--rt) + var(--side)); top: auto; bottom: var(--foot); width: auto; max-height: calc(100% - var(--foot) - 4.6rem); margin: 0; padding: .45rem .55rem; display: flex; flex-direction: column; border-radius: .9rem; background: #0e0b1af2; box-shadow: 0 0 20px #0009; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-controls :is(.gm-eyebrow, .gm-keys, .lp-story) { display: none; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-actions { flex: 0 1 auto; min-height: 0; max-height: none; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; align-content: start; overscroll-behavior: contain; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-actions button { min-height: 3.1rem; padding: .35rem .6rem; gap: .6rem; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-chat-log { flex: none; max-height: 4.6rem; overflow: hidden; justify-content: flex-end; margin-bottom: .35rem; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-chat-type { position: fixed; z-index: 220; top: max(.3rem, env(safe-area-inset-top, 0px)); bottom: auto; width: min(80%, 32rem); } /* at the top: the phone's keyboard takes the rest */
+
+/* A fight (an officer has her by the coat): both of them above, a short list under them */
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-room[data-fight="true"] .lp-pet-wrap { bottom: 43%; left: 26%; width: min(20%, 38vh); }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-room[data-fight="true"] .lp-foe { top: auto; bottom: 43%; left: auto; right: 26%; width: min(20%, 38vh); height: auto; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-room[data-fight="true"] .lp-fight-bars { top: calc(max(.25rem, env(safe-area-inset-top, 0px)) + 2.1rem); left: 20%; right: 20%; width: auto; transform: none; margin: 0; padding: 0; font-size: .62rem; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"] .lp-room[data-fight="true"] .lp-guide { left: 50%; top: 27% !important; bottom: auto !important; max-width: 19%; padding: .3rem .5rem; font-size: .66rem; } /* what happened, between the two of them */
+.gm[data-kit="lumi-pet"][data-thumbs="true"]:has(.lp-room[data-fight="true"]) .lp-controls { max-height: 39%; }
+.gm[data-kit="lumi-pet"][data-thumbs="true"]:has(.lp-room[data-fight="true"]) .lp-actions button { min-height: 2.6rem; padding: .15rem .6rem; }
+
+/* A shift at work: the minigame between the thumbs */
+.gm[data-thumbs="true"] .lp-work { padding: .4rem calc(var(--rt) + var(--side)) .4rem calc(var(--lt) + var(--side)); gap: .3rem; overflow-y: auto; }
+.gm[data-thumbs="true"] .lj-foot { position: absolute; left: var(--lt); top: max(.4rem, env(safe-area-inset-top, 0px)); } /* "Leave early" in a free corner (B does it too), so the game has the height */
+.gm[data-thumbs="true"] .lj-game { min-height: 0; gap: .4rem; }
+.gm[data-thumbs="true"] .lj-floor { --t: min(48px, calc((100vh - 9.6rem) / 5)); }
+
+/* Held upright: would she like to turn it? */
+.lt-turn { position: fixed; z-index: 220; left: .8rem; right: .8rem; bottom: max(.8rem, env(safe-area-inset-bottom, 0px)); display: flex; flex-wrap: wrap; gap: .5rem; padding: .9rem; border: 1px solid #ff8ecb; border-radius: 1rem; background: #0e0b1af7; box-shadow: 0 0 24px #ff2e9755; }
+.lt-turn p { flex: 1 1 100%; margin: 0; text-align: center; } .lt-turn b { display: block; color: #ffe9f5; } .lt-turn span { font-size: .8rem; color: var(--muted); }
+.gm .lt-turn button { flex: 1; min-height: 2.8rem; border-radius: .7rem; }

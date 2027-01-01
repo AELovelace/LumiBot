@@ -37,6 +37,19 @@ a wall she goes along it. A click, "Go to…" and a TV remote walk the same tile
 those rooms are seen from the front. The rules are in `public/lumi/lumi-pet/city-map.js` (`PACE`, `snap`, `way`, `stride`,
 `path`), the walking itself in `game.js` (`cityTick`), the map in `src/lumi/data/city.json`.
 
+### Lumi City on a phone (landscape, 2027-01-01)
+
+Held sideways, a touch screen gets a D-pad on the left and A, B, X, Y on the right, in Lumi City and in her flat:
+
+- **D-pad**: walks her (eight ways), moves through a list, and plays the minigames at work. Sliding the thumb is enough.
+- **A** uses what's in reach (its label says what) or chooses; **B** goes back; **X** says something; **Y** is Go to…
+- **⛶** is full screen, which also keeps the phone sideways (Android; iPhones don't offer it). Tapping the ground or a door still works.
+- Held upright the page is as it was, with an offer to turn it ("Stay like this" puts it away for this visit).
+
+Code: `public/lumi/lumi-pet/thumbs.js` (the controls are one more gamepad for `gamepad.js`, so the game's own rules aren't touched) and
+`thumbs.css` (the look, under `data-thumbs="true"`). Tests: `tests/lumi/city_thumbs.test.mjs`, and in a real browser with pictures:
+`node scripts/look/city-thumbs.mjs FOLDER city|work|phones`. Lumi-Dungeons and the garden keep their own touch controls.
+
 ### Decorating your plot (Lumi City)
 
 Once you own a plot (buy it on the spot at its FOR SALE board, or at the **Land for sale** counter in Lumi Realty, Downtown):

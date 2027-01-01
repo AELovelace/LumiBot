@@ -20,7 +20,7 @@ const TAB_NAMES = { care: 'Care', pantry: 'Pantry', toys: 'Toys', closet: 'Close
 const APPS = [
   { slug: 'lumi-pet', title: 'Lumi Pet', icon: '✨', touchIcon: 'icons/lumi-180.png', svg: 'icons/lumi.svg', aliases: ['pet'], order: 1,
     words: ['// A LITTLE LIGHT, JUST FOR YOU', 'LUMI', 'PET', 'A soft place to land.'],
-    tabs: ['care', 'pantry', 'toys', 'closet', 'home', 'shop', 'collection', 'settings'], extras: ['gamepad.js'],
+    tabs: ['care', 'pantry', 'toys', 'closet', 'home', 'shop', 'collection', 'settings'], extras: ['gamepad.js', 'lumi-pet/thumbs.js'],
     description: 'A little neon companion to feed, cuddle, dress and make a home for. Your first visit each day pays SGC.' },
   { slug: 'dungeon-classic', title: 'Dungeon Classic', icon: '🗝', touchIcon: 'icons/lumi-dungeons-180.png', svg: 'icons/lumi-dungeons.svg', aliases: [], order: 2,
     words: ['// DOWN WHERE THE TREASURE IS', 'DUNGEON', 'CLASSIC', 'Brave little paws.'],
@@ -32,7 +32,7 @@ const APPS = [
     description: 'Plant flowers, trim them when they’re ready, and press their starpowder into SGC.' },
   { slug: 'lumi-town', title: 'Lumi City', icon: '🏙', touchIcon: 'icons/lumi-180.png', svg: 'icons/lumi.svg', aliases: ['town', 'city'], order: 4, hidden: true,
     words: ['// WHERE SHALL WE GO?', 'LUMI', 'CITY', 'LefTown, Downtown and Right-City: walk anywhere.'],
-    tabs: ['town'], extras: ['gamepad.js'],
+    tabs: ['town'], extras: ['gamepad.js', 'lumi-pet/thumbs.js'],
     description: 'Walk LefTown, Downtown and Right-City, visit friends, buy a plot and build a house.' },
 ];
 
@@ -162,7 +162,7 @@ function register(pages) {
       icon: app.svg,                                                                // favicon
       touchIcon: app.touchIcon,                                                     // home-screen icon
       aliases: app.aliases,                                                         // short URLs
-      css: ['common.css', 'lumi-pet/game.css', 'lumi-pet/job-play.css'],            // erinne: common.css, kit game.css (no extra .css)
+      css: ['common.css', 'lumi-pet/game.css', 'lumi-pet/job-play.css', 'lumi-pet/thumbs.css'],            // erinne: common.css, kit game.css (no extra .css)
       scripts: ['common.js', 'lumi-pet/rules.js', ...KIT_PARTS.map((p) => `lumi-pet/${p}.js`), ...app.extras, 'lumi-pet/game.js'], // exact erinne order
       card: app.hidden ? null : { icon: app.icon, name: app.title, description: app.description, order: app.order }, // hub card (City: none)
       body: (h) => body(h, app),                                                    // the markup

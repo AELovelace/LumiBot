@@ -2905,12 +2905,14 @@
   }
   if (G.onBack) G.onBack(backStep);
   if (G.onHold) G.onHold(onHold); // Held arrows, WASD and a panel's pad: free walking in room mode (elsewhere the loop just stops at once).
-  if (window.MPad) window.MPad.start(function (action, who, meta) { // A gamepad (Xbox, PlayStation, most USB pads; gamepad.js, loaded for Lumi Pet).
+  const padPress = function (action, who, meta) { // A gamepad (Xbox, PlayStation, most USB pads; gamepad.js, loaded for Lumi Pet).
     G.sound.unlock();
     if (action === "back") { backStep(); return; }              // B / Circle: out of a menu (or the town's phrases)
     if (action === "home") return;                                // the Xbox / PS button: the browser's, not ours
     onKey(action, undefined, undefined, meta);                    // A, Start, LB / RB and the D-pad, as the keys
-  }, onHold);                                                     // the stick (analog) and the D-pad walk her
+  };
+  if (window.MPad) window.MPad.start(padPress, onHold);           // the stick (analog) and the D-pad walk her
+  if (window.MPad && window.LumiThumbs) window.LumiThumbs.start(padPress, onHold, { talk: function () { if (snap && !shiftOn) chatTyping(true); } }); // a phone held sideways: the same pad, drawn under her thumbs (thumbs.js)
   if ($("lp-chat-type")) { // Lumi Town's typing box: Enter sends, Escape closes (common.js leaves keys in a text box alone).
     $("lp-chat-type").addEventListener("submit", function (event) {
       event.preventDefault();
